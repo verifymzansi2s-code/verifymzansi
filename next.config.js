@@ -29,10 +29,28 @@ const nextConfig = {
     ],
     formats: ["image/avif", "image/webp"],
   },
+  serverExternalPackages: [
+    "@aws-sdk/client-s3",
+    "@aws-sdk/s3-request-presigner",
+    "africastalking",
+    "resend",
+  ],
   experimental: {
     serverActions: {
       bodySizeLimit: "2mb",
     },
+    optimizePackageImports: [
+      "lucide-react",
+      "framer-motion",
+      "@radix-ui/react-accordion",
+      "@radix-ui/react-dialog",
+      "@radix-ui/react-dropdown-menu",
+      "@radix-ui/react-popover",
+      "@radix-ui/react-select",
+      "@radix-ui/react-tabs",
+      "@radix-ui/react-toast",
+      "@radix-ui/react-tooltip",
+    ],
   },
   async headers() {
     // Security headers (CSP, X-Frame-Options, etc.) are now set per-request
