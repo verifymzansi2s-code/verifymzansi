@@ -1,0 +1,32 @@
+name = "verifymzansi"
+compatibility_date = "2026-01-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Main entry point is set by @opennextjs/cloudflare build
+# Do not change unless you modify the build output
+main = ".open-next/worker.js"
+
+[assets]
+directory = ".open-next/assets"
+binding = "ASSETS"
+
+[vars]
+ENVIRONMENT = "production"
+
+# ────────────────────────────────────────────────────────────────────────────
+# KV Namespace for OTP Rate Limiting
+# ────────────────────────────────────────────────────────────────────────────
+[[kv_namespaces]]
+binding = "OTP_RATE_LIMITS"
+id = "247144b6d9b1406093351378a57c62fa"
+
+# ────────────────────────────────────────────────────────────────────────────
+# R2 Bucket Bindings
+# ────────────────────────────────────────────────────────────────────────────
+[[r2_buckets]]
+binding = "PUBLIC_BUCKET"
+bucket_name = "verifymzansi-public"
+
+[[r2_buckets]]
+binding = "PRIVATE_BUCKET"
+bucket_name = "verifymzansi-private"

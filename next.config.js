@@ -1,0 +1,64 @@
+/** @type {import('next').NextConfig} */
+
+const nextConfig = {
+  output: "standalone",
+  reactStrictMode: true,
+  poweredByHeader: false,
+  images: {
+    remotePatterns: [
+      {
+        protocol: "https",
+        hostname: "media.verifymzansi.co.za",
+      },
+      {
+        protocol: "https",
+        hostname: "tnygdgormnofpgjknlhr.supabase.co",
+      },
+      {
+        protocol: "https",
+        hostname: "*.r2.cloudflarestorage.com",
+      },
+      {
+        protocol: "https",
+        hostname: "images.unsplash.com",
+      },
+      {
+        protocol: "https",
+        hostname: "storage.googleapis.com",
+      },
+    ],
+    formats: ["image/avif", "image/webp"],
+  },
+  experimental: {
+    serverActions: {
+      bodySizeLimit: "2mb",
+    },
+  },
+  async headers() {
+    // Security headers (CSP, X-Frame-Options, etc.) are now set per-request
+    // in src/proxy.ts with a nonce-based CSP. Only cache headers remain here.
+    return [
+      {
+        source: "/api/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "private, no-store, no-cache, must-revalidate",
+          },
+        ],
+      },
+
+      {
+        source: "/images/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400",
+          },
+        ],
+      },
+    ];
+  },
+};
+
+module.exports = nextConfig;

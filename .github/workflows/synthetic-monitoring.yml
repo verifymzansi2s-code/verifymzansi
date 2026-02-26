@@ -1,0 +1,59 @@
+name: Synthetic Monitoring
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+jobs:
+  production-smoke:
+    runs-on: ubuntu-latest
+    if: secrets.PRODUCTION_APP_URL != ''
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "25"
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile
+      - name: Run synthetic smoke checks
+        env:
+          SMOKE_BASE_URL: ${{ secrets.PRODUCTION_APP_URL }}
+        run: pnpm run test:smoke
+
+  worker-health:
+    runs-on: ubuntu-latest
+    if: secrets.PRODUCTION_APP_URL != ''
+    steps:
+      - name: Check KYC Encryptor worker health
+        if: secrets.KYC_ENCRYPTOR_URL != ''
+        run: |
+          status=$(curl -s -o /dev/null -w '%{http_code}' "${{ secrets.KYC_ENCRYPTOR_URL }}")
+          if [ "$status" != "200" ]; then
+            echo "::error::KYC Encryptor health check failed (HTTP $status)"
+            exit 1
+          fi
+          echo "KYC Encryptor: healthy"
+
+      - name: Check Rate Limiter worker health
+        if: secrets.RATE_LIMITER_URL != ''
+        run: |
+          status=$(curl -s -o /dev/null -w '%{http_code}' "${{ secrets.RATE_LIMITER_URL }}")
+          if [ "$status" != "200" ]; then
+            echo "::error::Rate Limiter health check failed (HTTP $status)"
+            exit 1
+          fi
+          echo "Rate Limiter: healthy"
+
+      - name: Check Retention Cleanup worker health
+        if: secrets.RETENTION_CLEANUP_URL != ''
+        run: |
+          status=$(curl -s -o /dev/null -w '%{http_code}' "${{ secrets.RETENTION_CLEANUP_URL }}")
+          if [ "$status" != "200" ]; then
+            echo "::error::Retention Cleanup health check failed (HTTP $status)"
+            exit 1
+          fi
+          echo "Retention Cleanup: healthy"

@@ -1,0 +1,257 @@
+import { createServerClient, type CookieOptions } from "@supabase/ssr";
+import { NextResponse, type NextRequest } from "next/server";
+import { isModeratorOrAdmin } from "@/lib/auth/roles";
+
+// ── Security helpers ────────────────────────────────────────
+
+/** Generate a per-request CSP nonce. */
+function generateNonce(): string {
+  return Buffer.from(crypto.randomUUID()).toString("base64");
+}
+
+/** Build a nonce-based Content-Security-Policy string. */
+function buildCsp(nonce: string): string {
+  return [
+    "default-src 'self'",
+    "base-uri 'self'",
+    "frame-ancestors 'none'",
+    "object-src 'none'",
+    `script-src 'self' 'nonce-${nonce}' https://challenges.cloudflare.com`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob: https://tnygdgormnofpgjknlhr.supabase.co https://media.verifymzansi.co.za https://*.r2.cloudflarestorage.com https://storage.googleapis.com",
+    "media-src 'self' blob: https://media.verifymzansi.co.za https://*.r2.cloudflarestorage.com https://storage.googleapis.com",
+    "font-src 'self'",
+    "connect-src 'self' https://tnygdgormnofpgjknlhr.supabase.co https://*.sentry.io https://challenges.cloudflare.com",
+    "frame-src https://challenges.cloudflare.com",
+    "form-action 'self'",
+    "worker-src 'self'",
+    "upgrade-insecure-requests",
+  ].join("; ");
+}
+
+/** Attach all standard security headers to a response. */
+function applySecurityHeaders(response: NextResponse, csp: string): void {
+  response.headers.set("Content-Security-Policy", csp);
+  response.headers.set("X-Content-Type-Options", "nosniff");
+  response.headers.set("X-Frame-Options", "DENY");
+  response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  response.headers.set(
+    "Permissions-Policy",
+    "camera=(), microphone=(), geolocation=(self), payment=(), usb=(), magnetometer=(), gyroscope=()"
+  );
+
+  if (process.env.NODE_ENV === "production") {
+    response.headers.set(
+      "Strict-Transport-Security",
+      "max-age=31536000; includeSubDomains; preload"
+    );
+  }
+}
+
+/**
+ * Wrap a proxy result with CSP nonce + security headers.
+ * Redirects and error responses are returned unchanged.
+ */
+function withSecurityHeaders(
+  request: NextRequest,
+  proxyResponse: NextResponse,
+): NextResponse {
+  // Redirects skip CSP / nonce headers but still get basic security headers.
+  // Error responses also get basic security headers.
+  if (proxyResponse.headers.has("location") || proxyResponse.status >= 400) {
+    proxyResponse.headers.set("X-Content-Type-Options", "nosniff");
+    proxyResponse.headers.set("X-Frame-Options", "DENY");
+    proxyResponse.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+    return proxyResponse;
+  }
+
+  const nonce = generateNonce();
+  const csp = buildCsp(nonce);
+
+  // Inject x-nonce so Server Components can read it via `headers()`
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-nonce", nonce);
+
+  const response = NextResponse.next({
+    request: { headers: requestHeaders },
+  });
+
+  // Preserve cookies set during auth (Supabase session refresh, etc.)
+  for (const cookie of proxyResponse.cookies.getAll()) {
+    response.cookies.set(cookie);
+  }
+
+  applySecurityHeaders(response, csp);
+
+  return response;
+}
+
+// ── Proxy (auth + routing guards) ───────────────────────────
+
+export async function proxy(request: NextRequest) {
+  const pathname = request.nextUrl.pathname;
+  const isApiRoute = pathname.startsWith("/api/");
+
+  // If Supabase is not configured, deny protected and admin routes immediately
+  // instead of failing open. Public/marketing pages can still render.
+  if (
+    !process.env.NEXT_PUBLIC_SUPABASE_URL ||
+    !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  ) {
+    const protectedPrefixes = [
+      "/dashboard", "/post", "/billing", "/verification", "/admin",
+      "/api/dashboard", "/api/post", "/api/billing", "/api/verification", "/api/admin"
+    ];
+    const isProtected = protectedPrefixes.some((p) => pathname.startsWith(p));
+
+    if (isProtected) {
+      if (isApiRoute) {
+        return NextResponse.json(
+          { error: "Service misconfigured — authentication unavailable" },
+          { status: 503 }
+        );
+      }
+      return NextResponse.redirect(new URL("/", request.url));
+    }
+
+    return withSecurityHeaders(request, NextResponse.next());
+  }
+
+  let response = NextResponse.next({
+    request: {
+      headers: request.headers,
+    },
+  });
+
+  const supabase = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+    {
+      cookies: {
+        get(name: string) {
+          return request.cookies.get(name)?.value;
+        },
+        set(name: string, value: string, options: CookieOptions) {
+          request.cookies.set({ name, value, ...options });
+          response = NextResponse.next({
+            request: { headers: request.headers },
+          });
+          response.cookies.set({ name, value, ...options });
+        },
+        remove(name: string, options: CookieOptions) {
+          request.cookies.set({ name, value: "", ...options });
+          response = NextResponse.next({
+            request: { headers: request.headers },
+          });
+          response.cookies.set({ name, value: "", ...options });
+        },
+      },
+    }
+  );
+
+  let user = null;
+  try {
+    const { data } = await supabase.auth.getUser();
+    user = data.user;
+  } catch {
+    // Auth check failed (network error, invalid key, etc.) — treat as unauthenticated
+    return withSecurityHeaders(request, response);
+  }
+
+  // ── Auth routes: redirect logged-in (real) users away ────
+  // Exclude /forgot-password and /reset-password — these are intentionally
+  // visited while holding a temporary password-reset session.
+  const authRoutes = ["/login", "/register"];
+  const isRealUser = user && user.is_anonymous !== true;
+  if (isRealUser && authRoutes.some((r) => pathname === r || pathname.startsWith(r + "/"))) {
+    return NextResponse.redirect(new URL("/dashboard", request.url));
+  }
+
+  // ── Protected routes: require authentication ─────────────
+  const protectedPrefixes = [
+    "/dashboard", "/post", "/billing", "/verification",
+    "/api/dashboard", "/api/post", "/api/billing", "/api/verification"
+  ];
+  const isProtectedRoute = protectedPrefixes.some((p) => pathname.startsWith(p));
+
+  if (!user && isProtectedRoute) {
+    if (isApiRoute) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    const loginUrl = new URL("/login", request.url);
+    loginUrl.searchParams.set("returnUrl", pathname);
+    return NextResponse.redirect(loginUrl);
+  }
+
+  // Block anonymous Supabase sessions from accessing protected routes
+  if (user?.is_anonymous && isProtectedRoute) {
+    if (isApiRoute) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    const loginUrl = new URL("/login", request.url);
+    loginUrl.searchParams.set("returnUrl", pathname);
+    return NextResponse.redirect(loginUrl);
+  }
+
+  // ── Admin routes: require admin/moderator role ───────────
+  if ((pathname === "/admin" || pathname.startsWith("/admin/")) || pathname.startsWith("/api/admin/")) {
+    if (!user) {
+      if (isApiRoute) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
+      return NextResponse.redirect(new URL("/login", request.url));
+    }
+
+    if (!isModeratorOrAdmin(user)) {
+      if (isApiRoute) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+      return NextResponse.redirect(new URL("/dashboard", request.url));
+    }
+  }
+
+  if (
+    pathname.startsWith("/post/create") || pathname.startsWith("/post/edit") ||
+    pathname.startsWith("/api/post/create") || pathname.startsWith("/api/post/edit")
+  ) {
+    if (user) {
+      const { data: profile } = await supabase
+        .from("seller_profiles")
+        .select("seller_verification_status, account_status, suspended_until")
+        .eq("user_id", user.id)
+        .single();
+
+      if (profile?.account_status === "banned") {
+        if (isApiRoute) return NextResponse.json({ error: "Banned" }, { status: 403 });
+        return NextResponse.redirect(new URL("/banned", request.url));
+      }
+
+      if (profile?.account_status === "suspended") {
+        // Auto-unsuspend if suspension period has expired
+        if (profile.suspended_until && new Date(profile.suspended_until) <= new Date()) {
+          await supabase
+            .from("seller_profiles")
+            .update({ account_status: "active", suspended_until: null })
+            .eq("user_id", user.id);
+          // Don't block — let the request proceed with restored status
+        } else {
+          if (isApiRoute) return NextResponse.json({ error: "Suspended" }, { status: 403 });
+          return NextResponse.redirect(new URL("/dashboard", request.url));
+        }
+      }
+
+      if (profile?.seller_verification_status !== "verified") {
+        if (isApiRoute) return NextResponse.json({ error: "Verification required" }, { status: 403 });
+        return NextResponse.redirect(new URL("/verification", request.url));
+      }
+    }
+  }
+
+  return withSecurityHeaders(request, response);
+}
+
+export const config = {
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|api/health|api/webhooks).*)",
+  ],
+};

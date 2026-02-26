@@ -1,0 +1,110 @@
+import { NextResponse } from "next/server";
+import { parseJsonRequest } from "@/lib/utils/api";
+import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { logAuditEvent } from "@/lib/services/audit";
+import { adminContentDecideSchema } from "@/lib/validations/admin";
+import { createLogger } from "@/lib/utils/logger";
+import { getRoleFromUser, isModeratorOrAdmin, asAdminRole } from "@/lib/auth/roles";
+import { checkLocalRateLimit } from "@/lib/utils/rate-limit";
+
+const log = createLogger("AdminContentDecide");
+
+/**
+ * POST /api/admin/content/decide
+ * Approve or reject content pending moderation.
+ */
+export async function POST(request: Request) {
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    if (!isModeratorOrAdmin(user)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    const role = getRoleFromUser(user);
+    const adminRole = asAdminRole(role);
+
+    const rl = checkLocalRateLimit(user.id, "admin:content:decide");
+    if (rl.limited) {
+      return NextResponse.json({ error: "Too many requests" }, { status: 429, headers: { "Retry-After": String(rl.retryAfter ?? 60) } });
+    }
+
+    const body = await parseJsonRequest(request);
+    if (!body) {
+      return NextResponse.json({ error: "Invalid JSON payload" }, { status: 400 });
+    }
+    const parsed = adminContentDecideSchema.safeParse(body);
+
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0].message },
+        { status: 400 }
+      );
+    }
+
+    const { itemId, area, decision, reason } = parsed.data;
+
+    const admin = createAdminClient();
+
+    // Map area to table
+    const tableMap: Record<string, string> = {
+      MZANSI_MARKET: "listings",
+      BUSINESS_ADS: "business_profiles",
+      MALL_SHOPS: "storefronts",
+    };
+
+    const table = tableMap[area];
+    if (!table) {
+      return NextResponse.json({ error: "Invalid area" }, { status: 400 });
+    }
+
+    const newStatus = decision === "approve" ? "live" : "rejected";
+
+    const { data: updatedRows, error: updateError } = await admin
+      .from(table)
+      .update({ status: newStatus })
+      .eq("id", itemId)
+      .select("id");
+
+    if (updateError) {
+      return NextResponse.json(
+        { error: "Failed to update content status" },
+        { status: 500 }
+      );
+    }
+
+    if (!updatedRows || updatedRows.length === 0) {
+      return NextResponse.json(
+        { error: "Content item not found" },
+        { status: 404 }
+      );
+    }
+
+    const targetType = table.replace(/s$/, "") as string;
+    const actionPrefix = targetType === "listing" ? "listing" : targetType === "business_profile" ? "business_profile" : "storefront";
+    await logAuditEvent({
+      actorId: user.id,
+      actorRole: adminRole || "admin",
+      action: decision === "approve" ? `${actionPrefix}_updated` : `${actionPrefix}_deleted`,
+      targetType,
+      targetId: itemId,
+      metadata: { decision, area, reason },
+    });
+
+    return NextResponse.json({ success: true, decision });
+  } catch (err) {
+    log.error("Content decide failed", { error: err instanceof Error ? err.message : "Unknown error" });
+    return NextResponse.json(
+      { error: "Internal server error" },
+      { status: 500 }
+    );
+  }
+}

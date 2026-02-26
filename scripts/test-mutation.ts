@@ -1,0 +1,100 @@
+import { createHash } from "node:crypto";
+import { getRoleFromUser, isModeratorOrAdmin } from "../src/lib/auth/roles";
+import {
+  detectMimeFromMagicBytes,
+  validateBufferIntegrity,
+} from "../src/lib/utils/file-validation";
+import { sanitizeReturnUrl } from "../src/lib/utils/navigation";
+import { verifyPayFastSignature } from "../src/lib/services/payfast";
+
+type Canary = {
+  name: string;
+  run: () => boolean;
+};
+
+function signPayFastPayload(data: Record<string, string>, passphrase: string): string {
+  const signatureString = Object.keys(data)
+    .sort()
+    .map((key) => `${key}=${encodeURIComponent(data[key].trim())}`)
+    .join("&");
+  return createHash("md5")
+    .update(`${signatureString}&passphrase=${encodeURIComponent(passphrase)}`)
+    .digest("hex");
+}
+
+const canaries: Canary[] = [
+  {
+    name: "navigation blocks open redirect payloads",
+    run: () =>
+      sanitizeReturnUrl("https://evil.example/path") === "/dashboard" &&
+      sanitizeReturnUrl("//evil.example/path") === "/dashboard",
+  },
+  {
+    name: "file MIME detection rejects unknown magic bytes",
+    run: () => detectMimeFromMagicBytes(new Uint8Array(16)) === null,
+  },
+  {
+    name: "buffer integrity catches mismatched MIME type",
+    run: () => {
+      const jpegBytes = new Uint8Array([
+        0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01,
+      ]);
+      const result = validateBufferIntegrity(jpegBytes, "image/png");
+      return result.valid === false && result.mismatch === true;
+    },
+  },
+  {
+    name: "RBAC role extraction relies on app_metadata",
+    run: () =>
+      getRoleFromUser({ app_metadata: { role: "admin" } } as never) === "admin" &&
+      isModeratorOrAdmin({ app_metadata: { role: "moderator" } } as never) &&
+      !isModeratorOrAdmin({ app_metadata: { role: "seller" } } as never),
+  },
+  {
+    name: "PayFast signature verifier fails on tampered amount",
+    run: () => {
+      const passphrase = "mutation-test-passphrase";
+      const payload: Record<string, string> = {
+        m_payment_id: "pay-canary-1",
+        payment_status: "COMPLETE",
+        amount_gross: "100.00",
+      };
+      const signature = signPayFastPayload(payload, passphrase);
+      const valid = verifyPayFastSignature({ ...payload, signature }, passphrase);
+      const tampered = verifyPayFastSignature(
+        { ...payload, amount_gross: "999.99", signature },
+        passphrase
+      );
+      return valid && !tampered;
+    },
+  },
+];
+
+async function main(): Promise<void> {
+  console.log("Running mutation canary checks...");
+
+  const failed: string[] = [];
+  for (const canary of canaries) {
+    const ok = canary.run();
+    if (!ok) {
+      failed.push(canary.name);
+      continue;
+    }
+    console.log(`  [OK] ${canary.name}`);
+  }
+
+  if (failed.length > 0) {
+    console.error("Mutation canary checks failed:");
+    for (const name of failed) {
+      console.error(`  - ${name}`);
+    }
+    process.exit(1);
+  }
+
+  console.log("Mutation canary checks passed.");
+}
+
+main().catch((error) => {
+  console.error("Mutation canary run crashed:", error);
+  process.exit(1);
+});
