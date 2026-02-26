@@ -164,8 +164,8 @@ describe("POST /api/verification/upload", () => {
     vi.stubEnv("NODE_ENV", "development");
     vi.stubEnv(
       "ID_ENCRYPTION_KEY",
-      "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-    ); // secret-scan: allow
+      "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" // secret-scan: allow
+    );
   });
 
   it("returns 401 when user is not authenticated", async () => {
