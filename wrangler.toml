@@ -21,12 +21,12 @@ binding = "OTP_RATE_LIMITS"
 id = "247144b6d9b1406093351378a57c62fa"
 
 # ────────────────────────────────────────────────────────────────────────────
-# R2 Bucket Bindings
+# R2 Bucket Bindings (uncomment after creating R2 buckets in Cloudflare dashboard)
 # ────────────────────────────────────────────────────────────────────────────
-[[r2_buckets]]
-binding = "PUBLIC_BUCKET"
-bucket_name = "verifymzansi-public"
-
-[[r2_buckets]]
-binding = "PRIVATE_BUCKET"
-bucket_name = "verifymzansi-private"
+# [[r2_buckets]]
+# binding = "PUBLIC_BUCKET"
+# bucket_name = "verifymzansi-public"
+#
+# [[r2_buckets]]
+# binding = "PRIVATE_BUCKET"
+# bucket_name = "verifymzansi-private"
