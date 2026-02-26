@@ -11,9 +11,9 @@
     "preinstall": "npx only-allow pnpm",
     "dev": "next dev",
     "build": "next build",
-    "build:cloudflare": "npx opennextjs-cloudflare build",
-    "preview:cloudflare": "npx opennextjs-cloudflare build && npx wrangler dev",
-    "deploy": "npx opennextjs-cloudflare build && npx opennextjs-cloudflare deploy",
+    "build:cloudflare": "pnpm exec opennextjs-cloudflare build",
+    "preview:cloudflare": "pnpm exec opennextjs-cloudflare build && pnpm exec wrangler dev",
+    "deploy": "pnpm exec opennextjs-cloudflare build && pnpm exec opennextjs-cloudflare deploy",
     "start": "next start",
     "lint": "eslint src",
     "typecheck": "tsc --noEmit",
@@ -113,6 +113,15 @@
     "typescript": "^5",
     "vitest": "^4.0.18",
     "wrangler": "^4.66.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "core-js",
+      "esbuild",
+      "sharp",
+      "unrs-resolver",
+      "workerd"
+    ]
   },
   "overrides": {
     "@aws-sdk/xml-builder": "^3.972.5",
