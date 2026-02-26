@@ -27,14 +27,18 @@ export const revalidate = 60;
 export default async function HomePage() {
   // Use raw supabase-js client to avoid reading Next.js cookies(),
   // which would force the route to be dynamic and break ISR fetching.
-  const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  );
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-  // Fetch data for Hero Banner showcases
-  const [{ data: premiumShops }, { data: topBusinesses }, { data: latestListings }] =
-    await Promise.all([
+  let premiumShops = null;
+  let topBusinesses = null;
+  let latestListings = null;
+
+  if (url && anonKey) {
+    const supabase = createClient(url, anonKey);
+
+    // Fetch data for Hero Banner showcases
+    const [shops, businesses, listings] = await Promise.all([
       supabase
         .from("storefronts")
         .select(
@@ -58,6 +62,11 @@ export default async function HomePage() {
         .order("created_at", { ascending: false })
         .limit(3),
     ]);
+
+    premiumShops = shops.data;
+    topBusinesses = businesses.data;
+    latestListings = listings.data;
+  }
 
   return (
     <div className="flex min-h-screen flex-col">
