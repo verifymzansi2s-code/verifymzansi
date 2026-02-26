@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 
-export const runtime = "edge";
+// No explicit `runtime = "edge"` needed — the entire app runs on Cloudflare
+// Workers (edge) via @opennextjs/cloudflare. Declaring it here would disable
+// static generation and trigger a build warning.
 
 export async function GET() {
   // Lightweight health check — returns quickly without DB calls.

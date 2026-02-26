@@ -46,14 +46,8 @@ else
   fail "pnpm not found — install with: npm i -g pnpm"
 fi
 
-if command -v npx &>/dev/null; then
-  pass "npx available"
-else
-  fail "npx not found"
-fi
-
-if npx wrangler --version &>/dev/null 2>&1; then
-  WRANGLER_VER=$(npx wrangler --version 2>/dev/null | head -1)
+if pnpm exec wrangler --version &>/dev/null 2>&1; then
+  WRANGLER_VER=$(pnpm exec wrangler --version 2>/dev/null | head -1)
   pass "Wrangler available ($WRANGLER_VER)"
 else
   fail "Wrangler not available — install with: pnpm add -D wrangler"
@@ -266,28 +260,28 @@ else
 
   if [[ "$DEPLOY" =~ ^[Yy]$ ]]; then
     info "Deploying main app..."
-    if npx opennextjs-cloudflare deploy; then
+    if pnpm exec opennextjs-cloudflare deploy; then
       pass "Main app deployed"
     else
       fail "Main app deployment failed"
     fi
 
     info "Deploying Rate Limiter worker..."
-    if npx wrangler deploy --config wrangler.rate-limiter.toml; then
+    if pnpm exec wrangler deploy --config wrangler.rate-limiter.toml; then
       pass "Rate Limiter worker deployed"
     else
       fail "Rate Limiter worker deployment failed"
     fi
 
     info "Deploying KYC Encryptor worker..."
-    if npx wrangler deploy --config wrangler.kyc-encryptor.toml; then
+    if pnpm exec wrangler deploy --config wrangler.kyc-encryptor.toml; then
       pass "KYC Encryptor worker deployed"
     else
       warn "KYC Encryptor worker failed (non-critical)"
     fi
 
     info "Deploying Retention Cleanup worker..."
-    if npx wrangler deploy --config wrangler.retention-cleanup.toml; then
+    if pnpm exec wrangler deploy --config wrangler.retention-cleanup.toml; then
       pass "Retention Cleanup worker deployed"
     else
       warn "Retention Cleanup worker failed (non-critical)"

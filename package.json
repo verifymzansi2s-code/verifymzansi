@@ -112,7 +112,7 @@
     "tsx": "^4.21.0",
     "typescript": "^5",
     "vitest": "^4.0.18",
-    "wrangler": "^4.66.0"
+    "wrangler": "^4.69.0"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

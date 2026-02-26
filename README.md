@@ -216,16 +216,24 @@ pnpm build:cloudflare
 # Preview locally with Wrangler
 pnpm preview:cloudflare
 
-# Deploy to production
+# Deploy to production (Linux / macOS / WSL only — see note below)
 pnpm deploy
 ```
+
+> **Windows note:** Local deploys (`pnpm deploy`) fail on native Windows because
+> wrangler writes WASM modules with `?module` query suffixes that are illegal in
+> Windows filenames (e.g. `resvg.wasm?module`). Use one of these alternatives:
+>
+> - **Push to `master`** — GitHub Actions deploys automatically via CI
+> - **WSL** — run `pnpm deploy` from a WSL terminal
+> - **Cloudflare Dashboard** — trigger a deploy from the Cloudflare Pages UI
 
 Workers are deployed separately:
 
 ```bash
-npx wrangler deploy --config wrangler.kyc-encryptor.toml
-npx wrangler deploy --config wrangler.rate-limiter.toml
-npx wrangler deploy --config wrangler.retention-cleanup.toml
+pnpm exec wrangler deploy --config wrangler.kyc-encryptor.toml
+pnpm exec wrangler deploy --config wrangler.rate-limiter.toml
+pnpm exec wrangler deploy --config wrangler.retention-cleanup.toml
 ```
 
 ## Architecture
