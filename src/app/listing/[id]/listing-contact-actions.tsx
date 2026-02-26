@@ -1,15 +1,7 @@
 "use client";
 
 import { useState, useCallback } from "react";
-import {
-  Phone,
-  MessageSquare,
-  Share2,
-  Flag,
-  Loader2,
-  CheckCircle,
-  Check,
-} from "lucide-react";
+import { Phone, MessageSquare, Share2, Flag, Loader2, CheckCircle, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -185,12 +177,7 @@ export function ListingContactActions({
         </Button>
 
         {showContact && sellerWhatsapp && (
-          <Button
-            variant="outline"
-            className="w-full gap-2"
-            size="lg"
-            asChild
-          >
+          <Button variant="outline" className="w-full gap-2" size="lg" asChild>
             <a
               href={`https://wa.me/${sellerWhatsapp.replace(/\D/g, "")}`}
               target="_blank"
@@ -219,17 +206,8 @@ export function ListingContactActions({
 
       {/* ── Action Row ─────────────────────────────────────── */}
       <div className="flex items-center justify-between">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="gap-1 text-xs"
-          onClick={handleShare}
-        >
-          {copied ? (
-            <Check className="h-3 w-3" />
-          ) : (
-            <Share2 className="h-3 w-3" />
-          )}
+        <Button variant="ghost" size="sm" className="gap-1 text-xs" onClick={handleShare}>
+          {copied ? <Check className="h-3 w-3" /> : <Share2 className="h-3 w-3" />}
           {copied ? "Link Copied!" : "Share"}
         </Button>
         <Button
@@ -253,7 +231,8 @@ export function ListingContactActions({
           <DialogHeader>
             <DialogTitle>Send a Message</DialogTitle>
             <DialogDescription>
-              Your message will be sent to the seller. They will see your email if you are logged in.
+              Your message will be sent to the seller. They will see your email if you are logged
+              in.
             </DialogDescription>
           </DialogHeader>
 
@@ -261,9 +240,7 @@ export function ListingContactActions({
             <div className="flex flex-col items-center gap-3 py-6">
               <CheckCircle className="h-10 w-10 text-brand-green" />
               <p className="font-medium">Message sent!</p>
-              <p className="text-sm text-muted-foreground">
-                The seller has been notified.
-              </p>
+              <p className="text-sm text-muted-foreground">The seller has been notified.</p>
               <DialogClose asChild>
                 <Button variant="outline" size="sm">
                   Close
@@ -282,16 +259,12 @@ export function ListingContactActions({
                   onChange={(e) => setMessage(e.target.value)}
                   maxLength={1000}
                 />
-                <p className="text-xs text-muted-foreground text-right">
-                  {message.length}/1000
-                </p>
+                <p className="text-xs text-muted-foreground text-right">{message.length}/1000</p>
               </div>
 
               <TurnstileWidget onSuccess={handleMsgTurnstile} size="compact" />
 
-              {msgError && (
-                <p className="text-sm text-destructive">{msgError}</p>
-              )}
+              {msgError && <p className="text-sm text-destructive">{msgError}</p>}
 
               <DialogFooter>
                 <DialogClose asChild>
@@ -319,7 +292,8 @@ export function ListingContactActions({
           <DialogHeader>
             <DialogTitle>Report Listing</DialogTitle>
             <DialogDescription>
-              Help keep VerifyMzansi safe. Reports are anonymous and reviewed by our moderation team.
+              Help keep VerifyMzansi safe. Reports are anonymous and reviewed by our moderation
+              team.
             </DialogDescription>
           </DialogHeader>
 
@@ -374,9 +348,7 @@ export function ListingContactActions({
 
               <TurnstileWidget onSuccess={handleRptTurnstile} size="compact" />
 
-              {rptError && (
-                <p className="text-sm text-destructive">{rptError}</p>
-              )}
+              {rptError && <p className="text-sm text-destructive">{rptError}</p>}
 
               <DialogFooter>
                 <DialogClose asChild>

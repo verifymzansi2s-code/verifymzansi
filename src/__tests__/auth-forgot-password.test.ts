@@ -10,8 +10,11 @@ vi.mock("@/lib/supabase/server", () => ({ createClient: mockCreateClient }));
 vi.mock("@/lib/utils/turnstile", () => ({ verifyTurnstileToken: mockVerifyTurnstile }));
 vi.mock("@/lib/utils/api", () => ({
   parseJsonRequest: vi.fn(async (req: { json: () => Promise<unknown> }) => {
-    try { return await req.json(); }
-    catch { return null; }
+    try {
+      return await req.json();
+    } catch {
+      return null;
+    }
   }),
 }));
 
@@ -36,7 +39,9 @@ describe("POST /api/auth/forgot-password", () => {
   it("returns 400 for invalid JSON", async () => {
     const req = {
       method: "POST",
-      json: async () => { throw new Error("bad"); },
+      json: async () => {
+        throw new Error("bad");
+      },
       url: "http://localhost:3000/api/auth/forgot-password",
       headers: { get: vi.fn().mockReturnValue(null) },
       nextUrl: new URL("http://localhost:3000/api/auth/forgot-password"),
@@ -55,9 +60,7 @@ describe("POST /api/auth/forgot-password", () => {
     const mockReset = vi.fn().mockResolvedValue({ data: {}, error: null });
     mockCreateClient.mockResolvedValue({ auth: { resetPasswordForEmail: mockReset } });
 
-    const res = await POST(
-      createRequest({ email: "exists@example.com", turnstileToken: "tok" }),
-    );
+    const res = await POST(createRequest({ email: "exists@example.com", turnstileToken: "tok" }));
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.success).toBe(true);
@@ -67,9 +70,7 @@ describe("POST /api/auth/forgot-password", () => {
     const mockReset = vi.fn().mockResolvedValue({ data: {}, error: null });
     mockCreateClient.mockResolvedValue({ auth: { resetPasswordForEmail: mockReset } });
 
-    const res = await POST(
-      createRequest({ email: "noone@example.com", turnstileToken: "tok" }),
-    );
+    const res = await POST(createRequest({ email: "noone@example.com", turnstileToken: "tok" }));
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.success).toBe(true);
@@ -79,9 +80,7 @@ describe("POST /api/auth/forgot-password", () => {
     process.env.TURNSTILE_SECRET_KEY = "secret";
     mockVerifyTurnstile.mockResolvedValue({ success: false, error: "Failed" });
 
-    const res = await POST(
-      createRequest({ email: "test@example.com", turnstileToken: "bad-tok" }),
-    );
+    const res = await POST(createRequest({ email: "test@example.com", turnstileToken: "bad-tok" }));
     expect(res.status).toBe(400);
     const body = await res.json();
     expect(body.error).toContain("Failed");

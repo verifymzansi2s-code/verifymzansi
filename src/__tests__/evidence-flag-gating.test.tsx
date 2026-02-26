@@ -36,7 +36,10 @@ vi.mock("@/lib/services/feature-flags", () => ({
 
 vi.mock("@/components/layout/page-header", () => ({
   PageHeader: ({ children, title }: { children?: React.ReactNode; title: string }) => (
-    <div data-testid="page-header">{title}{children}</div>
+    <div data-testid="page-header">
+      {title}
+      {children}
+    </div>
   ),
 }));
 
@@ -68,13 +71,11 @@ describe("Feature-flag gating: Evidence Desk", () => {
       mockIsFeatureEnabled.mockResolvedValue(false);
 
       // Dynamic import because the module reads mocks at import time
-      const { default: EvidenceDeskPage } = await import(
-        "@/app/admin/verification/evidence/page"
-      );
+      const { default: EvidenceDeskPage } = await import("@/app/admin/verification/evidence/page");
 
-      await expect(
-        EvidenceDeskPage({ searchParams: Promise.resolve({}) })
-      ).rejects.toThrow("NEXT_REDIRECT");
+      await expect(EvidenceDeskPage({ searchParams: Promise.resolve({}) })).rejects.toThrow(
+        "NEXT_REDIRECT"
+      );
 
       expect(mockRedirect).toHaveBeenCalledWith("/admin/verification");
     });
@@ -82,9 +83,7 @@ describe("Feature-flag gating: Evidence Desk", () => {
     it("renders Evidence Desk when kyc_evidence_desk is enabled", async () => {
       mockIsFeatureEnabled.mockResolvedValue(true);
 
-      const { default: EvidenceDeskPage } = await import(
-        "@/app/admin/verification/evidence/page"
-      );
+      const { default: EvidenceDeskPage } = await import("@/app/admin/verification/evidence/page");
 
       const ui = await EvidenceDeskPage({ searchParams: Promise.resolve({}) });
       render(ui);
@@ -106,9 +105,7 @@ describe("Feature-flag gating: Evidence Desk", () => {
 
     it("hides Evidence button when evidenceDeskEnabled is false", async () => {
       // Dynamic import to pick up mocks
-      const { KycQueueTable } = await import(
-        "@/components/admin/kyc-queue-table"
-      );
+      const { KycQueueTable } = await import("@/components/admin/kyc-queue-table");
 
       render(
         <KycQueueTable
@@ -122,9 +119,7 @@ describe("Feature-flag gating: Evidence Desk", () => {
     });
 
     it("shows Evidence button when evidenceDeskEnabled is true", async () => {
-      const { KycQueueTable } = await import(
-        "@/components/admin/kyc-queue-table"
-      );
+      const { KycQueueTable } = await import("@/components/admin/kyc-queue-table");
 
       render(
         <KycQueueTable

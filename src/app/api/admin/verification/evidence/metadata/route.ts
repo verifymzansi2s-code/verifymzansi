@@ -53,9 +53,7 @@ export async function GET(request: NextRequest) {
     const adminClient = createAdminClient();
 
     // Fetch step(s)
-    let stepsQuery = adminClient
-      .from("verification_steps")
-      .select("*");
+    let stepsQuery = adminClient.from("verification_steps").select("*");
 
     if (stepId) {
       stepsQuery = stepsQuery.eq("id", stepId);
@@ -66,10 +64,7 @@ export async function GET(request: NextRequest) {
     const { data: steps, error: stepsErr } = await stepsQuery;
 
     if (stepsErr || !steps || steps.length === 0) {
-      return NextResponse.json(
-        { error: "Verification step(s) not found" },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: "Verification step(s) not found" }, { status: 404 });
     }
 
     const targetUserId = steps[0].user_id;
@@ -77,7 +72,9 @@ export async function GET(request: NextRequest) {
     // Fetch all artifacts for this user
     const { data: artifacts } = await adminClient
       .from("kyc_artifacts")
-      .select("id, user_id, step_type, artifact_kind, r2_key, content_type, file_size_bytes, sha256, provider_ref, purge_after, status, created_at")
+      .select(
+        "id, user_id, step_type, artifact_kind, r2_key, content_type, file_size_bytes, sha256, provider_ref, purge_after, status, created_at"
+      )
       .eq("user_id", targetUserId)
       .order("created_at", { ascending: false });
 
@@ -102,7 +99,9 @@ export async function GET(request: NextRequest) {
     // Fetch seller profile
     const { data: sellerProfile } = await adminClient
       .from("seller_profiles")
-      .select("display_name, seller_verification_status, account_status, strikes, legal_hold, location_province, location_city")
+      .select(
+        "display_name, seller_verification_status, account_status, strikes, legal_hold, location_province, location_city"
+      )
       .eq("user_id", targetUserId)
       .single();
 
@@ -138,9 +137,6 @@ export async function GET(request: NextRequest) {
     });
   } catch (err) {
     log.error("Unexpected error", { error: err instanceof Error ? err.message : "unknown error" });
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

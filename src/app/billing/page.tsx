@@ -4,11 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  PLANS,
-  TRIAL_CONFIG,
-  type PlanDefinition,
-} from "@/lib/constants/pricing";
+import { PLANS, TRIAL_CONFIG, type PlanDefinition } from "@/lib/constants/pricing";
 import { SubscribeButton } from "@/components/billing/subscribe-button";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
@@ -33,7 +29,8 @@ export default function BillingPage() {
               Simple, transparent pricing
             </h1>
             <p className="text-xl text-muted-foreground">
-              Choose the perfect plan for your selling needs. Every plan includes trust badges and verification.
+              Choose the perfect plan for your selling needs. Every plan includes trust badges and
+              verification.
             </p>
           </div>
 
@@ -52,7 +49,11 @@ export default function BillingPage() {
                     Full verification badge. No credit card required.
                   </p>
                 </div>
-                <Button asChild size="lg" className="bg-brand-green hover:bg-brand-green/90 text-white font-semibold shadow-lg whitespace-nowrap">
+                <Button
+                  asChild
+                  size="lg"
+                  className="bg-brand-green hover:bg-brand-green/90 text-white font-semibold shadow-lg whitespace-nowrap"
+                >
                   <Link href="/register">
                     Start Free Trial <ArrowRight className="ml-2 h-4 w-4" />
                   </Link>
@@ -64,13 +65,22 @@ export default function BillingPage() {
           <Tabs defaultValue="market" className="max-w-5xl mx-auto">
             <div className="flex justify-center mb-8">
               <TabsList className="grid w-full max-w-2xl grid-cols-3 p-1 h-14 bg-muted/50 rounded-full">
-                <TabsTrigger value="market" className="rounded-full data-[state=active]:bg-background data-[state=active]:shadow-sm">
+                <TabsTrigger
+                  value="market"
+                  className="rounded-full data-[state=active]:bg-background data-[state=active]:shadow-sm"
+                >
                   Mzansi Market
                 </TabsTrigger>
-                <TabsTrigger value="mall" className="rounded-full data-[state=active]:bg-background data-[state=active]:shadow-sm">
+                <TabsTrigger
+                  value="mall"
+                  className="rounded-full data-[state=active]:bg-background data-[state=active]:shadow-sm"
+                >
                   Mall Shops
                 </TabsTrigger>
-                <TabsTrigger value="biz" className="rounded-full data-[state=active]:bg-background data-[state=active]:shadow-sm">
+                <TabsTrigger
+                  value="biz"
+                  className="rounded-full data-[state=active]:bg-background data-[state=active]:shadow-sm"
+                >
                   Business Ads
                 </TabsTrigger>
               </TabsList>
@@ -88,7 +98,6 @@ export default function BillingPage() {
               <PlanGrid plans={bizPlans} />
             </TabsContent>
           </Tabs>
-
         </div>
       </main>
       <Footer />
@@ -102,7 +111,9 @@ interface PlanGridProps {
 
 function PlanGrid({ plans }: PlanGridProps) {
   return (
-    <div className={`grid grid-cols-1 md:grid-cols-2 ${plans.length >= 4 ? "lg:grid-cols-4" : "lg:grid-cols-3"} gap-8`}>
+    <div
+      className={`grid grid-cols-1 md:grid-cols-2 ${plans.length >= 4 ? "lg:grid-cols-4" : "lg:grid-cols-3"} gap-8`}
+    >
       {plans.map((plan: PlanDefinition) => {
         const isPopular = plan.tier === "growth";
         const isPremium = plan.tier === "pro";
@@ -111,10 +122,11 @@ function PlanGrid({ plans }: PlanGridProps) {
         return (
           <Card
             key={`${plan.area}-${plan.tier}`}
-            className={`relative flex flex-col ${isPopular
-              ? "border-brand-green shadow-xl ring-1 ring-brand-green/20 scale-105 z-10 bg-background"
-              : "border-border/50 shadow-sm"
-              }`}
+            className={`relative flex flex-col ${
+              isPopular
+                ? "border-brand-green shadow-xl ring-1 ring-brand-green/20 scale-105 z-10 bg-background"
+                : "border-border/50 shadow-sm"
+            }`}
           >
             {isPopular && (
               <div className="absolute -top-4 w-full flex justify-center">
@@ -146,47 +158,42 @@ function PlanGrid({ plans }: PlanGridProps) {
             <CardContent className="flex flex-col flex-1">
               <ul className="space-y-4 flex-1 mb-8">
                 {plan.features.maxListings !== undefined && (
-                  <FeatureItem
-                    included
-                    text={`${plan.features.maxListings} listings`}
-                  />
+                  <FeatureItem included text={`${plan.features.maxListings} listings`} />
                 )}
                 {plan.features.maxStorefronts !== undefined && (
-                  <FeatureItem
-                    included
-                    text={`${plan.features.maxStorefronts} storefronts`}
-                  />
+                  <FeatureItem included text={`${plan.features.maxStorefronts} storefronts`} />
                 )}
                 {plan.features.maxProfiles !== undefined && (
-                  <FeatureItem
-                    included
-                    text={`${plan.features.maxProfiles} profiles`}
-                  />
+                  <FeatureItem included text={`${plan.features.maxProfiles} profiles`} />
                 )}
                 <FeatureItem
                   included
-                  text={`${plan.features.maxPhotos} photos per ${plan.area === "MZANSI_MARKET" ? "listing" : plan.area === "MALL_SHOPS" ? "storefront" : "profile"
-                    }`}
+                  text={`${plan.features.maxPhotos} photos per ${
+                    plan.area === "MZANSI_MARKET"
+                      ? "listing"
+                      : plan.area === "MALL_SHOPS"
+                        ? "storefront"
+                        : "profile"
+                  }`}
                 />
                 <FeatureItem
                   included={plan.features.boostAllowed}
-                  text={`Boost ${plan.area === "MZANSI_MARKET" ? "listings" : plan.area === "MALL_SHOPS" ? "storefronts" : "profiles"
-                    }`}
+                  text={`Boost ${
+                    plan.area === "MZANSI_MARKET"
+                      ? "listings"
+                      : plan.area === "MALL_SHOPS"
+                        ? "storefronts"
+                        : "profiles"
+                  }`}
                 />
-                <FeatureItem
-                  included={plan.features.featuredAllowed}
-                  text="Featured placement"
-                />
+                <FeatureItem included={plan.features.featuredAllowed} text="Featured placement" />
                 {plan.features.maxVideos !== undefined ? (
                   <FeatureItem
                     included
-                    text={`${plan.features.maxVideos} video tour${plan.features.maxVideos === 1 ? '' : 's'}`}
+                    text={`${plan.features.maxVideos} video tour${plan.features.maxVideos === 1 ? "" : "s"}`}
                   />
                 ) : (
-                  <FeatureItem
-                    included={plan.features.videoAllowed}
-                    text="Video tours"
-                  />
+                  <FeatureItem included={plan.features.videoAllowed} text="Video tours" />
                 )}
               </ul>
 
@@ -204,13 +211,7 @@ function PlanGrid({ plans }: PlanGridProps) {
   );
 }
 
-function FeatureItem({
-  included,
-  text,
-}: {
-  included: boolean;
-  text: string;
-}) {
+function FeatureItem({ included, text }: { included: boolean; text: string }) {
   return (
     <li className="flex items-start gap-3 text-sm">
       {included ? (

@@ -94,8 +94,7 @@ export default function RegisterPage() {
           Create your seller account
         </h1>
         <p className="text-sm text-muted-foreground">
-          Join South Africa&apos;s trusted marketplace. Verification starts
-          after sign-up.
+          Join South Africa&apos;s trusted marketplace. Verification starts after sign-up.
         </p>
       </div>
 
@@ -109,9 +108,7 @@ export default function RegisterPage() {
             {...register("displayName")}
           />
           {errors.displayName && (
-            <p className="text-xs text-destructive">
-              {errors.displayName.message}
-            </p>
+            <p className="text-xs text-destructive">{errors.displayName.message}</p>
           )}
         </div>
 
@@ -124,9 +121,7 @@ export default function RegisterPage() {
             autoComplete="email"
             {...register("email")}
           />
-          {errors.email && (
-            <p className="text-xs text-destructive">{errors.email.message}</p>
-          )}
+          {errors.email && <p className="text-xs text-destructive">{errors.email.message}</p>}
         </div>
 
         <div className="space-y-2">
@@ -138,9 +133,7 @@ export default function RegisterPage() {
             autoComplete="tel"
             {...register("phone")}
           />
-          {errors.phone && (
-            <p className="text-xs text-destructive">{errors.phone.message}</p>
-          )}
+          {errors.phone && <p className="text-xs text-destructive">{errors.phone.message}</p>}
         </div>
 
         <div className="space-y-2">
@@ -160,11 +153,7 @@ export default function RegisterPage() {
               tabIndex={-1}
               aria-label={showPassword ? "Hide password" : "Show password"}
             >
-              {showPassword ? (
-                <EyeOff className="h-4 w-4" />
-              ) : (
-                <Eye className="h-4 w-4" />
-              )}
+              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
           </div>
           {/* Password strength indicators */}
@@ -172,19 +161,16 @@ export default function RegisterPage() {
             {requirements.map((req) => (
               <span
                 key={req.label}
-                className={`text-xs flex items-center gap-1 ${req.met ? "text-brand-green" : "text-muted-foreground"
-                  }`}
+                className={`text-xs flex items-center gap-1 ${
+                  req.met ? "text-brand-green" : "text-muted-foreground"
+                }`}
               >
                 <Check className={`h-3 w-3 ${req.met ? "" : "opacity-30"}`} />
                 {req.label}
               </span>
             ))}
           </div>
-          {errors.password && (
-            <p className="text-xs text-destructive">
-              {errors.password.message}
-            </p>
-          )}
+          {errors.password && <p className="text-xs text-destructive">{errors.password.message}</p>}
         </div>
 
         <div className="space-y-2">
@@ -197,9 +183,7 @@ export default function RegisterPage() {
             {...register("confirmPassword")}
           />
           {errors.confirmPassword && (
-            <p className="text-xs text-destructive">
-              {errors.confirmPassword.message}
-            </p>
+            <p className="text-xs text-destructive">{errors.confirmPassword.message}</p>
           )}
         </div>
 
@@ -222,9 +206,7 @@ export default function RegisterPage() {
           </Label>
         </div>
         {errors.acceptTerms && (
-          <p className="text-xs text-destructive">
-            {errors.acceptTerms.message}
-          </p>
+          <p className="text-xs text-destructive">{errors.acceptTerms.message}</p>
         )}
 
         <TurnstileWidget onSuccess={handleTurnstileSuccess} />
@@ -232,12 +214,7 @@ export default function RegisterPage() {
           <p className="text-xs text-destructive">{errors.turnstileToken.message}</p>
         )}
 
-        <Button
-          type="submit"
-          className="w-full"
-          variant="trust-verified"
-          disabled={isSubmitting}
-        >
+        <Button type="submit" className="w-full" variant="trust-verified" disabled={isSubmitting}>
           {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           Create Account
         </Button>
@@ -245,10 +222,7 @@ export default function RegisterPage() {
 
       <p className="text-center text-sm text-muted-foreground">
         Already have an account?{" "}
-        <Link
-          href="/login"
-          className="font-medium text-brand-green underline"
-        >
+        <Link href="/login" className="font-medium text-brand-green underline">
           Sign in
         </Link>
       </p>

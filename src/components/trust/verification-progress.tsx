@@ -12,12 +12,7 @@ interface VerificationProgressProps {
   className?: string;
 }
 
-const STEP_ORDER: VerificationStepType[] = [
-  "phone",
-  "id_doc",
-  "selfie",
-  "location",
-];
+const STEP_ORDER: VerificationStepType[] = ["phone", "id_doc", "selfie", "location"];
 
 const STEP_LABELS: Record<VerificationStepType, string> = {
   phone: "Phone",
@@ -26,10 +21,7 @@ const STEP_LABELS: Record<VerificationStepType, string> = {
   location: "Location",
 };
 
-export function VerificationProgress({
-  steps,
-  className,
-}: VerificationProgressProps) {
+export function VerificationProgress({ steps, className }: VerificationProgressProps) {
   const stepMap = new Map(steps.map((s) => [s.type, s.status]));
 
   return (
@@ -48,20 +40,13 @@ export function VerificationProgress({
               <div
                 className={cn(
                   "flex h-8 w-8 items-center justify-center rounded-full border-2 text-xs font-semibold transition-colors",
-                  isApproved &&
-                    "border-brand-green bg-brand-green text-white",
-                  isPending &&
-                    "border-brand-gold bg-brand-gold-50 text-brand-gold-800",
-                  isRejected &&
-                    "border-brand-red bg-brand-red-50 text-brand-red-800",
+                  isApproved && "border-brand-green bg-brand-green text-white",
+                  isPending && "border-brand-gold bg-brand-gold-50 text-brand-gold-800",
+                  isRejected && "border-brand-red bg-brand-red-50 text-brand-red-800",
                   !status && "border-warm-300 bg-warm-50 text-warm-400"
                 )}
               >
-                {isApproved ? (
-                  <Check className="h-4 w-4" />
-                ) : (
-                  <span>{i + 1}</span>
-                )}
+                {isApproved ? <Check className="h-4 w-4" /> : <span>{i + 1}</span>}
               </div>
               <span className="text-[10px] sm:text-xs text-muted-foreground whitespace-nowrap">
                 {STEP_LABELS[stepType]}

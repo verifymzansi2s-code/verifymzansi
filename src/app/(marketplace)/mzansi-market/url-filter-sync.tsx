@@ -11,8 +11,7 @@ export function MarketplaceUrlFilterSync() {
   const searchParamKey = searchParams.toString();
 
   useEffect(() => {
-    const { category, query } =
-      parseMarketplaceFiltersFromSearchParams(searchParams);
+    const { category, query } = parseMarketplaceFiltersFromSearchParams(searchParams);
     setFilter("category", category);
     setFilter("query", query);
   }, [searchParamKey, searchParams, setFilter]);

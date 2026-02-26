@@ -8,13 +8,12 @@ import type { NextRequest } from "next/server";
 
 // ── Hoisted mocks ────────────────────────────────────────────
 
-const { mockCreateClient, mockCreateAdminClient, mockFrom, mockLogAuditEvent } =
-  vi.hoisted(() => ({
-    mockCreateClient: vi.fn(),
-    mockCreateAdminClient: vi.fn(),
-    mockFrom: vi.fn(),
-    mockLogAuditEvent: vi.fn(),
-  }));
+const { mockCreateClient, mockCreateAdminClient, mockFrom, mockLogAuditEvent } = vi.hoisted(() => ({
+  mockCreateClient: vi.fn(),
+  mockCreateAdminClient: vi.fn(),
+  mockFrom: vi.fn(),
+  mockLogAuditEvent: vi.fn(),
+}));
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: mockCreateClient,
@@ -109,8 +108,7 @@ function chainStub(data: unknown, error: unknown = null) {
   chain.limit = vi.fn().mockReturnValue(chain);
   chain.single = vi.fn().mockResolvedValue({ data, error });
   // For non-.single() calls, make the chain itself thenable
-  chain.then = (resolve: (v: unknown) => void) =>
-    resolve({ data, error });
+  chain.then = (resolve: (v: unknown) => void) => resolve({ data, error });
   return chain;
 }
 
@@ -130,7 +128,9 @@ describe("Evidence Metadata API", () => {
       mockAuth(null);
 
       const res = await GET(
-        createMockNextRequest("/api/admin/verification/evidence/metadata?stepId=00000000-0000-0000-0000-000000000010")
+        createMockNextRequest(
+          "/api/admin/verification/evidence/metadata?stepId=00000000-0000-0000-0000-000000000010"
+        )
       );
       expect(res.status).toBe(401);
 
@@ -142,7 +142,9 @@ describe("Evidence Metadata API", () => {
       mockAuth({ id: "seller-1", app_metadata: { role: "seller" } });
 
       const res = await GET(
-        createMockNextRequest("/api/admin/verification/evidence/metadata?stepId=00000000-0000-0000-0000-000000000010")
+        createMockNextRequest(
+          "/api/admin/verification/evidence/metadata?stepId=00000000-0000-0000-0000-000000000010"
+        )
       );
       expect(res.status).toBe(403);
 
@@ -154,7 +156,9 @@ describe("Evidence Metadata API", () => {
       mockAuth({ id: "user-1", app_metadata: {} });
 
       const res = await GET(
-        createMockNextRequest("/api/admin/verification/evidence/metadata?stepId=00000000-0000-0000-0000-000000000010")
+        createMockNextRequest(
+          "/api/admin/verification/evidence/metadata?stepId=00000000-0000-0000-0000-000000000010"
+        )
       );
       expect(res.status).toBe(403);
     });
@@ -166,9 +170,7 @@ describe("Evidence Metadata API", () => {
     it("returns 400 when neither stepId nor userId is provided", async () => {
       mockAuth({ id: "admin-1", app_metadata: { role: "admin" } });
 
-      const res = await GET(
-        createMockNextRequest("/api/admin/verification/evidence/metadata")
-      );
+      const res = await GET(createMockNextRequest("/api/admin/verification/evidence/metadata"));
       expect(res.status).toBe(400);
 
       const body = await res.json();
@@ -190,7 +192,9 @@ describe("Evidence Metadata API", () => {
       });
 
       const res = await GET(
-        createMockNextRequest("/api/admin/verification/evidence/metadata?stepId=00000000-0000-0000-0000-000000000099")
+        createMockNextRequest(
+          "/api/admin/verification/evidence/metadata?stepId=00000000-0000-0000-0000-000000000099"
+        )
       );
       expect(res.status).toBe(404);
 
@@ -225,7 +229,9 @@ describe("Evidence Metadata API", () => {
       });
 
       const res = await GET(
-        createMockNextRequest("/api/admin/verification/evidence/metadata?stepId=00000000-0000-0000-0000-000000000010")
+        createMockNextRequest(
+          "/api/admin/verification/evidence/metadata?stepId=00000000-0000-0000-0000-000000000010"
+        )
       );
       expect(res.status).toBe(200);
 
@@ -263,7 +269,9 @@ describe("Evidence Metadata API", () => {
       });
 
       const res = await GET(
-        createMockNextRequest("/api/admin/verification/evidence/metadata?userId=00000000-0000-0000-0000-000000000020")
+        createMockNextRequest(
+          "/api/admin/verification/evidence/metadata?userId=00000000-0000-0000-0000-000000000020"
+        )
       );
       expect(res.status).toBe(200);
 
@@ -298,7 +306,9 @@ describe("Evidence Metadata API", () => {
       });
 
       await GET(
-        createMockNextRequest("/api/admin/verification/evidence/metadata?stepId=00000000-0000-0000-0000-000000000010")
+        createMockNextRequest(
+          "/api/admin/verification/evidence/metadata?stepId=00000000-0000-0000-0000-000000000010"
+        )
       );
 
       expect(mockLogAuditEvent).toHaveBeenCalledWith(
@@ -321,7 +331,9 @@ describe("Evidence Metadata API", () => {
       mockAuth(null);
 
       await GET(
-        createMockNextRequest("/api/admin/verification/evidence/metadata?stepId=00000000-0000-0000-0000-000000000010")
+        createMockNextRequest(
+          "/api/admin/verification/evidence/metadata?stepId=00000000-0000-0000-0000-000000000010"
+        )
       );
 
       expect(mockLogAuditEvent).not.toHaveBeenCalled();

@@ -21,14 +21,16 @@ describe("MarketplaceUrlFilterSync", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    useMarketplaceStoreMock.mockImplementation((selector: (state: Record<string, unknown>) => unknown) =>
-      selector({ setFilter })
+    useMarketplaceStoreMock.mockImplementation(
+      (selector: (state: Record<string, unknown>) => unknown) => selector({ setFilter })
     );
   });
 
   it("hydrates canonical category and query from URL params", async () => {
     vi.mocked(useSearchParams).mockReturnValue(
-      new URLSearchParams("category=vehicles&q=iphone") as unknown as ReturnType<typeof useSearchParams>
+      new URLSearchParams("category=vehicles&q=iphone") as unknown as ReturnType<
+        typeof useSearchParams
+      >
     );
 
     render(<MarketplaceUrlFilterSync />);
@@ -52,8 +54,8 @@ describe("MarketplaceUrlFilterSync", () => {
     });
 
     vi.clearAllMocks();
-    useMarketplaceStoreMock.mockImplementation((selector: (state: Record<string, unknown>) => unknown) =>
-      selector({ setFilter })
+    useMarketplaceStoreMock.mockImplementation(
+      (selector: (state: Record<string, unknown>) => unknown) => selector({ setFilter })
     );
     vi.mocked(useSearchParams).mockReturnValue(
       new URLSearchParams("category=jobs") as unknown as ReturnType<typeof useSearchParams>
@@ -68,7 +70,9 @@ describe("MarketplaceUrlFilterSync", () => {
 
   it("trims query and clears invalid or missing params", async () => {
     vi.mocked(useSearchParams).mockReturnValue(
-      new URLSearchParams("category=not_real&q=%20%20tv%20%20") as unknown as ReturnType<typeof useSearchParams>
+      new URLSearchParams("category=not_real&q=%20%20tv%20%20") as unknown as ReturnType<
+        typeof useSearchParams
+      >
     );
 
     render(<MarketplaceUrlFilterSync />);
@@ -79,10 +83,12 @@ describe("MarketplaceUrlFilterSync", () => {
     });
 
     vi.clearAllMocks();
-    useMarketplaceStoreMock.mockImplementation((selector: (state: Record<string, unknown>) => unknown) =>
-      selector({ setFilter })
+    useMarketplaceStoreMock.mockImplementation(
+      (selector: (state: Record<string, unknown>) => unknown) => selector({ setFilter })
     );
-    vi.mocked(useSearchParams).mockReturnValue(new URLSearchParams("") as unknown as ReturnType<typeof useSearchParams>);
+    vi.mocked(useSearchParams).mockReturnValue(
+      new URLSearchParams("") as unknown as ReturnType<typeof useSearchParams>
+    );
 
     render(<MarketplaceUrlFilterSync />);
 

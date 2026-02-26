@@ -8,34 +8,63 @@ import { render, screen } from "@testing-library/react";
 // Mock dependencies
 vi.mock("next/link", () => ({
   default: ({ children, href, ...props }: { children: React.ReactNode; href: string }) => (
-    <a href={href} {...props}>{children}</a>
+    <a href={href} {...props}>
+      {children}
+    </a>
   ),
 }));
 
 vi.mock("next/image", () => ({
-  default: ({ src, alt, fill: _fill, sizes: _sizes, priority: _priority, quality: _quality, loader: _loader, placeholder: _placeholder, blurDataURL: _blur, ...props }: Record<string, unknown> & { src: string; alt: string }) => (
+  default: ({
+    src,
+    alt,
+    fill: _fill,
+    sizes: _sizes,
+    priority: _priority,
+    quality: _quality,
+    loader: _loader,
+    placeholder: _placeholder,
+    blurDataURL: _blur,
+    ...props
+  }: Record<string, unknown> & { src: string; alt: string }) => (
     // eslint-disable-next-line @next/next/no-img-element
     <img src={src} alt={alt} {...props} />
   ),
 }));
 
 vi.mock("@/components/ui/card", () => ({
-  Card: ({ children, trustLevel: _trustLevel, ...props }: { children: React.ReactNode; trustLevel?: unknown }) => (
-    <div data-testid="card" {...props}>{children}</div>
+  Card: ({
+    children,
+    trustLevel: _trustLevel,
+    ...props
+  }: {
+    children: React.ReactNode;
+    trustLevel?: unknown;
+  }) => (
+    <div data-testid="card" {...props}>
+      {children}
+    </div>
   ),
   CardContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
 
 vi.mock("@/components/ui/badge", () => ({
-  Badge: ({ children, variant: _variant, ...props }: { children: React.ReactNode; variant?: string }) => (
-    <span data-testid="badge" {...props}>{children}</span>
+  Badge: ({
+    children,
+    variant: _variant,
+    ...props
+  }: {
+    children: React.ReactNode;
+    variant?: string;
+  }) => (
+    <span data-testid="badge" {...props}>
+      {children}
+    </span>
   ),
 }));
 
 vi.mock("@/components/trust/trust-badge", () => ({
-  TrustBadge: ({ level }: { level: string }) => (
-    <span data-testid="trust-badge">{level}</span>
-  ),
+  TrustBadge: ({ level }: { level: string }) => <span data-testid="trust-badge">{level}</span>,
 }));
 
 vi.mock("@/lib/utils/format", () => ({
@@ -103,9 +132,7 @@ describe("ListingCard", () => {
   it("should render link to listing detail page", () => {
     render(<ListingCard {...defaultProps} />);
     const links = screen.getAllByRole("link");
-    const listingLink = links.find((l) =>
-      l.getAttribute("href")?.includes("listing-1")
-    );
+    const listingLink = links.find((l) => l.getAttribute("href")?.includes("listing-1"));
     expect(listingLink).toBeTruthy();
   });
 

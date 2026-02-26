@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  Circle,
-  CircleDashed,
-  Clock,
-  ShieldCheck,
-  Crown,
-} from "lucide-react";
+import { Circle, CircleDashed, Clock, ShieldCheck, Crown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { getTrustTier } from "@/lib/constants/trust-scale";
 import type { TrustLevel } from "@/types/enums";
@@ -26,12 +20,7 @@ interface TrustBadgeProps {
   className?: string;
 }
 
-export function TrustBadge({
-  level,
-  showLabel = true,
-  size = "md",
-  className,
-}: TrustBadgeProps) {
+export function TrustBadge({ level, showLabel = true, size = "md", className }: TrustBadgeProps) {
   const tier = getTrustTier(level);
   const IconComponent = ICONS[tier.iconName as keyof typeof ICONS];
 

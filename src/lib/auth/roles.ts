@@ -51,10 +51,7 @@ export function asAdminRole(role: string | null): "admin" | "moderator" | null {
  * @param allowedRoles - A readonly list of permitted role strings.
  * @returns `true` if the user holds one of the allowed roles.
  */
-export function requireRole(
-  user: MaybeUser,
-  allowedRoles: ReadonlyArray<string>
-): boolean {
+export function requireRole(user: MaybeUser, allowedRoles: ReadonlyArray<string>): boolean {
   const role = getRoleFromUser(user);
   return role ? allowedRoles.includes(role) : false;
 }

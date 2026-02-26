@@ -92,10 +92,7 @@ export async function POST(request: NextRequest) {
     const parsed = saPhoneSchema.safeParse(body.phone);
 
     if (!parsed.success) {
-      return NextResponse.json(
-        { error: parsed.error.issues[0].message },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
     }
 
     const phone = normalizeSaPhone(parsed.data);
@@ -151,10 +148,7 @@ export async function POST(request: NextRequest) {
 
     if (challengeError) {
       log.error("Failed to store OTP challenge", { error: challengeError.message });
-      return NextResponse.json(
-        { error: "Failed to generate OTP" },
-        { status: 500 }
-      );
+      return NextResponse.json({ error: "Failed to generate OTP" }, { status: 500 });
     }
 
     // Keep otp_logs as immutable audit trail.
@@ -183,10 +177,7 @@ export async function POST(request: NextRequest) {
         });
       }
 
-      return NextResponse.json(
-        { error: "Failed to send OTP. Please try again." },
-        { status: 502 }
-      );
+      return NextResponse.json({ error: "Failed to send OTP. Please try again." }, { status: 502 });
     }
 
     // In local/non-production mode, return OTP in response to unblock testing.
@@ -197,10 +188,9 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ success: true });
   } catch (err) {
-    log.error("Unexpected error in OTP generation", { error: err instanceof Error ? err.message : "Unknown error" });
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
+    log.error("Unexpected error in OTP generation", {
+      error: err instanceof Error ? err.message : "Unknown error",
+    });
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

@@ -13,10 +13,9 @@ describe("use-debounce", () => {
   it("should debounce value changes", async () => {
     const { useDebounceValue } = await import("@/hooks/use-debounce");
 
-    const { result, rerender } = renderHook(
-      ({ value }) => useDebounceValue(value, 500),
-      { initialProps: { value: "initial" } }
-    );
+    const { result, rerender } = renderHook(({ value }) => useDebounceValue(value, 500), {
+      initialProps: { value: "initial" },
+    });
 
     expect(result.current).toBe("initial");
 
@@ -32,10 +31,9 @@ describe("use-debounce", () => {
   it("should reset timer on rapid changes", async () => {
     const { useDebounceValue } = await import("@/hooks/use-debounce");
 
-    const { result, rerender } = renderHook(
-      ({ value }) => useDebounceValue(value, 300),
-      { initialProps: { value: "a" } }
-    );
+    const { result, rerender } = renderHook(({ value }) => useDebounceValue(value, 300), {
+      initialProps: { value: "a" },
+    });
 
     rerender({ value: "b" });
     act(() => vi.advanceTimersByTime(200));

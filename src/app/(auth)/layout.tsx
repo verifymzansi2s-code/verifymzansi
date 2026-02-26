@@ -1,11 +1,7 @@
 import { ShieldCheck } from "lucide-react";
 import Link from "next/link";
 
-export default function AuthLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen">
       {/* Left — brand panel (hidden on mobile) */}

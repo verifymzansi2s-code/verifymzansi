@@ -27,22 +27,18 @@ export default async function AdminBusinessAdsPage() {
     redirect("/dashboard");
   }
 
-  const [
-    pendingVerifications,
-    pendingContent,
-    reports,
-    activity,
-    actionsToday,
-  ] = await Promise.all([
-    getPendingVerifications(),
-    getPendingContent("BUSINESS_ADS"),
-    getAreaReports("BUSINESS_ADS"),
-    getRecentActivity(20, "BUSINESS_ADS"),
-    getActionsToday("BUSINESS_ADS"),
-  ]);
+  const [pendingVerifications, pendingContent, reports, activity, actionsToday] = await Promise.all(
+    [
+      getPendingVerifications(),
+      getPendingContent("BUSINESS_ADS"),
+      getAreaReports("BUSINESS_ADS"),
+      getRecentActivity(20, "BUSINESS_ADS"),
+      getActionsToday("BUSINESS_ADS"),
+    ]
+  );
 
   // Calculate high severity overdue count
-   
+
   const highSeverityOverdue = reports.filter((r: DashboardReport) => {
     if (r.severity !== "high") return false;
     const sla = calculateSlaState(r.created_at, "high");
@@ -54,10 +50,7 @@ export default async function AdminBusinessAdsPage() {
       <PageHeader
         title="Business Ads"
         description="Manage verification, content moderation, and flagged reports for Business Ads."
-        breadcrumbs={[
-          { label: "Admin", href: "/admin" },
-          { label: "Business Ads" },
-        ]}
+        breadcrumbs={[{ label: "Admin", href: "/admin" }, { label: "Business Ads" }]}
       >
         <Badge variant="outline">BUSINESS_ADS</Badge>
       </PageHeader>

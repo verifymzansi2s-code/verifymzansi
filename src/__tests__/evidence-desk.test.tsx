@@ -97,9 +97,7 @@ describe("EvidenceDeskClient", () => {
   it("shows empty state when no data is loaded", () => {
     render(<EvidenceDeskClient />);
 
-    expect(
-      screen.getByText(/Enter a Step ID or User ID above/i)
-    ).toBeDefined();
+    expect(screen.getByText(/Enter a Step ID or User ID above/i)).toBeDefined();
   });
 
   it("disables Load Evidence button when both inputs are empty", () => {
@@ -118,9 +116,7 @@ describe("EvidenceDeskClient", () => {
     render(<EvidenceDeskClient initialStepId="step-1" />);
 
     await waitFor(() => {
-      expect(fetch).toHaveBeenCalledWith(
-        expect.stringContaining("stepId=step-1")
-      );
+      expect(fetch).toHaveBeenCalledWith(expect.stringContaining("stepId=step-1"));
     });
 
     await waitFor(() => {
@@ -176,9 +172,7 @@ describe("EvidenceDeskClient", () => {
     fireEvent.click(btn);
 
     await waitFor(() => {
-      expect(fetch).toHaveBeenCalledWith(
-        expect.stringContaining("userId=seller-1")
-      );
+      expect(fetch).toHaveBeenCalledWith(expect.stringContaining("userId=seller-1"));
     });
   });
 

@@ -59,7 +59,10 @@ export default function DsarPage() {
     } catch (err) {
       toast({
         title: "Failed to submit request",
-        description: err instanceof Error ? err.message : "Please try again or email privacy@verifymzansi.co.za",
+        description:
+          err instanceof Error
+            ? err.message
+            : "Please try again or email privacy@verifymzansi.co.za",
         variant: "destructive",
       });
     } finally {
@@ -107,13 +110,10 @@ export default function DsarPage() {
               <Card>
                 <CardContent className="p-8 text-center space-y-4">
                   <CheckCircle2 className="h-12 w-12 text-brand-green mx-auto" />
-                  <h2 className="font-display text-xl font-bold">
-                    Request Submitted
-                  </h2>
+                  <h2 className="font-display text-xl font-bold">Request Submitted</h2>
                   <p className="text-muted-foreground">
-                    We&apos;ve received your request and will respond within 30
-                    days as required by POPIA. You&apos;ll receive a confirmation
-                    email at <strong>{email}</strong>.
+                    We&apos;ve received your request and will respond within 30 days as required by
+                    POPIA. You&apos;ll receive a confirmation email at <strong>{email}</strong>.
                   </p>
                   <p className="text-xs text-muted-foreground">
                     Reference: DSAR-{Date.now().toString(36).toUpperCase()}
@@ -146,9 +146,7 @@ export default function DsarPage() {
                             }`}
                           >
                             <p className="text-sm font-medium">{rt.label}</p>
-                            <p className="text-xs text-muted-foreground">
-                              {rt.desc}
-                            </p>
+                            <p className="text-xs text-muted-foreground">{rt.desc}</p>
                           </button>
                         ))}
                       </div>
@@ -189,8 +187,7 @@ export default function DsarPage() {
                         required
                       />
                       <p className="text-xs text-muted-foreground">
-                        Required for identity verification. Handled securely
-                        under POPIA.
+                        Required for identity verification. Handled securely under POPIA.
                       </p>
                     </div>
 
@@ -212,11 +209,7 @@ export default function DsarPage() {
                       onExpire={() => setTurnstileToken("")}
                     />
 
-                    <Button
-                      type="submit"
-                      className="w-full gap-2"
-                      disabled={isSubmitting}
-                    >
+                    <Button type="submit" className="w-full gap-2" disabled={isSubmitting}>
                       {isSubmitting ? (
                         <Loader2 className="h-4 w-4 animate-spin" />
                       ) : (
@@ -226,8 +219,7 @@ export default function DsarPage() {
                     </Button>
 
                     <p className="text-xs text-muted-foreground text-center">
-                      We will respond within 30 days as required by POPIA Section
-                      23.
+                      We will respond within 30 days as required by POPIA Section 23.
                     </p>
                   </form>
                 </CardContent>

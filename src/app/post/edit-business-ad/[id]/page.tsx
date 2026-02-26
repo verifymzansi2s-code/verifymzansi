@@ -40,11 +40,7 @@ export default function EditBusinessAdPage() {
   useEffect(() => {
     async function load() {
       const supabase = createClient();
-      const { data } = await supabase
-        .from("business_profiles")
-        .select("*")
-        .eq("id", id)
-        .single();
+      const { data } = await supabase.from("business_profiles").select("*").eq("id", id).single();
 
       if (!data) {
         toast({ title: "Business ad not found", variant: "destructive" });
@@ -54,7 +50,9 @@ export default function EditBusinessAdPage() {
 
       setBusinessName(data.business_name || "");
       setAbout(data.about || "");
-      setServicesOffered(Array.isArray(data.services_offered) ? (data.services_offered as string[]).join(", ") : "");
+      setServicesOffered(
+        Array.isArray(data.services_offered) ? (data.services_offered as string[]).join(", ") : ""
+      );
       setServiceAreas(data.service_areas ? JSON.stringify(data.service_areas) : "");
       setPhone(data.phone || "");
       setEmail(data.email || "");
@@ -97,7 +95,10 @@ export default function EditBusinessAdPage() {
         .update({
           business_name: businessName,
           about,
-          services_offered: servicesOffered.split(",").map((s) => s.trim()).filter(Boolean),
+          services_offered: servicesOffered
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean),
           service_areas: serviceAreas ? JSON.parse(serviceAreas) : null,
           phone: phone || null,
           email: email || null,
@@ -159,7 +160,12 @@ export default function EditBusinessAdPage() {
                 <form onSubmit={handleSubmit} className="space-y-5">
                   <div className="space-y-2">
                     <Label htmlFor="businessName">Business Name *</Label>
-                    <Input id="businessName" value={businessName} onChange={(e) => setBusinessName(e.target.value)} required />
+                    <Input
+                      id="businessName"
+                      value={businessName}
+                      onChange={(e) => setBusinessName(e.target.value)}
+                      required
+                    />
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="about">About *</Label>
@@ -176,11 +182,20 @@ export default function EditBusinessAdPage() {
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-2">
                       <Label htmlFor="servicesOffered">Services Offered * (comma-separated)</Label>
-                      <Input id="servicesOffered" value={servicesOffered} onChange={(e) => setServicesOffered(e.target.value)} required />
+                      <Input
+                        id="servicesOffered"
+                        value={servicesOffered}
+                        onChange={(e) => setServicesOffered(e.target.value)}
+                        required
+                      />
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor="serviceAreas">Service Areas (JSON)</Label>
-                      <Input id="serviceAreas" value={serviceAreas} onChange={(e) => setServiceAreas(e.target.value)} />
+                      <Input
+                        id="serviceAreas"
+                        value={serviceAreas}
+                        onChange={(e) => setServiceAreas(e.target.value)}
+                      />
                     </div>
                   </div>
                   <div className="space-y-4 border-t pt-4">
@@ -188,16 +203,29 @@ export default function EditBusinessAdPage() {
                     <div className="grid grid-cols-2 gap-4">
                       <div className="space-y-2">
                         <Label htmlFor="phone">Phone</Label>
-                        <Input id="phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
+                        <Input
+                          id="phone"
+                          value={phone}
+                          onChange={(e) => setPhone(e.target.value)}
+                        />
                       </div>
                       <div className="space-y-2">
                         <Label htmlFor="email">Email</Label>
-                        <Input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+                        <Input
+                          id="email"
+                          type="email"
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                        />
                       </div>
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor="website">Website</Label>
-                      <Input id="website" value={website} onChange={(e) => setWebsite(e.target.value)} />
+                      <Input
+                        id="website"
+                        value={website}
+                        onChange={(e) => setWebsite(e.target.value)}
+                      />
                     </div>
                   </div>
                   {/* ── Logo ────────────────────────────────── */}
@@ -206,7 +234,11 @@ export default function EditBusinessAdPage() {
                     {existingLogo && (
                       <div className="relative group w-24 h-24 rounded-md overflow-hidden border">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={existingLogo} alt="Current logo" className="w-full h-full object-cover" />
+                        <img
+                          src={existingLogo}
+                          alt="Current logo"
+                          className="w-full h-full object-cover"
+                        />
                         <button
                           type="button"
                           title="Remove logo"
@@ -218,7 +250,13 @@ export default function EditBusinessAdPage() {
                       </div>
                     )}
                     {!existingLogo && (
-                      <MediaUpload label="Upload Logo" maxFiles={1} files={newLogoFile} onChange={setNewLogoFile} accept="image/*" />
+                      <MediaUpload
+                        label="Upload Logo"
+                        maxFiles={1}
+                        files={newLogoFile}
+                        onChange={setNewLogoFile}
+                        accept="image/*"
+                      />
                     )}
                   </div>
 
@@ -228,7 +266,11 @@ export default function EditBusinessAdPage() {
                     {existingCover && (
                       <div className="relative group rounded-md overflow-hidden border">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={existingCover} alt="Current cover" className="w-full aspect-[3/1] object-cover" />
+                        <img
+                          src={existingCover}
+                          alt="Current cover"
+                          className="w-full aspect-[3/1] object-cover"
+                        />
                         <button
                           type="button"
                           title="Remove cover photo"
@@ -240,7 +282,13 @@ export default function EditBusinessAdPage() {
                       </div>
                     )}
                     {!existingCover && (
-                      <MediaUpload label="Upload Cover Photo" maxFiles={1} files={newCoverFile} onChange={setNewCoverFile} accept="image/*" />
+                      <MediaUpload
+                        label="Upload Cover Photo"
+                        maxFiles={1}
+                        files={newCoverFile}
+                        onChange={setNewCoverFile}
+                        accept="image/*"
+                      />
                     )}
                   </div>
 
@@ -250,13 +298,22 @@ export default function EditBusinessAdPage() {
                       <Label>Gallery Photos</Label>
                       <div className="grid grid-cols-3 gap-2">
                         {existingPhotos.map((url, i) => (
-                          <div key={url} className="relative group rounded-md overflow-hidden border">
+                          <div
+                            key={url}
+                            className="relative group rounded-md overflow-hidden border"
+                          >
                             {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img src={url} alt={`Gallery ${i + 1}`} className="aspect-square object-cover w-full" />
+                            <img
+                              src={url}
+                              alt={`Gallery ${i + 1}`}
+                              className="aspect-square object-cover w-full"
+                            />
                             <button
                               type="button"
                               title="Remove photo"
-                              onClick={() => setExistingPhotos((prev) => prev.filter((_, idx) => idx !== i))}
+                              onClick={() =>
+                                setExistingPhotos((prev) => prev.filter((_, idx) => idx !== i))
+                              }
                               className="absolute top-1 right-1 bg-black/60 text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
                             >
                               <X className="h-3.5 w-3.5" />
@@ -275,7 +332,14 @@ export default function EditBusinessAdPage() {
                     disabled={existingPhotos.length >= 8}
                   />
                   <div className="flex gap-3">
-                    <Button type="button" variant="outline" onClick={() => router.back()} className="flex-1">Cancel</Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => router.back()}
+                      className="flex-1"
+                    >
+                      Cancel
+                    </Button>
                     <Button type="submit" className="flex-1" disabled={isSubmitting}>
                       {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                       Save Changes

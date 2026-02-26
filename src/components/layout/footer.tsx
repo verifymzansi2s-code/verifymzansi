@@ -18,8 +18,8 @@ export function Footer() {
               </span>
             </Link>
             <p className="text-sm text-muted-foreground max-w-xs">
-              South Africa&apos;s verification-first marketplace. Buy and sell
-              with people you can trust.
+              South Africa&apos;s verification-first marketplace. Buy and sell with people you can
+              trust.
             </p>
           </div>
 

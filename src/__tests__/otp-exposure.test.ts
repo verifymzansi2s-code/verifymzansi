@@ -36,10 +36,7 @@ import { POST } from "@/app/api/otp/send/route";
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
-function createOtpRequest(
-  body: Record<string, unknown>,
-  hostname = "localhost"
-): NextRequest {
+function createOtpRequest(body: Record<string, unknown>, hostname = "localhost"): NextRequest {
   const url = `http://${hostname}:3000/api/otp/send`;
   return new NextRequest(url, {
     method: "POST",

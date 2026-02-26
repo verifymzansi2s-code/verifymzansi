@@ -73,10 +73,7 @@ export default function MeetingChecklistPage() {
           <PageHeader
             title="Meeting Safety Checklist"
             description="Use this checklist every time you meet someone in person for a buy or sell. Your safety comes first."
-            breadcrumbs={[
-              { label: "Safety" },
-              { label: "Meeting Checklist" },
-            ]}
+            breadcrumbs={[{ label: "Safety" }, { label: "Meeting Checklist" }]}
           />
 
           {/* Reminder Banner */}
@@ -87,8 +84,8 @@ export default function MeetingChecklistPage() {
                 Safety First
               </p>
               <p className="text-sm text-brand-green-700 dark:text-brand-green-300 mt-1">
-                VerifyMzansi verifies sellers, but always follow safe practices
-                when meeting someone in person. No item is worth your safety.
+                VerifyMzansi verifies sellers, but always follow safe practices when meeting someone
+                in person. No item is worth your safety.
               </p>
             </div>
           </div>
@@ -161,9 +158,8 @@ export default function MeetingChecklistPage() {
             <div>
               <p className="font-semibold text-destructive">Emergency</p>
               <p className="text-sm text-muted-foreground mt-1">
-                If you feel unsafe during a meetup, call <strong>10111</strong>{" "}
-                (SAPS) or <strong>112</strong> (from a cellphone) immediately.
-                Your safety always comes first.
+                If you feel unsafe during a meetup, call <strong>10111</strong> (SAPS) or{" "}
+                <strong>112</strong> (from a cellphone) immediately. Your safety always comes first.
               </p>
             </div>
           </div>

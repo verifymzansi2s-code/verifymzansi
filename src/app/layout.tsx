@@ -22,9 +22,7 @@ export const metadata: Metadata = {
   ],
   authors: [{ name: "VerifyMzansi" }],
   creator: "VerifyMzansi",
-  metadataBase: new URL(
-    process.env.NEXT_PUBLIC_APP_URL || "https://verifymzansi.co.za"
-  ),
+  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://verifymzansi.co.za"),
   openGraph: {
     type: "website",
     locale: "en_ZA",
@@ -56,11 +54,7 @@ export const viewport: Viewport = {
   ],
 };
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en-ZA" suppressHydrationWarning>
       <body className="min-h-screen antialiased">

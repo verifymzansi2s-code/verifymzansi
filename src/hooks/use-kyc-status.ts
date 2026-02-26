@@ -57,11 +57,16 @@ export function useKycStatus() {
 
         setSteps(verificationSteps || []);
 
-        const hasPending = verificationSteps?.some((s: { status: string }) => s.status === "pending");
+        const hasPending = verificationSteps?.some(
+          (s: { status: string }) => s.status === "pending"
+        );
         setStatus(hasPending ? "pending" : "unverified");
       }
     } catch (err) {
-      console.error("[useKycStatus] Failed to fetch KYC status:", err instanceof Error ? err.message : err);
+      console.error(
+        "[useKycStatus] Failed to fetch KYC status:",
+        err instanceof Error ? err.message : err
+      );
       setStatus("unverified");
     } finally {
       setIsLoading(false);
@@ -74,9 +79,8 @@ export function useKycStatus() {
     fetchStatus();
   }, [fetchStatus]);
 
-  const nextStep = steps.length > 0
-    ? steps.find((s) => s.status !== "approved")?.step_type || null
-    : "id_doc";
+  const nextStep =
+    steps.length > 0 ? steps.find((s) => s.status !== "approved")?.step_type || null : "id_doc";
 
   return {
     status,

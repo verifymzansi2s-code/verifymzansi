@@ -9,10 +9,7 @@ import { Loader2, Eye, EyeOff, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  resetPasswordSchema,
-  type ResetPasswordInput,
-} from "@/lib/validations/auth";
+import { resetPasswordSchema, type ResetPasswordInput } from "@/lib/validations/auth";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 
@@ -72,12 +69,8 @@ export default function ResetPasswordPage() {
   return (
     <div className="space-y-6">
       <div className="space-y-2">
-        <h1 className="font-display text-2xl font-bold tracking-tight">
-          Set a new password
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Choose a strong password for your account.
-        </p>
+        <h1 className="font-display text-2xl font-bold tracking-tight">Set a new password</h1>
+        <p className="text-sm text-muted-foreground">Choose a strong password for your account.</p>
       </div>
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
@@ -98,11 +91,7 @@ export default function ResetPasswordPage() {
               tabIndex={-1}
               aria-label={showPassword ? "Hide password" : "Show password"}
             >
-              {showPassword ? (
-                <EyeOff className="h-4 w-4" />
-              ) : (
-                <Eye className="h-4 w-4" />
-              )}
+              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
           </div>
           <div className="grid grid-cols-2 gap-1">
@@ -118,11 +107,7 @@ export default function ResetPasswordPage() {
               </span>
             ))}
           </div>
-          {errors.password && (
-            <p className="text-xs text-destructive">
-              {errors.password.message}
-            </p>
-          )}
+          {errors.password && <p className="text-xs text-destructive">{errors.password.message}</p>}
         </div>
 
         <div className="space-y-2">
@@ -135,18 +120,11 @@ export default function ResetPasswordPage() {
             {...register("confirmPassword")}
           />
           {errors.confirmPassword && (
-            <p className="text-xs text-destructive">
-              {errors.confirmPassword.message}
-            </p>
+            <p className="text-xs text-destructive">{errors.confirmPassword.message}</p>
           )}
         </div>
 
-        <Button
-          type="submit"
-          className="w-full"
-          variant="trust-verified"
-          disabled={isSubmitting}
-        >
+        <Button type="submit" className="w-full" variant="trust-verified" disabled={isSubmitting}>
           {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           Update Password
         </Button>

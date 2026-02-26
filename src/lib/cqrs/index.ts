@@ -94,7 +94,9 @@ export async function executeCommand<TInput, TOutput = void>(
   try {
     return (await handler(input, ctx)) as CommandResult<TOutput>;
   } catch (err) {
-    log.error(`Command "${name}" failed`, { error: err instanceof Error ? err.message : "unknown error" });
+    log.error(`Command "${name}" failed`, {
+      error: err instanceof Error ? err.message : "unknown error",
+    });
     return {
       success: false,
       error: err instanceof Error ? err.message : "Command execution failed",
@@ -118,7 +120,9 @@ export async function executeQuery<TInput, TOutput>(
   try {
     return (await handler(input, ctx)) as QueryResult<TOutput>;
   } catch (err) {
-    log.error(`Query "${name}" failed`, { error: err instanceof Error ? err.message : "unknown error" });
+    log.error(`Query "${name}" failed`, {
+      error: err instanceof Error ? err.message : "unknown error",
+    });
     return {
       data: null,
       error: err instanceof Error ? err.message : "Query execution failed",

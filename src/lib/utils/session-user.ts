@@ -8,10 +8,7 @@ export interface SessionUserView {
   role: string;
 }
 
-function readFirstNonEmptyString(
-  input: unknown,
-  keys: readonly string[]
-): string {
+function readFirstNonEmptyString(input: unknown, keys: readonly string[]): string {
   if (!input || typeof input !== "object") {
     return "";
   }
@@ -51,17 +48,12 @@ export function deriveInitials(displayName: string, email: string): string {
   return "U";
 }
 
-export function buildSessionUser(
-  user: User | null | undefined
-): SessionUserView | null {
+export function buildSessionUser(user: User | null | undefined): SessionUserView | null {
   if (!user || user.is_anonymous) {
     return null;
   }
 
-  const displayName = readFirstNonEmptyString(user.user_metadata, [
-    "display_name",
-    "full_name",
-  ]);
+  const displayName = readFirstNonEmptyString(user.user_metadata, ["display_name", "full_name"]);
   const role = getRoleFromUser(user) || "";
   const email = typeof user.email === "string" ? user.email : "";
 

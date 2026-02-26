@@ -48,7 +48,10 @@ export async function POST(request: NextRequest) {
   }
 
   // Rate limit by email to prevent targeted email harassment from multiple IPs
-  const emailRl = await checkRateLimit({ key: parsed.data.email.toLowerCase(), action: "auth:forgot-password-email" });
+  const emailRl = await checkRateLimit({
+    key: parsed.data.email.toLowerCase(),
+    action: "auth:forgot-password-email",
+  });
   if (emailRl.limited) {
     // Return generic success to avoid revealing whether the email exists
     return NextResponse.json({ success: true });

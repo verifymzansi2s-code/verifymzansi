@@ -26,10 +26,7 @@ mockEq.mockReturnValue({
   single: mockSingle,
 });
 
-import {
-  isFeatureEnabled,
-  clearFlagCache,
-} from "@/lib/services/feature-flags";
+import { isFeatureEnabled, clearFlagCache } from "@/lib/services/feature-flags";
 
 describe("Feature Flags Service", () => {
   beforeEach(() => {

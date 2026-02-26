@@ -23,7 +23,9 @@ export default async function MzansiMarketPage() {
 
   const { data: listings } = await supabase
     .from("listings")
-    .select("id, title, description, price_cents, photos, videos, location_province, location_city, boost_until")
+    .select(
+      "id, title, description, price_cents, photos, videos, location_province, location_city, boost_until"
+    )
     .eq("status", "live")
     .eq("area", "MZANSI_MARKET")
     .order("boost_until", { ascending: false, nullsFirst: false })
@@ -31,15 +33,20 @@ export default async function MzansiMarketPage() {
     .order("created_at", { ascending: false })
     .limit(5);
 
-  const slides: ShowroomSlide[] = (listings ?? []).map(l => ({
+  const slides: ShowroomSlide[] = (listings ?? []).map((l) => ({
     type: "listing",
     id: l.id,
     title: l.title,
     description: l.description || "Exclusive verified listing.",
     location: l.location_city || l.location_province || "South Africa",
-    mediaUrl: (l.videos && l.videos.length > 0) ? l.videos[0] : (l.photos && l.photos.length > 0 ? l.photos[0] : "https://images.unsplash.com/photo-1593642632823-8f785ba67e45?w=1600&q=80"),
+    mediaUrl:
+      l.videos && l.videos.length > 0
+        ? l.videos[0]
+        : l.photos && l.photos.length > 0
+          ? l.photos[0]
+          : "https://images.unsplash.com/photo-1593642632823-8f785ba67e45?w=1600&q=80",
     price: l.price_cents ? l.price_cents / 100 : null,
-    promotions: []
+    promotions: [],
   }));
 
   return (

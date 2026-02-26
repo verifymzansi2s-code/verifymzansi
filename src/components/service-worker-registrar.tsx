@@ -14,7 +14,7 @@ export function ServiceWorkerRegistrar() {
           console.warn("SW registration failed:", err);
         });
       } else {
-        // In development, unregister any existing service worker 
+        // In development, unregister any existing service worker
         // to prevent it from serving stale JS/CSS from cache.
         navigator.serviceWorker.getRegistrations().then((registrations) => {
           for (let registration of registrations) {

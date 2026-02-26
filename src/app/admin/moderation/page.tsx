@@ -22,30 +22,27 @@ export default async function AdminModerationPage() {
   const admin = createAdminClient();
 
   // Fetch all content pending moderation across all areas
-  const [
-    { data: pendingListings },
-    { data: pendingStorefronts },
-    { data: pendingBusinesses },
-  ] = await Promise.all([
-    admin
-      .from("listings")
-      .select("id, title, status, created_at, category, seller_id")
-      .eq("status", "pending_moderation")
-      .order("created_at", { ascending: true })
-      .limit(50),
-    admin
-      .from("storefronts")
-      .select("id, mall_name, store_number, status, created_at, seller_id")
-      .eq("status", "pending_moderation")
-      .order("created_at", { ascending: true })
-      .limit(50),
-    admin
-      .from("business_profiles")
-      .select("id, business_name, status, created_at, seller_id")
-      .eq("status", "pending_moderation")
-      .order("created_at", { ascending: true })
-      .limit(50),
-  ]);
+  const [{ data: pendingListings }, { data: pendingStorefronts }, { data: pendingBusinesses }] =
+    await Promise.all([
+      admin
+        .from("listings")
+        .select("id, title, status, created_at, category, seller_id")
+        .eq("status", "pending_moderation")
+        .order("created_at", { ascending: true })
+        .limit(50),
+      admin
+        .from("storefronts")
+        .select("id, mall_name, store_number, status, created_at, seller_id")
+        .eq("status", "pending_moderation")
+        .order("created_at", { ascending: true })
+        .limit(50),
+      admin
+        .from("business_profiles")
+        .select("id, business_name, status, created_at, seller_id")
+        .eq("status", "pending_moderation")
+        .order("created_at", { ascending: true })
+        .limit(50),
+    ]);
 
   const allItems = [
     ...(pendingListings || []).map((l) => ({
@@ -68,10 +65,7 @@ export default async function AdminModerationPage() {
       areaLabel: "Business Ads",
       itemType: "Business Profile",
     })),
-  ].sort(
-    (a, b) =>
-      new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
-  );
+  ].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
 
   const totalPending = allItems.length;
 
@@ -80,10 +74,7 @@ export default async function AdminModerationPage() {
       <PageHeader
         title="Moderation Queue"
         description="Review and approve content pending moderation across all areas."
-        breadcrumbs={[
-          { label: "Admin", href: "/admin" },
-          { label: "Moderation" },
-        ]}
+        breadcrumbs={[{ label: "Admin", href: "/admin" }, { label: "Moderation" }]}
       >
         <Badge variant="outline" className="gap-1">
           {totalPending} Pending

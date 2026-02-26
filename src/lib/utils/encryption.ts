@@ -2,7 +2,7 @@ import crypto from "crypto";
 
 /**
  * KYC Document Encryption Utilities
- * 
+ *
  * Uses AES-256-GCM for encrypting sensitive KYC documents before storage.
  * This is required for POPIA compliance in South Africa.
  */
@@ -25,7 +25,9 @@ function getEncryptionKey(): Buffer {
   }
 
   if (keyHex.length !== KEY_LENGTH * 2) {
-    throw new Error(`KYC_ENCRYPTION_KEY must be ${KEY_LENGTH * 2} hex characters (${KEY_LENGTH} bytes)`);
+    throw new Error(
+      `KYC_ENCRYPTION_KEY must be ${KEY_LENGTH * 2} hex characters (${KEY_LENGTH} bytes)`
+    );
   }
 
   if (!/^[0-9a-fA-F]+$/.test(keyHex)) {
@@ -48,7 +50,7 @@ async function deriveKey(masterKey: Buffer, salt: Buffer): Promise<Buffer> {
 
 /**
  * Encrypt a buffer (file contents) using AES-256-GCM
- * 
+ *
  * @param data - The data to encrypt (e.g., file buffer)
  * @returns Encrypted data with IV, salt, and auth tag prepended
  */
@@ -77,7 +79,7 @@ export async function encryptData(data: Buffer): Promise<Buffer> {
 
 /**
  * Decrypt data encrypted with encryptData
- * 
+ *
  * @param encryptedData - The encrypted data with salt, IV, and tag prepended
  * @returns Decrypted data
  */
@@ -85,7 +87,9 @@ export async function decryptData(encryptedData: Buffer): Promise<Buffer> {
   // Guard against excessively large buffers (100MB)
   const MAX_DECRYPT_SIZE = 100 * 1024 * 1024;
   if (encryptedData.length > MAX_DECRYPT_SIZE) {
-    throw new Error(`Encrypted data exceeds maximum size: ${encryptedData.length} bytes (max ${MAX_DECRYPT_SIZE})`);
+    throw new Error(
+      `Encrypted data exceeds maximum size: ${encryptedData.length} bytes (max ${MAX_DECRYPT_SIZE})`
+    );
   }
 
   const minLength = SALT_LENGTH + IV_LENGTH + TAG_LENGTH + 1;
@@ -100,10 +104,7 @@ export async function decryptData(encryptedData: Buffer): Promise<Buffer> {
   // Extract components
   const salt = encryptedData.subarray(0, SALT_LENGTH);
   const iv = encryptedData.subarray(SALT_LENGTH, SALT_LENGTH + IV_LENGTH);
-  const tag = encryptedData.subarray(
-    SALT_LENGTH + IV_LENGTH,
-    SALT_LENGTH + IV_LENGTH + TAG_LENGTH
-  );
+  const tag = encryptedData.subarray(SALT_LENGTH + IV_LENGTH, SALT_LENGTH + IV_LENGTH + TAG_LENGTH);
   const encrypted = encryptedData.subarray(SALT_LENGTH + IV_LENGTH + TAG_LENGTH);
 
   // Derive key
@@ -119,7 +120,7 @@ export async function decryptData(encryptedData: Buffer): Promise<Buffer> {
 
 /**
  * Encrypt a file for KYC storage
- * 
+ *
  * @param file - File object or Blob
  * @returns Encrypted buffer ready for upload
  */
@@ -131,7 +132,7 @@ export async function encryptFile(file: File | Blob): Promise<Buffer> {
 
 /**
  * Decrypt a file from KYC storage
- * 
+ *
  * @param encryptedBuffer - Encrypted file buffer
  * @returns Decrypted buffer
  */
@@ -146,4 +147,3 @@ export async function decryptFile(encryptedBuffer: Buffer): Promise<Buffer> {
 export function generateEncryptionKey(): string {
   return crypto.randomBytes(KEY_LENGTH).toString("hex");
 }
-

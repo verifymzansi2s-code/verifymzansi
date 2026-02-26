@@ -13,14 +13,18 @@ vi.stubGlobal("turnstile", {
 });
 
 vi.mock("@/components/ui/button", () => ({
-  Button: ({ children, onClick, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { children: React.ReactNode }) => (
-    <button onClick={onClick} {...props}>{children}</button>
+  Button: ({
+    children,
+    onClick,
+    ...props
+  }: React.ButtonHTMLAttributes<HTMLButtonElement> & { children: React.ReactNode }) => (
+    <button onClick={onClick} {...props}>
+      {children}
+    </button>
   ),
 }));
 
-const { TurnstileWidget } = await import(
-  "@/components/ui/turnstile-widget"
-);
+const { TurnstileWidget } = await import("@/components/ui/turnstile-widget");
 
 describe("TurnstileWidget", () => {
   beforeEach(() => {
@@ -29,9 +33,7 @@ describe("TurnstileWidget", () => {
   });
 
   it("should render without crashing", () => {
-    const { container } = render(
-      <TurnstileWidget onSuccess={vi.fn()} />
-    );
+    const { container } = render(<TurnstileWidget onSuccess={vi.fn()} />);
     expect(container).toBeTruthy();
   });
 

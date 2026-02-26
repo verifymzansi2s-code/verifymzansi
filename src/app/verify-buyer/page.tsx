@@ -1,14 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import {
-  ShieldCheck,
-  Search,
-  CheckCircle2,
-  XCircle,
-  Loader2,
-  AlertTriangle,
-} from "lucide-react";
+import { ShieldCheck, Search, CheckCircle2, XCircle, Loader2, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -20,8 +13,7 @@ import { useToast } from "@/hooks/use-toast";
 
 type VerifyResult = "valid" | "expired" | "revoked" | "not_found" | null;
 
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export default function VerifyBuyerPage() {
   const [token, setToken] = useState("");
@@ -124,16 +116,12 @@ export default function VerifyBuyerPage() {
                       }}
                     />
                     <p className="text-xs text-muted-foreground">
-                      Buyers share this token when contacting you. It&apos;s
-                      shown on their VerifyMzansi profile.
+                      Buyers share this token when contacting you. It&apos;s shown on their
+                      VerifyMzansi profile.
                     </p>
                   </div>
 
-                  <Button
-                    type="submit"
-                    className="w-full gap-2"
-                    disabled={isLoading}
-                  >
+                  <Button type="submit" className="w-full gap-2" disabled={isLoading}>
                     {isLoading ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
                     ) : (
@@ -157,14 +145,11 @@ export default function VerifyBuyerPage() {
                     </p>
                     <p className="text-xs text-muted-foreground">
                       Verified since{" "}
-                      {new Date(buyerInfo.verifiedAt).toLocaleDateString(
-                        "en-ZA",
-                        {
-                          day: "numeric",
-                          month: "long",
-                          year: "numeric",
-                        }
-                      )}
+                      {new Date(buyerInfo.verifiedAt).toLocaleDateString("en-ZA", {
+                        day: "numeric",
+                        month: "long",
+                        year: "numeric",
+                      })}
                     </p>
                   </div>
                 )}
@@ -173,13 +158,11 @@ export default function VerifyBuyerPage() {
                   <div className="mt-6 rounded-lg border border-amber-400/40 bg-amber-50 p-4 space-y-2">
                     <div className="flex items-center gap-2">
                       <AlertTriangle className="h-5 w-5 text-amber-700" />
-                      <p className="font-semibold text-amber-900">
-                        Token Expired
-                      </p>
+                      <p className="font-semibold text-amber-900">Token Expired</p>
                     </div>
                     <p className="text-sm text-amber-900/90">
-                      This token has expired. Ask the buyer to generate a fresh
-                      token from their profile.
+                      This token has expired. Ask the buyer to generate a fresh token from their
+                      profile.
                     </p>
                   </div>
                 )}
@@ -188,13 +171,10 @@ export default function VerifyBuyerPage() {
                   <div className="mt-6 rounded-lg border border-destructive/30 bg-destructive/5 p-4 space-y-2">
                     <div className="flex items-center gap-2">
                       <XCircle className="h-5 w-5 text-destructive" />
-                      <p className="font-semibold text-destructive">
-                        Token Revoked
-                      </p>
+                      <p className="font-semibold text-destructive">Token Revoked</p>
                     </div>
                     <p className="text-sm text-muted-foreground">
-                      This token has been revoked and can no longer be used for
-                      verification.
+                      This token has been revoked and can no longer be used for verification.
                     </p>
                   </div>
                 )}
@@ -203,13 +183,11 @@ export default function VerifyBuyerPage() {
                   <div className="mt-6 rounded-lg border border-destructive/30 bg-destructive/5 p-4 space-y-2">
                     <div className="flex items-center gap-2">
                       <XCircle className="h-5 w-5 text-destructive" />
-                      <p className="font-semibold text-destructive">
-                        Token Not Found
-                      </p>
+                      <p className="font-semibold text-destructive">Token Not Found</p>
                     </div>
                     <p className="text-sm text-muted-foreground">
-                      This token is not valid. Ask the buyer to share their
-                      current verification token from their VerifyMzansi profile.
+                      This token is not valid. Ask the buyer to share their current verification
+                      token from their VerifyMzansi profile.
                     </p>
                   </div>
                 )}

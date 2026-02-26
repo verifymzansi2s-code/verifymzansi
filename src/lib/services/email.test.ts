@@ -32,10 +32,7 @@ describe("email service", () => {
 
   describe("sendVerificationApprovedEmail", () => {
     it("sends email with correct subject", async () => {
-      const result = await sendVerificationApprovedEmail(
-        "user@example.com",
-        "Thabo"
-      );
+      const result = await sendVerificationApprovedEmail("user@example.com", "Thabo");
 
       expect(result.success).toBe(true);
       expect(result.messageId).toBe("msg-123");
@@ -127,10 +124,7 @@ describe("email service", () => {
         error: { message: "Invalid email" },
       });
 
-      const result = await sendVerificationApprovedEmail(
-        "bad-email",
-        "Test"
-      );
+      const result = await sendVerificationApprovedEmail("bad-email", "Test");
 
       expect(result.success).toBe(false);
       expect(result.error).toBe("Invalid email");
@@ -139,10 +133,7 @@ describe("email service", () => {
     it("returns error when send throws", async () => {
       mockSend.mockRejectedValue(new Error("Network timeout"));
 
-      const result = await sendVerificationApprovedEmail(
-        "user@example.com",
-        "Test"
-      );
+      const result = await sendVerificationApprovedEmail("user@example.com", "Test");
 
       expect(result.success).toBe(false);
       expect(result.error).toBe("Network timeout");

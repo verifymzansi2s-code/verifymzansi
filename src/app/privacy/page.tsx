@@ -5,20 +5,20 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
 import Link from "next/link";
-import { motion, Variants } from "framer-motion";
+import { motion, type Variants } from "framer-motion";
 
 export default function PrivacyPolicyPage() {
   const container: Variants = {
     hidden: { opacity: 0 },
     show: {
       opacity: 1,
-      transition: { staggerChildren: 0.1 }
-    }
+      transition: { staggerChildren: 0.1 },
+    },
   };
 
   const item: Variants = {
     hidden: { opacity: 0, y: 20 },
-    show: { opacity: 1, y: 0, transition: { type: "spring", stiffness: 300, damping: 24 } }
+    show: { opacity: 1, y: 0, transition: { type: "spring", stiffness: 300, damping: 24 } },
   };
 
   const sections = [
@@ -35,8 +35,8 @@ export default function PrivacyPolicyPage() {
         "We also collect automatically:",
         "• Device and browser information",
         "• IP address and general location",
-        "• Usage patterns and interaction data"
-      ]
+        "• Usage patterns and interaction data",
+      ],
     },
     {
       title: "2. How We Use Your Information",
@@ -46,15 +46,15 @@ export default function PrivacyPolicyPage() {
         "• To process transactions and billing",
         "• To communicate service updates and safety alerts",
         "• To prevent fraud, scams, and abuse",
-        "• To comply with legal obligations"
-      ]
+        "• To comply with legal obligations",
+      ],
     },
     {
       title: "3. Data Retention",
       content: [
         "We retain your data for as long as your account is active. After account deletion, we retain certain data for up to 90 days for fraud prevention and legal compliance, after which it is permanently erased.",
-        "Verification documents are stored securely and automatically purged after successful verification, in accordance with POPIA's data minimisation principle."
-      ]
+        "Verification documents are stored securely and automatically purged after successful verification, in accordance with POPIA's data minimisation principle.",
+      ],
     },
     {
       title: "4. Your Rights Under POPIA",
@@ -64,15 +64,15 @@ export default function PrivacyPolicyPage() {
         "• Request correction of inaccurate data",
         "• Request deletion of your data",
         "• Object to the processing of your data",
-        "• Lodge a complaint with the Information Regulator"
-      ]
+        "• Lodge a complaint with the Information Regulator",
+      ],
     },
     {
       title: "5. Data Security",
       content: [
-        "We implement industry-standard security measures including encryption in transit (TLS 1.3), encryption at rest, and regular security audits. Access to personal data is restricted to authorised personnel only."
-      ]
-    }
+        "We implement industry-standard security measures including encryption in transit (TLS 1.3), encryption at rest, and regular security audits. Access to personal data is restricted to authorised personnel only.",
+      ],
+    },
   ];
 
   return (
@@ -83,7 +83,7 @@ export default function PrivacyPolicyPage() {
         {/* Abstract Header Background */}
         <div className="relative overflow-hidden bg-brand-green-950/20 dark:bg-black py-16 sm:py-24 border-b">
           <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-[1000px] h-full bg-brand-green-500/10 blur-[100px] rounded-full pointer-events-none" />
-          <motion.div 
+          <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5 }}
@@ -93,18 +93,14 @@ export default function PrivacyPolicyPage() {
               Privacy Policy
             </h1>
             <p className="text-lg text-muted-foreground">
-              Last updated: February 2026. How VerifyMzansi collects, uses, and protects your personal information in compliance with POPIA.
+              Last updated: February 2026. How VerifyMzansi collects, uses, and protects your
+              personal information in compliance with POPIA.
             </p>
           </motion.div>
         </div>
 
         <div className="container-page py-12 max-w-4xl">
-          <motion.div 
-            variants={container}
-            initial="hidden"
-            animate="show"
-            className="space-y-12"
-          >
+          <motion.div variants={container} initial="hidden" animate="show" className="space-y-12">
             {/* Overview Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
               {[
@@ -146,16 +142,12 @@ export default function PrivacyPolicyPage() {
             {/* Sections */}
             <div className="space-y-10">
               {sections.map((section, index) => (
-                <motion.section 
-                  variants={item} 
-                  key={index} 
-                  className="space-y-4 group"
-                >
+                <motion.section variants={item} key={index} className="space-y-4 group">
                   <h2 className="font-display text-2xl font-bold flex items-center gap-3">
                     <span className="text-brand-green/50 text-xl font-mono">
-                      {String(index + 1).padStart(2, '0')}
+                      {String(index + 1).padStart(2, "0")}
                     </span>
-                    {section.title.replace(/^\d+\.\s*/, '')}
+                    {section.title.replace(/^\d+\.\s*/, "")}
                   </h2>
                   <div className="space-y-3 pl-8 text-muted-foreground leading-relaxed">
                     {section.content.map((paragraph, pIdx) => {
@@ -166,7 +158,9 @@ export default function PrivacyPolicyPage() {
                           <span>{paragraph.replace("• ", "")}</span>
                         </div>
                       ) : (
-                        <p key={pIdx} className="text-[15px]">{paragraph}</p>
+                        <p key={pIdx} className="text-[15px]">
+                          {paragraph}
+                        </p>
                       );
                     })}
                   </div>
@@ -180,16 +174,24 @@ export default function PrivacyPolicyPage() {
                 </h2>
                 <div className="pl-8 space-y-6">
                   <p className="text-[15px] text-muted-foreground leading-relaxed">
-                    To exercise your rights under POPIA, submit an access request securely via our dedicated portal, or contact our Information Officer for privacy-related queries.
+                    To exercise your rights under POPIA, submit an access request securely via our
+                    dedicated portal, or contact our Information Officer for privacy-related
+                    queries.
                   </p>
-                  
+
                   <div className="flex flex-col sm:flex-row gap-4">
-                    <Link href="/dsar" className="group hidden sm:flex items-center gap-2 px-4 py-2 rounded-lg bg-muted hover:bg-muted/80 transition-colors text-sm font-medium w-fit border">
+                    <Link
+                      href="/dsar"
+                      className="group hidden sm:flex items-center gap-2 px-4 py-2 rounded-lg bg-muted hover:bg-muted/80 transition-colors text-sm font-medium w-fit border"
+                    >
                       Submit Data Access Request
                       <ArrowRight className="h-4 w-4 text-muted-foreground group-hover:translate-x-1 transition-transform" />
                     </Link>
-                    
-                    <a href="mailto:privacy@verifymzansi.co.za" className="group flex items-center gap-2 px-4 py-2 rounded-lg bg-brand-green/10 hover:bg-brand-green/20 text-brand-green transition-colors text-sm font-medium w-fit border border-brand-green/20">
+
+                    <a
+                      href="mailto:privacy@verifymzansi.co.za"
+                      className="group flex items-center gap-2 px-4 py-2 rounded-lg bg-brand-green/10 hover:bg-brand-green/20 text-brand-green transition-colors text-sm font-medium w-fit border border-brand-green/20"
+                    >
                       <Mail className="h-4 w-4" />
                       privacy@verifymzansi.co.za
                     </a>

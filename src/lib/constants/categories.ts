@@ -266,7 +266,15 @@ export const CATEGORIES: CategoryDefinition[] = [
         label: "Body Type",
         type: "select",
         required: false,
-        options: ["Hatchback", "Sedan", "SUV", "Coupe", "Cabriolet / Convertible", "Station Wagon", "Minibus"],
+        options: [
+          "Hatchback",
+          "Sedan",
+          "SUV",
+          "Coupe",
+          "Cabriolet / Convertible",
+          "Station Wagon",
+          "Minibus",
+        ],
       },
       {
         name: "colour",
@@ -279,7 +287,12 @@ export const CATEGORIES: CategoryDefinition[] = [
         label: "Service History",
         type: "select",
         required: false,
-        options: ["Full Franchise Service History", "Partial Service History", "No Service History", "Not Applicable"],
+        options: [
+          "Full Franchise Service History",
+          "Partial Service History",
+          "No Service History",
+          "Not Applicable",
+        ],
       },
     ],
   },
@@ -475,30 +488,118 @@ export const CATEGORIES: CategoryDefinition[] = [
 /**
  * Get a category by its value.
  */
-export function getCategory(
-  value: ListingCategory
-): CategoryDefinition | undefined {
+export function getCategory(value: ListingCategory): CategoryDefinition | undefined {
   return CATEGORIES.find((c) => c.value === value);
 }
 
-export const MALL_SHOP_CATEGORIES: { value: MallShopCategory; label: string; icon: LucideIcon; description: string }[] = [
-  { value: "mall_fashion", label: MALL_SHOP_CATEGORY_LABELS.mall_fashion, icon: Shirt, description: "Clothing, shoes, jewelry, bags." },
-  { value: "mall_electronics", label: MALL_SHOP_CATEGORY_LABELS.mall_electronics, icon: Smartphone, description: "Mobile phones, computers, gaming, tech gadgets." },
-  { value: "mall_groceries", label: MALL_SHOP_CATEGORY_LABELS.mall_groceries, icon: ShoppingCart, description: "Supermarkets, convenience stores, specialty foods." },
-  { value: "mall_health_beauty", label: MALL_SHOP_CATEGORY_LABELS.mall_health_beauty, icon: Sparkles, description: "Pharmacies, cosmetics, salons, spas." },
-  { value: "mall_home_decor", label: MALL_SHOP_CATEGORY_LABELS.mall_home_decor, icon: Sofa, description: "Appliances, interior decor, homeware." },
-  { value: "mall_sports_hobbies", label: MALL_SHOP_CATEGORY_LABELS.mall_sports_hobbies, icon: Dumbbell, description: "Athletic gear, outdoor equipment, books, toys." },
-  { value: "mall_dining", label: MALL_SHOP_CATEGORY_LABELS.mall_dining, icon: Utensils, description: "Restaurants, cafés, fast food, bakeries." },
-  { value: "mall_services", label: MALL_SHOP_CATEGORY_LABELS.mall_services, icon: Briefcase, description: "Optometrists, banks, travel agents, print shops." },
+export const MALL_SHOP_CATEGORIES: {
+  value: MallShopCategory;
+  label: string;
+  icon: LucideIcon;
+  description: string;
+}[] = [
+  {
+    value: "mall_fashion",
+    label: MALL_SHOP_CATEGORY_LABELS.mall_fashion,
+    icon: Shirt,
+    description: "Clothing, shoes, jewelry, bags.",
+  },
+  {
+    value: "mall_electronics",
+    label: MALL_SHOP_CATEGORY_LABELS.mall_electronics,
+    icon: Smartphone,
+    description: "Mobile phones, computers, gaming, tech gadgets.",
+  },
+  {
+    value: "mall_groceries",
+    label: MALL_SHOP_CATEGORY_LABELS.mall_groceries,
+    icon: ShoppingCart,
+    description: "Supermarkets, convenience stores, specialty foods.",
+  },
+  {
+    value: "mall_health_beauty",
+    label: MALL_SHOP_CATEGORY_LABELS.mall_health_beauty,
+    icon: Sparkles,
+    description: "Pharmacies, cosmetics, salons, spas.",
+  },
+  {
+    value: "mall_home_decor",
+    label: MALL_SHOP_CATEGORY_LABELS.mall_home_decor,
+    icon: Sofa,
+    description: "Appliances, interior decor, homeware.",
+  },
+  {
+    value: "mall_sports_hobbies",
+    label: MALL_SHOP_CATEGORY_LABELS.mall_sports_hobbies,
+    icon: Dumbbell,
+    description: "Athletic gear, outdoor equipment, books, toys.",
+  },
+  {
+    value: "mall_dining",
+    label: MALL_SHOP_CATEGORY_LABELS.mall_dining,
+    icon: Utensils,
+    description: "Restaurants, cafés, fast food, bakeries.",
+  },
+  {
+    value: "mall_services",
+    label: MALL_SHOP_CATEGORY_LABELS.mall_services,
+    icon: Briefcase,
+    description: "Optometrists, banks, travel agents, print shops.",
+  },
 ];
 
-export const BUSINESS_AD_CATEGORIES: { value: BusinessAdCategory; label: string; icon: LucideIcon; description: string }[] = [
-  { value: "biz_events", label: BUSINESS_AD_CATEGORY_LABELS.biz_events, icon: CalendarDays, description: "Sports events, music concerts, markets, expos." },
-  { value: "biz_government", label: BUSINESS_AD_CATEGORY_LABELS.biz_government, icon: Landmark, description: "Municipal announcements, department notices." },
-  { value: "biz_home_trades", label: BUSINESS_AD_CATEGORY_LABELS.biz_home_trades, icon: Wrench, description: "Plumbers, electricians, builders, cleaning." },
-  { value: "biz_professional", label: BUSINESS_AD_CATEGORY_LABELS.biz_professional, icon: Briefcase, description: "Legal, accounting, marketing, IT, consulting." },
-  { value: "biz_education", label: BUSINESS_AD_CATEGORY_LABELS.biz_education, icon: GraduationCap, description: "Schools, universities, short courses, tutoring." },
-  { value: "biz_automotive", label: BUSINESS_AD_CATEGORY_LABELS.biz_automotive, icon: Car, description: "Mechanics, panel beaters, logistics, shuttles." },
-  { value: "biz_health", label: BUSINESS_AD_CATEGORY_LABELS.biz_health, icon: Heart, description: "Doctors, dentists, clinics, mental health." },
-  { value: "biz_general", label: BUSINESS_AD_CATEGORY_LABELS.biz_general, icon: Store, description: "Any general retail ads, notices, or other." },
+export const BUSINESS_AD_CATEGORIES: {
+  value: BusinessAdCategory;
+  label: string;
+  icon: LucideIcon;
+  description: string;
+}[] = [
+  {
+    value: "biz_events",
+    label: BUSINESS_AD_CATEGORY_LABELS.biz_events,
+    icon: CalendarDays,
+    description: "Sports events, music concerts, markets, expos.",
+  },
+  {
+    value: "biz_government",
+    label: BUSINESS_AD_CATEGORY_LABELS.biz_government,
+    icon: Landmark,
+    description: "Municipal announcements, department notices.",
+  },
+  {
+    value: "biz_home_trades",
+    label: BUSINESS_AD_CATEGORY_LABELS.biz_home_trades,
+    icon: Wrench,
+    description: "Plumbers, electricians, builders, cleaning.",
+  },
+  {
+    value: "biz_professional",
+    label: BUSINESS_AD_CATEGORY_LABELS.biz_professional,
+    icon: Briefcase,
+    description: "Legal, accounting, marketing, IT, consulting.",
+  },
+  {
+    value: "biz_education",
+    label: BUSINESS_AD_CATEGORY_LABELS.biz_education,
+    icon: GraduationCap,
+    description: "Schools, universities, short courses, tutoring.",
+  },
+  {
+    value: "biz_automotive",
+    label: BUSINESS_AD_CATEGORY_LABELS.biz_automotive,
+    icon: Car,
+    description: "Mechanics, panel beaters, logistics, shuttles.",
+  },
+  {
+    value: "biz_health",
+    label: BUSINESS_AD_CATEGORY_LABELS.biz_health,
+    icon: Heart,
+    description: "Doctors, dentists, clinics, mental health.",
+  },
+  {
+    value: "biz_general",
+    label: BUSINESS_AD_CATEGORY_LABELS.biz_general,
+    icon: Store,
+    description: "Any general retail ads, notices, or other.",
+  },
 ];

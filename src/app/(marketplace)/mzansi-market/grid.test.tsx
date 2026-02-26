@@ -96,9 +96,7 @@ describe("MzansiMarketGrid", () => {
     render(<MzansiMarketGrid />);
 
     await waitFor(() => {
-      expect(
-        screen.getByText("Marketplace temporarily unavailable")
-      ).toBeInTheDocument();
+      expect(screen.getByText("Marketplace temporarily unavailable")).toBeInTheDocument();
     });
 
     expect(

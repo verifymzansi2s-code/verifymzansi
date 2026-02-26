@@ -19,15 +19,8 @@ export const GPS_MAX_AGE_MS = 60_000;
 
 /* ── File Upload Limits ──────────────────────────────────── */
 export const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
-export const ALLOWED_IMAGE_TYPES = [
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-] as const;
-export const ALLOWED_DOC_TYPES = [
-  ...ALLOWED_IMAGE_TYPES,
-  "application/pdf",
-] as const;
+export const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
+export const ALLOWED_DOC_TYPES = [...ALLOWED_IMAGE_TYPES, "application/pdf"] as const;
 
 /* ── Retention ───────────────────────────────────────────── */
 export const APPROVED_ARTIFACT_RETENTION_DAYS = 30;
@@ -39,12 +32,7 @@ export const EVIDENCE_URL_TTL_SECONDS = 900; // 15 minutes
 export const MAX_UPLOADS_PER_24H = 3;
 
 /* ── Verification Steps ──────────────────────────────────── */
-export const REQUIRED_VERIFICATION_STEPS = [
-  "phone",
-  "id_doc",
-  "selfie",
-  "location",
-] as const;
+export const REQUIRED_VERIFICATION_STEPS = ["phone", "id_doc", "selfie", "location"] as const;
 
 /* ── Decision Reason Codes ───────────────────────────────── */
 export const REASON_CODES = [

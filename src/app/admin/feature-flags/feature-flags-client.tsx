@@ -189,7 +189,13 @@ function FlagCard({
   flag: FeatureFlag;
   toggling: boolean;
   onQuickToggle: (key: string, enabled: boolean) => void;
-  onModeChange: (key: string, mode: FlagMode, percent?: number, allowlistRoles?: string[], reason?: string) => void;
+  onModeChange: (
+    key: string,
+    mode: FlagMode,
+    percent?: number,
+    allowlistRoles?: string[],
+    reason?: string
+  ) => void;
 }) {
   const currentMode = flag.mode ?? (flag.enabled ? "on" : "off");
   const [editMode, setEditMode] = useState<FlagMode>(currentMode as FlagMode);
@@ -210,15 +216,15 @@ function FlagCard({
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
         <div className="space-y-1">
           <CardTitle className="text-base font-mono">{flag.key}</CardTitle>
-          {flag.description && (
-            <CardDescription>{flag.description}</CardDescription>
-          )}
+          {flag.description && <CardDescription>{flag.description}</CardDescription>}
         </div>
         <div className="flex items-center gap-3">
-          <Badge variant={modeBadgeColor[currentMode as FlagMode] as "default" | "secondary" | "outline"}>
+          <Badge
+            variant={modeBadgeColor[currentMode as FlagMode] as "default" | "secondary" | "outline"}
+          >
             {currentMode === "percent"
               ? `${flag.rollout_percent ?? 0}%`
-              : MODE_LABELS[currentMode as FlagMode] ?? currentMode}
+              : (MODE_LABELS[currentMode as FlagMode] ?? currentMode)}
           </Badge>
           <Switch
             checked={flag.enabled || currentMode === "on"}
@@ -253,7 +259,9 @@ function FlagCard({
           <div className="space-y-3 border-t pt-3">
             {/* Mode selector */}
             <div className="space-y-1">
-              <label htmlFor="flag-rollout-mode" className="text-xs font-medium">Rollout mode</label>
+              <label htmlFor="flag-rollout-mode" className="text-xs font-medium">
+                Rollout mode
+              </label>
               <select
                 id="flag-rollout-mode"
                 title="Flag rollout mode"
@@ -262,7 +270,9 @@ function FlagCard({
                 onChange={(e) => setEditMode(e.target.value as FlagMode)}
               >
                 {(Object.entries(MODE_LABELS) as [FlagMode, string][]).map(([k, v]) => (
-                  <option key={k} value={k}>{v}</option>
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
                 ))}
               </select>
             </div>
@@ -287,8 +297,15 @@ function FlagCard({
             {/* Role allowlist */}
             {editMode === "allowlist" && (
               <div className="space-y-1">
-                <label htmlFor="flag-allowed-roles" className="text-xs font-medium">Allowed roles</label>
-                <div id="flag-allowed-roles" role="group" aria-label="Allowed roles" className="flex flex-wrap gap-2">
+                <label htmlFor="flag-allowed-roles" className="text-xs font-medium">
+                  Allowed roles
+                </label>
+                <div
+                  id="flag-allowed-roles"
+                  role="group"
+                  aria-label="Allowed roles"
+                  className="flex flex-wrap gap-2"
+                >
                   {AVAILABLE_ROLES.map((role) => (
                     <label key={role} className="flex items-center gap-1 text-xs">
                       <input
@@ -311,7 +328,9 @@ function FlagCard({
 
             {/* Reason input */}
             <div className="space-y-1">
-              <label htmlFor="flag-change-reason" className="text-xs font-medium">Reason for change (required)</label>
+              <label htmlFor="flag-change-reason" className="text-xs font-medium">
+                Reason for change (required)
+              </label>
               <input
                 id="flag-change-reason"
                 type="text"

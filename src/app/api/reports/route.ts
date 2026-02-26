@@ -20,36 +20,24 @@ export async function POST(request: NextRequest) {
     const parsed = reportSchema.safeParse(body);
 
     if (!parsed.success) {
-      return NextResponse.json(
-        { error: parsed.error.issues[0].message },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
     }
 
     // ── CAPTCHA verification ─────────────────────────────────
     if (process.env.TURNSTILE_SECRET_KEY) {
       const turnstileToken = body.turnstileToken;
       if (typeof turnstileToken !== "string") {
-        return NextResponse.json(
-          { error: "CAPTCHA verification required" },
-          { status: 400 }
-        );
+        return NextResponse.json({ error: "CAPTCHA verification required" }, { status: 400 });
       }
       const forwardedFor = request.headers.get("x-forwarded-for");
       const remoteIp = forwardedFor?.split(",")[0].trim() || undefined;
       const captchaResult = await verifyTurnstileToken({ token: turnstileToken, remoteIp });
       if (!captchaResult.success) {
-        return NextResponse.json(
-          { error: "CAPTCHA verification failed" },
-          { status: 400 }
-        );
+        return NextResponse.json({ error: "CAPTCHA verification failed" }, { status: 400 });
       }
     } else if (process.env.NODE_ENV === "production") {
       log.error("TURNSTILE_SECRET_KEY not configured in production");
-      return NextResponse.json(
-        { error: "CAPTCHA service unavailable" },
-        { status: 503 }
-      );
+      return NextResponse.json({ error: "CAPTCHA service unavailable" }, { status: 503 });
     }
 
     const supabase = await createClient();
@@ -83,14 +71,14 @@ export async function POST(request: NextRequest) {
     if (!hmacKey) {
       if (process.env.NODE_ENV === "production") {
         log.error("IP_HASH_SECRET not configured");
-        return NextResponse.json(
-          { error: "Service configuration error" },
-          { status: 503 }
-        );
+        return NextResponse.json({ error: "Service configuration error" }, { status: 503 });
       }
       // In development, use a dev-only fallback
     }
-    const ipHash = crypto.createHmac("sha256", hmacKey || "dev-only-fallback-not-for-production").update(sourceIp).digest("hex");
+    const ipHash = crypto
+      .createHmac("sha256", hmacKey || "dev-only-fallback-not-for-production")
+      .update(sourceIp)
+      .digest("hex");
 
     const { error } = await admin.from("reports").insert({
       reporter_user_id: user?.id || null,
@@ -106,18 +94,14 @@ export async function POST(request: NextRequest) {
     });
 
     if (error) {
-      log.error("Report insert error", { error: error instanceof Error ? error.message : "unknown error" });
-      return NextResponse.json(
-        { error: "Failed to submit report" },
-        { status: 500 }
-      );
+      log.error("Report insert error", {
+        error: error instanceof Error ? error.message : "unknown error",
+      });
+      return NextResponse.json({ error: "Failed to submit report" }, { status: 500 });
     }
 
     return NextResponse.json({ success: true });
   } catch {
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

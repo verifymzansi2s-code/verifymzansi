@@ -14,9 +14,15 @@ vi.mock("@aws-sdk/client-s3", () => {
   }
   return {
     S3Client: MockS3Client,
-    PutObjectCommand: class { constructor(public params: unknown) {} },
-    DeleteObjectCommand: class { constructor(public params: unknown) {} },
-    GetObjectCommand: class { constructor(public params: unknown) {} },
+    PutObjectCommand: class {
+      constructor(public params: unknown) {}
+    },
+    DeleteObjectCommand: class {
+      constructor(public params: unknown) {}
+    },
+    GetObjectCommand: class {
+      constructor(public params: unknown) {}
+    },
   };
 });
 
@@ -115,11 +121,7 @@ describe("storage service", () => {
 
   describe("generatePresignedUploadUrl", () => {
     it("returns a signed URL", async () => {
-      const url = await generatePresignedUploadUrl(
-        "bucket",
-        "key",
-        "image/png"
-      );
+      const url = await generatePresignedUploadUrl("bucket", "key", "image/png");
       expect(url).toBe("https://signed-url.example.com");
     });
   });
@@ -148,7 +150,9 @@ describe("storage service", () => {
     });
 
     it("rejects keys with URL-encoded traversal", async () => {
-      await expect(downloadKycDocument("kyc/%2e%2e/etc/passwd")).rejects.toThrow("Invalid storage key");
+      await expect(downloadKycDocument("kyc/%2e%2e/etc/passwd")).rejects.toThrow(
+        "Invalid storage key"
+      );
     });
 
     it("rejects keys with null bytes", async () => {
@@ -190,7 +194,10 @@ describe("storage service", () => {
           async transformToByteArray() {
             const all = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
             let offset = 0;
-            for (const c of chunks) { all.set(c, offset); offset += c.length; }
+            for (const c of chunks) {
+              all.set(c, offset);
+              offset += c.length;
+            }
             return all;
           },
         },
@@ -203,9 +210,9 @@ describe("storage service", () => {
     it("throws when response body is empty", async () => {
       mockSend.mockResolvedValueOnce({ Body: null });
 
-      await expect(
-        downloadKycDocument("kyc/missing.bin")
-      ).rejects.toThrow("Failed to download KYC document");
+      await expect(downloadKycDocument("kyc/missing.bin")).rejects.toThrow(
+        "Failed to download KYC document"
+      );
     });
   });
 

@@ -11,17 +11,16 @@ const envSchema = z.object({
   NEXT_PUBLIC_SUPABASE_URL: z
     .string()
     .url("NEXT_PUBLIC_SUPABASE_URL must be a valid URL (e.g. https://xxx.supabase.co)"),
-  NEXT_PUBLIC_SUPABASE_ANON_KEY: z
-    .string()
-    .min(20, "NEXT_PUBLIC_SUPABASE_ANON_KEY is required"),
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(20, "NEXT_PUBLIC_SUPABASE_ANON_KEY is required"),
   SUPABASE_SERVICE_ROLE_KEY: z
     .string()
-    .min(20, "SUPABASE_SERVICE_ROLE_KEY is required — find it in Supabase Dashboard > Settings > API"),
+    .min(
+      20,
+      "SUPABASE_SERVICE_ROLE_KEY is required — find it in Supabase Dashboard > Settings > API"
+    ),
 
   // ── Cloudflare R2 (required for file storage) ─────────────
-  R2_ACCOUNT_ID: z
-    .string()
-    .min(1, "R2_ACCOUNT_ID is required — find it in Cloudflare dashboard"),
+  R2_ACCOUNT_ID: z.string().min(1, "R2_ACCOUNT_ID is required — find it in Cloudflare dashboard"),
   R2_ACCESS_KEY_ID: z
     .string()
     .min(1, "R2_ACCESS_KEY_ID is required — create an API token in Cloudflare R2"),
@@ -37,7 +36,7 @@ const envSchema = z.object({
     .string()
     .length(
       64,
-      'KYC_ENCRYPTION_KEY must be 64 hex characters (32 bytes). Generate with: node -e "console.log(require(\'crypto\').randomBytes(32).toString(\'hex\'))"'
+      "KYC_ENCRYPTION_KEY must be 64 hex characters (32 bytes). Generate with: node -e \"console.log(require('crypto').randomBytes(32).toString('hex'))\""
     )
     .regex(/^[0-9a-fA-F]+$/, "KYC_ENCRYPTION_KEY must be hex characters only"),
 
@@ -46,7 +45,7 @@ const envSchema = z.object({
     .string()
     .length(
       64,
-      'ID_ENCRYPTION_KEY must be 64 hex characters (32 bytes). Generate with: node -e "console.log(require(\'crypto\').randomBytes(32).toString(\'hex\'))"'
+      "ID_ENCRYPTION_KEY must be 64 hex characters (32 bytes). Generate with: node -e \"console.log(require('crypto').randomBytes(32).toString('hex'))\""
     )
     .regex(/^[0-9a-fA-F]+$/, "ID_ENCRYPTION_KEY must be hex characters only"),
 
@@ -55,29 +54,19 @@ const envSchema = z.object({
     .string()
     .length(
       64,
-      'HMAC_SECRET must be 64 hex characters (32 bytes). Generate with: node -e "console.log(require(\'crypto\').randomBytes(32).toString(\'hex\'))"'
+      "HMAC_SECRET must be 64 hex characters (32 bytes). Generate with: node -e \"console.log(require('crypto').randomBytes(32).toString('hex'))\""
     )
     .regex(/^[0-9a-fA-F]+$/, "HMAC_SECRET must be hex characters only"),
 
   // ── IP Hashing Secret (for privacy-preserving access logs) ─
-  IP_HASH_SECRET: z
-    .string()
-    .min(32, "IP_HASH_SECRET must be at least 32 characters")
-    .optional(),
+  IP_HASH_SECRET: z.string().min(32, "IP_HASH_SECRET must be at least 32 characters").optional(),
 
   // ── Geocoding (Nominatim for GPS reverse lookup) ──────────
-  GEOCODING_API_URL: z
-    .string()
-    .url()
-    .default("https://nominatim.openstreetmap.org"),
-  NOMINATIM_USER_AGENT: z
-    .string()
-    .default("verifymzansi/1.0"),
+  GEOCODING_API_URL: z.string().url().default("https://nominatim.openstreetmap.org"),
+  NOMINATIM_USER_AGENT: z.string().default("verifymzansi/1.0"),
 
   // ── Africa's Talking (required for OTP) ───────────────────
-  AFRICASTALKING_API_KEY: z
-    .string()
-    .min(1, "AFRICASTALKING_API_KEY is required for OTP delivery"),
+  AFRICASTALKING_API_KEY: z.string().min(1, "AFRICASTALKING_API_KEY is required for OTP delivery"),
   AFRICASTALKING_USERNAME: z
     .string()
     .min(1, "AFRICASTALKING_USERNAME is required (use 'sandbox' for testing)"),
@@ -99,21 +88,21 @@ const envSchema = z.object({
   PAYFAST_NOTIFY_URL: z.string().url().optional(),
 
   // ── Resend (required for email) ───────────────────────────
-  RESEND_API_KEY: z
-    .string()
-    .min(1, "RESEND_API_KEY is required for transactional emails"),
+  RESEND_API_KEY: z.string().min(1, "RESEND_API_KEY is required for transactional emails"),
 
   // ── Cloudflare Turnstile (required in production for CAPTCHA) ───
-  NEXT_PUBLIC_TURNSTILE_SITE_KEY: z.string().min(1, "NEXT_PUBLIC_TURNSTILE_SITE_KEY is required for CAPTCHA protection"),
-  TURNSTILE_SECRET_KEY: z.string().min(1, "TURNSTILE_SECRET_KEY is required for CAPTCHA protection"),
+  NEXT_PUBLIC_TURNSTILE_SITE_KEY: z
+    .string()
+    .min(1, "NEXT_PUBLIC_TURNSTILE_SITE_KEY is required for CAPTCHA protection"),
+  TURNSTILE_SECRET_KEY: z
+    .string()
+    .min(1, "TURNSTILE_SECRET_KEY is required for CAPTCHA protection"),
 
   // ── App ───────────────────────────────────────────────────
   // Required in production — no localhost fallback allowed.
   // In development/test, falls back to localhost:3000.
   NEXT_PUBLIC_APP_URL: z.string().url(),
-  NODE_ENV: z
-    .enum(["development", "production", "test"])
-    .default("development"),
+  NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
 
   // ── Optional Monitoring ───────────────────────────────────
   NEXT_PUBLIC_SENTRY_DSN: z.string().optional(),
@@ -152,7 +141,9 @@ function _createFallbackEnv(): Env {
     AFRICASTALKING_USERNAME: process.env.AFRICASTALKING_USERNAME || "",
     AFRICASTALKING_SENDER_ID: process.env.AFRICASTALKING_SENDER_ID,
     OTP_RATE_LIMITER_URL: process.env.OTP_RATE_LIMITER_URL,
-    OTP_RATE_LIMITER_TIMEOUT_MS: process.env.OTP_RATE_LIMITER_TIMEOUT_MS ? Number(process.env.OTP_RATE_LIMITER_TIMEOUT_MS) : undefined,
+    OTP_RATE_LIMITER_TIMEOUT_MS: process.env.OTP_RATE_LIMITER_TIMEOUT_MS
+      ? Number(process.env.OTP_RATE_LIMITER_TIMEOUT_MS)
+      : undefined,
     PAYFAST_MERCHANT_ID: process.env.PAYFAST_MERCHANT_ID || "",
     PAYFAST_MERCHANT_KEY: process.env.PAYFAST_MERCHANT_KEY || "",
     PAYFAST_PASSPHRASE: process.env.PAYFAST_PASSPHRASE,
@@ -179,10 +170,7 @@ export function validateEnv(): Env {
   // Skip strict validation when running Next.js build or in CI
   // to allow static pages to compile without production secrets.
   // Critical vars are still verified to catch completely broken deployments.
-  if (
-    process.env.npm_lifecycle_event === "build" ||
-    process.env.CI === "true"
-  ) {
+  if (process.env.npm_lifecycle_event === "build" || process.env.CI === "true") {
     // Even during build/CI, verify the 3 most critical vars exist
     const critical = [
       "NEXT_PUBLIC_SUPABASE_URL",
@@ -191,12 +179,8 @@ export function validateEnv(): Env {
     ] as const;
     const missing = critical.filter((k) => !process.env[k]);
     if (missing.length > 0) {
-      console.error(
-        `[ENV] Critical variables missing even during build: ${missing.join(", ")}`
-      );
-      console.error(
-        "These must be set as environment variables or repository secrets."
-      );
+      console.error(`[ENV] Critical variables missing even during build: ${missing.join(", ")}`);
+      console.error("These must be set as environment variables or repository secrets.");
       throw new Error(`Missing critical env vars: ${missing.join(", ")}`);
     }
     console.warn("⚠️ Applying lenient environment validation during build phase");
@@ -318,9 +302,7 @@ export function checkCriticalEnvVars(): string[] {
   }
 
   if (missing.length > 0) {
-    console.error(
-      `[ENV] Critical environment variables missing: ${missing.join(", ")}`
-    );
+    console.error(`[ENV] Critical environment variables missing: ${missing.join(", ")}`);
   }
 
   return missing;

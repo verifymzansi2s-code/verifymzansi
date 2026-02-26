@@ -26,26 +26,19 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
+import { getCitiesForProvince, getProvinceNames } from "@/lib/constants/sa-provinces";
 import {
-  getCitiesForProvince,
-  getProvinceNames,
-} from "@/lib/constants/sa-provinces";
-import { validateSaIdChecksum, extractDobFromSaId, extractGenderFromSaId } from "@/lib/utils/sa-id-validation";
+  validateSaIdChecksum,
+  extractDobFromSaId,
+  extractGenderFromSaId,
+} from "@/lib/utils/sa-id-validation";
 import type { VerificationStepType, LocationConfidence } from "@/types/enums";
-import {
-  GPS_REQUEST_TIMEOUT_MS,
-  GPS_MAX_AGE_MS,
-} from "@/lib/constants/verification";
+import { GPS_REQUEST_TIMEOUT_MS, GPS_MAX_AGE_MS } from "@/lib/constants/verification";
 
 type WizardStep = "phone" | "id_doc" | "selfie" | "location" | "complete";
 type UploadReceipt = { name: string; sizeBytes: number; uploadedAtIso: string };
 
-const STEP_ORDER: Exclude<WizardStep, "complete">[] = [
-  "phone",
-  "id_doc",
-  "selfie",
-  "location",
-];
+const STEP_ORDER: Exclude<WizardStep, "complete">[] = ["phone", "id_doc", "selfie", "location"];
 
 const SA_PHONE_REGEX = /^(\+27|0)[6-8][0-9]{8}$/;
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
@@ -96,8 +89,12 @@ export default function VerificationPage() {
   const [useV2Flow, setUseV2Flow] = useState(false);
 
   // GPS state
-  const [gpsStatus, setGpsStatus] = useState<"idle" | "requesting" | "success" | "denied" | "error">("idle");
-  const [gpsCoords, setGpsCoords] = useState<{ lat: number; lon: number; accuracy: number } | null>(null);
+  const [gpsStatus, setGpsStatus] = useState<
+    "idle" | "requesting" | "success" | "denied" | "error"
+  >("idle");
+  const [gpsCoords, setGpsCoords] = useState<{ lat: number; lon: number; accuracy: number } | null>(
+    null
+  );
   const [gpsConfidence, setGpsConfidence] = useState<LocationConfidence | null>(null);
   const [gpsProvince, setGpsProvince] = useState<string | null>(null);
   const [locationMode, setLocationMode] = useState<"gps" | "proof" | null>(null);
@@ -132,7 +129,8 @@ export default function VerificationPage() {
   const isIdReady = /^\d{13}$/.test(idNumber) && !idFileError && idChecksumValid !== false;
   const isSelfieReady = !selfieFileError;
   const isLocationReady = useV2Flow
-    ? Boolean(province && city) && (locationMode === "gps" || locationMode === "proof" || !gpsFeatureAvailable)
+    ? Boolean(province && city) &&
+      (locationMode === "gps" || locationMode === "proof" || !gpsFeatureAvailable)
     : Boolean(province && city);
 
   // Try to start a v2 session on mount
@@ -174,7 +172,9 @@ export default function VerificationPage() {
       }
     }
     initSession();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -326,18 +326,13 @@ export default function VerificationPage() {
   }, [proofFile, province, city, toast]);
 
   const idPreviewUrl = useMemo(
-    () =>
-      idFile && idFile.type.startsWith("image/")
-        ? URL.createObjectURL(idFile)
-        : null,
+    () => (idFile && idFile.type.startsWith("image/") ? URL.createObjectURL(idFile) : null),
     [idFile]
   );
 
   const selfiePreviewUrl = useMemo(
     () =>
-      selfieFile && selfieFile.type.startsWith("image/")
-        ? URL.createObjectURL(selfieFile)
-        : null,
+      selfieFile && selfieFile.type.startsWith("image/") ? URL.createObjectURL(selfieFile) : null,
     [selfieFile]
   );
 
@@ -354,9 +349,7 @@ export default function VerificationPage() {
   }, [selfiePreviewUrl]);
 
   function markStepComplete(stepType: VerificationStepType) {
-    setCompletedSteps((prev) =>
-      prev.includes(stepType) ? prev : [...prev, stepType]
-    );
+    setCompletedSteps((prev) => (prev.includes(stepType) ? prev : [...prev, stepType]));
   }
 
   function clearStepCompletion(stepType: VerificationStepType) {
@@ -581,10 +574,7 @@ export default function VerificationPage() {
             <PageHeader
               title="Get Verified"
               description="Complete all checks, then submit once for final review."
-              breadcrumbs={[
-                { label: "Dashboard", href: "/dashboard" },
-                { label: "Verification" },
-              ]}
+              breadcrumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "Verification" }]}
             />
 
             <Card className="border-warm-200/70 bg-background/95">
@@ -629,7 +619,11 @@ export default function VerificationPage() {
                       variant="trust-verified"
                       className="gap-2"
                     >
-                      {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
+                      {isLoading ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <ArrowRight className="h-4 w-4" />
+                      )}
                       Send OTP
                     </Button>
                   )}
@@ -650,7 +644,11 @@ export default function VerificationPage() {
                           onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
                         />
                       </div>
-                      <Button onClick={handleVerifyOtp} disabled={isLoading || !isOtpValid} variant="trust-verified">
+                      <Button
+                        onClick={handleVerifyOtp}
+                        disabled={isLoading || !isOtpValid}
+                        variant="trust-verified"
+                      >
                         Verify OTP
                       </Button>
                     </div>
@@ -686,11 +684,13 @@ export default function VerificationPage() {
                       }}
                     />
                     {idNumber.length === 13 && idChecksumValid !== null && (
-                      <div className={`rounded-md border p-3 text-xs ${
-                        idChecksumValid
-                          ? "border-brand-green/30 bg-brand-green-50 text-brand-green-900"
-                          : "border-destructive/30 bg-destructive/5 text-destructive"
-                      }`}>
+                      <div
+                        className={`rounded-md border p-3 text-xs ${
+                          idChecksumValid
+                            ? "border-brand-green/30 bg-brand-green-50 text-brand-green-900"
+                            : "border-destructive/30 bg-destructive/5 text-destructive"
+                        }`}
+                      >
                         {idChecksumValid ? (
                           <div className="space-y-1">
                             <div className="flex items-center gap-1 font-medium">
@@ -721,7 +721,9 @@ export default function VerificationPage() {
                         clearStepCompletion("id_doc");
                       }}
                     />
-                    {idFileError && idFile && <p className="text-xs text-destructive">{idFileError}</p>}
+                    {idFileError && idFile && (
+                      <p className="text-xs text-destructive">{idFileError}</p>
+                    )}
                   </div>
 
                   {idFile && (
@@ -732,7 +734,11 @@ export default function VerificationPage() {
 
                   {idPreviewUrl && (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={idPreviewUrl} alt="ID preview" className="max-h-80 w-full rounded-md border object-contain" />
+                    <img
+                      src={idPreviewUrl}
+                      alt="ID preview"
+                      className="max-h-80 w-full rounded-md border object-contain"
+                    />
                   )}
 
                   <div className="flex gap-2">
@@ -740,7 +746,12 @@ export default function VerificationPage() {
                       <ArrowLeft className="h-4 w-4" />
                       Back
                     </Button>
-                    <Button onClick={goToSelfieStep} disabled={!isIdReady} variant="trust-verified" className="gap-1">
+                    <Button
+                      onClick={goToSelfieStep}
+                      disabled={!isIdReady}
+                      variant="trust-verified"
+                      className="gap-1"
+                    >
                       Continue
                       <ArrowRight className="h-4 w-4" />
                     </Button>
@@ -771,7 +782,9 @@ export default function VerificationPage() {
                         clearStepCompletion("selfie");
                       }}
                     />
-                    {selfieFileError && selfieFile && <p className="text-xs text-destructive">{selfieFileError}</p>}
+                    {selfieFileError && selfieFile && (
+                      <p className="text-xs text-destructive">{selfieFileError}</p>
+                    )}
                   </div>
 
                   {selfieFile && (
@@ -782,7 +795,11 @@ export default function VerificationPage() {
 
                   {selfiePreviewUrl && (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={selfiePreviewUrl} alt="Selfie preview" className="max-h-80 w-full rounded-md border object-contain" />
+                    <img
+                      src={selfiePreviewUrl}
+                      alt="Selfie preview"
+                      className="max-h-80 w-full rounded-md border object-contain"
+                    />
                   )}
 
                   <div className="flex gap-2">
@@ -790,7 +807,12 @@ export default function VerificationPage() {
                       <ArrowLeft className="h-4 w-4" />
                       Back
                     </Button>
-                    <Button onClick={goToLocationStep} disabled={!isSelfieReady} variant="trust-verified" className="gap-1">
+                    <Button
+                      onClick={goToLocationStep}
+                      disabled={!isSelfieReady}
+                      variant="trust-verified"
+                      className="gap-1"
+                    >
                       Continue
                       <ArrowRight className="h-4 w-4" />
                     </Button>
@@ -876,7 +898,12 @@ export default function VerificationPage() {
                         </p>
 
                         {gpsStatus === "idle" && (
-                          <Button onClick={handleRequestGps} variant="outline" className="gap-2" size="sm">
+                          <Button
+                            onClick={handleRequestGps}
+                            variant="outline"
+                            className="gap-2"
+                            size="sm"
+                          >
                             <Navigation className="h-4 w-4" />
                             Capture GPS Location
                           </Button>
@@ -896,14 +923,17 @@ export default function VerificationPage() {
                               GPS captured (accuracy: {Math.round(gpsCoords.accuracy)}m)
                             </div>
                             {gpsConfidence && (
-                              <div className={`rounded-md border px-3 py-2 text-xs ${
-                                gpsConfidence === "high"
-                                  ? "border-brand-green/30 bg-brand-green-50 text-brand-green-900"
-                                  : gpsConfidence === "medium"
-                                    ? "border-yellow-300 bg-yellow-50 text-yellow-900"
-                                    : "border-destructive/30 bg-destructive/5 text-destructive"
-                              }`}>
-                                Location confidence: <span className="font-medium capitalize">{gpsConfidence}</span>
+                              <div
+                                className={`rounded-md border px-3 py-2 text-xs ${
+                                  gpsConfidence === "high"
+                                    ? "border-brand-green/30 bg-brand-green-50 text-brand-green-900"
+                                    : gpsConfidence === "medium"
+                                      ? "border-yellow-300 bg-yellow-50 text-yellow-900"
+                                      : "border-destructive/30 bg-destructive/5 text-destructive"
+                                }`}
+                              >
+                                Location confidence:{" "}
+                                <span className="font-medium capitalize">{gpsConfidence}</span>
                                 {gpsProvince && gpsProvince !== province && (
                                   <span className="ml-1">(GPS detected: {gpsProvince})</span>
                                 )}
@@ -924,53 +954,83 @@ export default function VerificationPage() {
                     )}
 
                     {/* Proof of address fallback (v2 flow) */}
-                    {useV2Flow && gpsFeatureAvailable && province && city && (gpsStatus === "denied" || gpsStatus === "error" || locationMode === "proof") && (
-                      <div className="space-y-3 rounded-md border border-warm-200/70 p-4">
-                        <h4 className="flex items-center gap-2 text-sm font-medium">
-                          <Upload className="h-4 w-4 text-brand-gold" />
-                          Proof of Address (Alternative)
-                        </h4>
-                        <p className="text-xs text-muted-foreground">
-                          Upload a utility bill, bank statement, or government letter showing your address.
-                          This will be reviewed by an admin.
-                        </p>
-                        <Input
-                          type="file"
-                          accept="image/jpeg,image/png,image/webp,.pdf,application/pdf"
-                          onChange={(e) => {
-                            setProofFile(e.target.files?.[0] ?? null);
-                            setProofUploaded(false);
-                            setLocationMode(null);
-                            clearStepCompletion("location");
-                          }}
-                        />
-                        {proofFile && !proofUploaded && (
-                          <div className="space-y-2">
-                            <p className="text-xs text-muted-foreground">
-                              {proofFile.name} ({formatFileSize(proofFile.size)})
-                            </p>
-                            <Button onClick={handleProofUpload} variant="outline" size="sm" disabled={isLoading} className="gap-2">
-                              {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-                              Upload Proof
-                            </Button>
-                          </div>
-                        )}
-                        {proofUploaded && (
-                          <div className="flex items-center gap-2 text-sm text-brand-green">
-                            <CheckCircle2 className="h-4 w-4" />
-                            Proof of address uploaded — pending admin review
-                          </div>
-                        )}
-                      </div>
-                    )}
+                    {useV2Flow &&
+                      gpsFeatureAvailable &&
+                      province &&
+                      city &&
+                      (gpsStatus === "denied" ||
+                        gpsStatus === "error" ||
+                        locationMode === "proof") && (
+                        <div className="space-y-3 rounded-md border border-warm-200/70 p-4">
+                          <h4 className="flex items-center gap-2 text-sm font-medium">
+                            <Upload className="h-4 w-4 text-brand-gold" />
+                            Proof of Address (Alternative)
+                          </h4>
+                          <p className="text-xs text-muted-foreground">
+                            Upload a utility bill, bank statement, or government letter showing your
+                            address. This will be reviewed by an admin.
+                          </p>
+                          <Input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp,.pdf,application/pdf"
+                            onChange={(e) => {
+                              setProofFile(e.target.files?.[0] ?? null);
+                              setProofUploaded(false);
+                              setLocationMode(null);
+                              clearStepCompletion("location");
+                            }}
+                          />
+                          {proofFile && !proofUploaded && (
+                            <div className="space-y-2">
+                              <p className="text-xs text-muted-foreground">
+                                {proofFile.name} ({formatFileSize(proofFile.size)})
+                              </p>
+                              <Button
+                                onClick={handleProofUpload}
+                                variant="outline"
+                                size="sm"
+                                disabled={isLoading}
+                                className="gap-2"
+                              >
+                                {isLoading ? (
+                                  <Loader2 className="h-4 w-4 animate-spin" />
+                                ) : (
+                                  <Upload className="h-4 w-4" />
+                                )}
+                                Upload Proof
+                              </Button>
+                            </div>
+                          )}
+                          {proofUploaded && (
+                            <div className="flex items-center gap-2 text-sm text-brand-green">
+                              <CheckCircle2 className="h-4 w-4" />
+                              Proof of address uploaded — pending admin review
+                            </div>
+                          )}
+                        </div>
+                      )}
 
                     <div className="flex gap-2">
-                      <Button variant="outline" onClick={() => setStep("selfie")} disabled={isFinalizing} className="gap-1">
+                      <Button
+                        variant="outline"
+                        onClick={() => setStep("selfie")}
+                        disabled={isFinalizing}
+                        className="gap-1"
+                      >
                         <ArrowLeft className="h-4 w-4" />
                         Back
                       </Button>
-                      <Button onClick={handleFinalize} disabled={!isLocationReady || isFinalizing} variant="trust-verified" className="gap-2">
-                        {isFinalizing ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
+                      <Button
+                        onClick={handleFinalize}
+                        disabled={!isLocationReady || isFinalizing}
+                        variant="trust-verified"
+                        className="gap-2"
+                      >
+                        {isFinalizing ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <ShieldCheck className="h-4 w-4" />
+                        )}
                         Final Submit
                       </Button>
                     </div>
@@ -1007,7 +1067,10 @@ export default function VerificationPage() {
                         <p className="mt-1 text-muted-foreground">Uploads on final submit</p>
                       )}
                       {idChecksumValid && idDob && (
-                        <p className="mt-1 text-xs text-muted-foreground">DOB: {idDob}{idGender ? ` · ${idGender}` : ""}</p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          DOB: {idDob}
+                          {idGender ? ` · ${idGender}` : ""}
+                        </p>
                       )}
                     </div>
 
@@ -1035,7 +1098,9 @@ export default function VerificationPage() {
                           <span>Proof uploaded — pending review</span>
                         </div>
                       ) : province && city ? (
-                        <p className="mt-1 text-muted-foreground">{city}, {province}</p>
+                        <p className="mt-1 text-muted-foreground">
+                          {city}, {province}
+                        </p>
                       ) : (
                         <div className="mt-1 flex items-center gap-1 text-muted-foreground">
                           <Clock3 className="h-4 w-4" />
@@ -1058,7 +1123,11 @@ export default function VerificationPage() {
                   <p className="mx-auto max-w-sm text-muted-foreground">
                     Your details are in review. We will update your status soon.
                   </p>
-                  <Button variant="trust-verified" onClick={() => router.push("/dashboard")} className="gap-2">
+                  <Button
+                    variant="trust-verified"
+                    onClick={() => router.push("/dashboard")}
+                    className="gap-2"
+                  >
                     Go to Dashboard
                     <ArrowRight className="h-4 w-4" />
                   </Button>

@@ -34,10 +34,7 @@ export default async function AdminDSARPage() {
       <PageHeader
         title="Data Requests"
         description="Manage POPIA data subject access requests."
-        breadcrumbs={[
-          { label: "Admin", href: "/admin" },
-          { label: "Data Requests" },
-        ]}
+        breadcrumbs={[{ label: "Admin", href: "/admin" }, { label: "Data Requests" }]}
       />
 
       {!requests?.length ? (
@@ -45,13 +42,12 @@ export default async function AdminDSARPage() {
           <FileText className="h-10 w-10 mx-auto mb-3" />
           <p>No DSAR requests pending.</p>
           <p className="text-xs mt-1">
-            Requests submitted via <span className="font-medium">/dsar</span>{" "}
-            will appear here.
+            Requests submitted via <span className="font-medium">/dsar</span> will appear here.
           </p>
         </div>
       ) : (
         <div className="space-y-3">
-          { }
+          {}
           {requests.map((req: DsarCase) => (
             <Card key={req.id}>
               <CardContent className="py-4">

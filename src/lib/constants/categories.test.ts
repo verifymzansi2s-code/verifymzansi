@@ -76,9 +76,7 @@ describe("categories", () => {
 
     it("vehicles category has make/model/year required", () => {
       const cars = getCategory("vehicles" as ListingCategory);
-      const requiredFields = cars!.attributeFields
-        .filter((f) => f.required)
-        .map((f) => f.name);
+      const requiredFields = cars!.attributeFields.filter((f) => f.required).map((f) => f.name);
       expect(requiredFields).toContain("make");
       expect(requiredFields).toContain("model");
       expect(requiredFields).toContain("year");

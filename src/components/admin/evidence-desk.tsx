@@ -266,7 +266,8 @@ export function EvidenceDeskClient({
                     </Badge>
                     {metadata.sellerProfile.location_province && (
                       <span className="text-xs text-muted-foreground">
-                        {metadata.sellerProfile.location_city}, {metadata.sellerProfile.location_province}
+                        {metadata.sellerProfile.location_city},{" "}
+                        {metadata.sellerProfile.location_province}
                       </span>
                     )}
                   </div>
@@ -328,9 +329,7 @@ export function EvidenceDeskClient({
                         </div>
                       )}
                       {s.auto_status && (
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          Auto: {s.auto_status}
-                        </p>
+                        <p className="mt-1 text-xs text-muted-foreground">Auto: {s.auto_status}</p>
                       )}
                     </button>
                   ))
@@ -355,12 +354,8 @@ export function EvidenceDeskClient({
                         RISK_COLORS[rs.severity] ?? "border-warm-200/70"
                       }`}
                     >
-                      <p className="font-medium capitalize">
-                        {rs.signal_type.replace(/_/g, " ")}
-                      </p>
-                      {rs.detail && (
-                        <p className="mt-0.5 text-muted-foreground">{rs.detail}</p>
-                      )}
+                      <p className="font-medium capitalize">{rs.signal_type.replace(/_/g, " ")}</p>
+                      {rs.detail && <p className="mt-0.5 text-muted-foreground">{rs.detail}</p>}
                     </div>
                   ))}
                 </CardContent>
@@ -369,10 +364,7 @@ export function EvidenceDeskClient({
 
             {/* Decision controls */}
             {selectedStep && selectedStep.status === "pending" && (
-              <EvidenceDecisionControls
-                step={selectedStep}
-                onComplete={handleDecisionComplete}
-              />
+              <EvidenceDecisionControls step={selectedStep} onComplete={handleDecisionComplete} />
             )}
           </div>
 

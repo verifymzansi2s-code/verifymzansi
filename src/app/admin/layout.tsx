@@ -4,11 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getRoleFromUser } from "@/lib/auth/roles";
 import { isFeatureEnabled } from "@/lib/services/feature-flags";
 
-export default async function AdminLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const supabase = await createClient();
   const {
     data: { user },
@@ -35,10 +31,7 @@ export default async function AdminLayout({
       .from("verification_steps")
       .select("*", { count: "exact", head: true })
       .eq("status", "pending"),
-    admin
-      .from("reports")
-      .select("*", { count: "exact", head: true })
-      .eq("status", "open"),
+    admin.from("reports").select("*", { count: "exact", head: true }).eq("status", "open"),
     admin
       .from("listings")
       .select("*", { count: "exact", head: true })

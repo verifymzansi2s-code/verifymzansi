@@ -63,14 +63,9 @@ export async function getAdminDashboardStats(): Promise<AdminDashboardStats> {
     { count: activeSuspensions },
     { count: pendingModeration },
   ] = await Promise.all([
-    supabase
-      .from("seller_profiles")
-      .select("*", { count: "exact", head: true }),
+    supabase.from("seller_profiles").select("*", { count: "exact", head: true }),
     supabase.from("listings").select("*", { count: "exact", head: true }),
-    supabase
-      .from("reports")
-      .select("*", { count: "exact", head: true })
-      .eq("status", "open"),
+    supabase.from("reports").select("*", { count: "exact", head: true }).eq("status", "open"),
     supabase
       .from("verification_steps")
       .select("*", { count: "exact", head: true })
@@ -108,24 +103,21 @@ export async function getAreaCardCounts(): Promise<
     .eq("status", "open");
 
   // Content pending moderation counts
-  const [
-    { count: pendingListings },
-    { count: pendingStorefronts },
-    { count: pendingBusinesses },
-  ] = await Promise.all([
-    supabase
-      .from("listings")
-      .select("*", { count: "exact", head: true })
-      .eq("status", "pending_moderation"),
-    supabase
-      .from("storefronts")
-      .select("*", { count: "exact", head: true })
-      .eq("status", "pending_moderation"),
-    supabase
-      .from("business_profiles")
-      .select("*", { count: "exact", head: true })
-      .eq("status", "pending_moderation"),
-  ]);
+  const [{ count: pendingListings }, { count: pendingStorefronts }, { count: pendingBusinesses }] =
+    await Promise.all([
+      supabase
+        .from("listings")
+        .select("*", { count: "exact", head: true })
+        .eq("status", "pending_moderation"),
+      supabase
+        .from("storefronts")
+        .select("*", { count: "exact", head: true })
+        .eq("status", "pending_moderation"),
+      supabase
+        .from("business_profiles")
+        .select("*", { count: "exact", head: true })
+        .eq("status", "pending_moderation"),
+    ]);
 
   // Map target_type to area
   const flagCounts = { MZANSI_MARKET: 0, BUSINESS_ADS: 0, MALL_SHOPS: 0 };
@@ -152,9 +144,7 @@ export async function getAreaCardCounts(): Promise<
 }
 
 /** Get pending verification steps with seller display name */
-export async function getPendingVerifications(
-  limit = 50
-): Promise<PendingVerification[]> {
+export async function getPendingVerifications(limit = 50): Promise<PendingVerification[]> {
   const supabase = createAdminClient();
 
   const { data: steps } = await supabase
@@ -167,36 +157,27 @@ export async function getPendingVerifications(
   if (!steps?.length) return [];
 
   // Get seller profiles for each user
-   
+
   const userIds = Array.from(new Set(steps.map((s) => s.user_id))) as string[];
   const { data: profiles } = await supabase
     .from("seller_profiles")
     .select("user_id, display_name, seller_verification_status")
     .in("user_id", userIds);
 
-   
-  const profileMap = new Map(
-     
-    (profiles || []).map((p) => [p.user_id, p] as const)
-  );
+  const profileMap = new Map((profiles || []).map((p) => [p.user_id, p] as const));
 
-   
   return steps.map((s) => {
     const profile = profileMap.get(s.user_id);
     return {
       ...s,
       seller_display_name: profile?.display_name || null,
-      seller_verification_status:
-        profile?.seller_verification_status || null,
+      seller_verification_status: profile?.seller_verification_status || null,
     };
   });
 }
 
 /** Get recent audit log entries */
-export async function getRecentActivity(
-  limit = 20,
-  area?: string
-): Promise<AuditLogEntry[]> {
+export async function getRecentActivity(limit = 20, area?: string): Promise<AuditLogEntry[]> {
   const supabase = createAdminClient();
 
   let query = supabase
@@ -280,9 +261,7 @@ export interface DashboardKycItem {
 }
 
 /** Get pending KYC steps with full metadata for the dashboard command centre */
-export async function getDashboardKycQueue(
-  limit = 50
-): Promise<DashboardKycItem[]> {
+export async function getDashboardKycQueue(limit = 50): Promise<DashboardKycItem[]> {
   const supabase = createAdminClient();
 
   const { data: steps } = await supabase
@@ -296,18 +275,14 @@ export async function getDashboardKycQueue(
 
   if (!steps?.length) return [];
 
-  const userIds = Array.from(
-    new Set(steps.map((s) => s.user_id))
-  ) as string[];
+  const userIds = Array.from(new Set(steps.map((s) => s.user_id))) as string[];
 
   const { data: profiles } = await supabase
     .from("seller_profiles")
     .select("user_id, display_name, seller_verification_status, account_status, strikes")
     .in("user_id", userIds);
 
-  const profileMap = new Map(
-    (profiles || []).map((p) => [p.user_id, p] as const)
-  );
+  const profileMap = new Map((profiles || []).map((p) => [p.user_id, p] as const));
 
   return steps.map((s) => {
     const profile = profileMap.get(s.user_id);
@@ -335,9 +310,7 @@ export interface DashboardReport {
 }
 
 /** Get all open reports across areas, high-severity and oldest first */
-export async function getDashboardReports(
-  limit = 30
-): Promise<DashboardReport[]> {
+export async function getDashboardReports(limit = 30): Promise<DashboardReport[]> {
   const supabase = createAdminClient();
 
   const { data } = await supabase
@@ -375,30 +348,27 @@ export interface DashboardContentItem {
 export async function getDashboardContentQueue(): Promise<DashboardContentItem[]> {
   const supabase = createAdminClient();
 
-  const [
-    { data: pendingListings },
-    { data: pendingStorefronts },
-    { data: pendingBusinesses },
-  ] = await Promise.all([
-    supabase
-      .from("listings")
-      .select("id, title, status, created_at, category, seller_id")
-      .eq("status", "pending_moderation")
-      .order("created_at", { ascending: true })
-      .limit(30),
-    supabase
-      .from("storefronts")
-      .select("id, mall_name, store_number, status, created_at, category, seller_id")
-      .eq("status", "pending_moderation")
-      .order("created_at", { ascending: true })
-      .limit(30),
-    supabase
-      .from("business_profiles")
-      .select("id, business_name, status, created_at, category, seller_id")
-      .eq("status", "pending_moderation")
-      .order("created_at", { ascending: true })
-      .limit(30),
-  ]);
+  const [{ data: pendingListings }, { data: pendingStorefronts }, { data: pendingBusinesses }] =
+    await Promise.all([
+      supabase
+        .from("listings")
+        .select("id, title, status, created_at, category, seller_id")
+        .eq("status", "pending_moderation")
+        .order("created_at", { ascending: true })
+        .limit(30),
+      supabase
+        .from("storefronts")
+        .select("id, mall_name, store_number, status, created_at, category, seller_id")
+        .eq("status", "pending_moderation")
+        .order("created_at", { ascending: true })
+        .limit(30),
+      supabase
+        .from("business_profiles")
+        .select("id, business_name, status, created_at, category, seller_id")
+        .eq("status", "pending_moderation")
+        .order("created_at", { ascending: true })
+        .limit(30),
+    ]);
 
   return [
     ...(pendingListings || []).map((l) => ({
@@ -434,9 +404,7 @@ export async function getDashboardContentQueue(): Promise<DashboardContentItem[]
       created_at: b.created_at,
       status: b.status,
     })),
-  ].sort(
-    (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
-  );
+  ].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
 }
 
 // ── Verification funnel & extended platform stats ─────────────
@@ -493,14 +461,8 @@ export async function getExtendedPlatformStats(): Promise<ExtendedPlatformStats>
       .from("seller_profiles")
       .select("*", { count: "exact", head: true })
       .eq("account_status", "banned"),
-    supabase
-      .from("listings")
-      .select("*", { count: "exact", head: true })
-      .eq("status", "live"),
-    supabase
-      .from("listings")
-      .select("*", { count: "exact", head: true })
-      .eq("status", "hidden"),
+    supabase.from("listings").select("*", { count: "exact", head: true }).eq("status", "live"),
+    supabase.from("listings").select("*", { count: "exact", head: true }).eq("status", "hidden"),
   ]);
   return {
     verifiedSellers: verifiedSellers || 0,
@@ -511,9 +473,7 @@ export async function getExtendedPlatformStats(): Promise<ExtendedPlatformStats>
 }
 
 /** Count moderation actions taken today, grouped by action type */
-export async function getActionsToday(
-  area?: string
-): Promise<Record<string, number>> {
+export async function getActionsToday(area?: string): Promise<Record<string, number>> {
   const supabase = createAdminClient();
   const todayStart = new Date();
   todayStart.setHours(0, 0, 0, 0);

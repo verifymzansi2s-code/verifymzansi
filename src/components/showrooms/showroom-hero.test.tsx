@@ -3,7 +3,15 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { ShowroomHero } from "./showroom-hero";
 
 vi.mock("next/link", () => ({
-  default: ({ children, href, ...props }: { children: React.ReactNode; href: string; [key: string]: unknown }) => (
+  default: ({
+    children,
+    href,
+    ...props
+  }: {
+    children: React.ReactNode;
+    href: string;
+    [key: string]: unknown;
+  }) => (
     <a href={href} {...props}>
       {children}
     </a>
@@ -59,9 +67,7 @@ describe("ShowroomHero", () => {
     render(<ShowroomHero slides={[]} />);
 
     await waitFor(() => {
-      expect(
-        screen.getAllByText("Welcome to VerifyMzansi Showroom").length
-      ).toBeGreaterThan(0);
+      expect(screen.getAllByText("Welcome to VerifyMzansi Showroom").length).toBeGreaterThan(0);
     });
   });
 });

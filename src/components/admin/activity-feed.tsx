@@ -72,9 +72,7 @@ export function ActivityFeed({ entries, emptyMessage }: ActivityFeedProps) {
           <div className="mt-1 h-2 w-2 rounded-full bg-primary flex-shrink-0" />
           <div className="flex-1 min-w-0 space-y-0.5">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-sm font-medium">
-                {getActionLabel(entry.action)}
-              </span>
+              <span className="text-sm font-medium">{getActionLabel(entry.action)}</span>
               {entry.target_type && (
                 <Badge variant="outline" className="text-[10px]">
                   {entry.target_type}
@@ -82,8 +80,7 @@ export function ActivityFeed({ entries, emptyMessage }: ActivityFeedProps) {
               )}
             </div>
             <p className="text-xs text-muted-foreground">
-              {entry.actor_id.slice(0, 8)}... &middot;{" "}
-              {formatRelativeTime(entry.created_at)}
+              {entry.actor_id.slice(0, 8)}... &middot; {formatRelativeTime(entry.created_at)}
             </p>
           </div>
         </div>

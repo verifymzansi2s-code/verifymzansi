@@ -20,23 +20,17 @@ export default function BillingCancelPage() {
             <XCircle className="h-8 w-8 text-muted-foreground" />
           </div>
 
-          <h1 className="font-display text-2xl font-bold">
-            Payment Cancelled
-          </h1>
+          <h1 className="font-display text-2xl font-bold">Payment Cancelled</h1>
 
           <Card>
             <CardContent className="p-6 space-y-4">
               <p className="text-muted-foreground">
-                Your payment was cancelled. No charges were made to your account.
-                You can try again anytime.
+                Your payment was cancelled. No charges were made to your account. You can try again
+                anytime.
               </p>
               <p className="text-sm text-muted-foreground">
-                If you experienced any issues during checkout, please contact our
-                support team at{" "}
-                <a
-                  href="mailto:support@verifymzansi.co.za"
-                  className="text-brand-green underline"
-                >
+                If you experienced any issues during checkout, please contact our support team at{" "}
+                <a href="mailto:support@verifymzansi.co.za" className="text-brand-green underline">
                   support@verifymzansi.co.za
                 </a>
               </p>

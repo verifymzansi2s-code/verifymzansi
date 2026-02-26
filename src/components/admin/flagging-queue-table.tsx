@@ -16,15 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import {
-  AlertTriangle,
-  Shield,
-  EyeOff,
-  Ban,
-  XCircle,
-  Flag,
-  Loader2,
-} from "lucide-react";
+import { AlertTriangle, Shield, EyeOff, Ban, XCircle, Flag, Loader2 } from "lucide-react";
 import { calculateSlaState, slaSortPriority } from "@/lib/utils/sla";
 import type { ReportSeverity } from "@/types/enums";
 
@@ -62,10 +54,7 @@ const SUSPEND_DURATIONS = [
   { value: 90, label: "90 days" },
 ];
 
-export function FlaggingQueueTable({
-  reports,
-  onActionComplete,
-}: FlaggingQueueTableProps) {
+export function FlaggingQueueTable({ reports, onActionComplete }: FlaggingQueueTableProps) {
   const [severityFilter, setSeverityFilter] = useState<string>("all");
   const [selectedReport, setSelectedReport] = useState<ReportItem | null>(null);
   const [action, setAction] = useState("");
@@ -191,19 +180,14 @@ export function FlaggingQueueTable({
                     <Badge variant="outline" className="text-[10px]">
                       {report.target_type}
                     </Badge>
-                    <SlaBadge
-                      state={report.sla.state}
-                      hoursRemaining={report.sla.hoursRemaining}
-                    />
+                    <SlaBadge state={report.sla.state} hoursRemaining={report.sla.hoursRemaining} />
                   </div>
                   {report.description && (
-                    <p className="text-sm mt-1 line-clamp-2">
-                      {report.description}
-                    </p>
+                    <p className="text-sm mt-1 line-clamp-2">{report.description}</p>
                   )}
                   <p className="text-xs text-muted-foreground mt-1">
-                    Report #{report.id.slice(0, 8)} &middot;{" "}
-                    {formatRelativeTime(report.created_at)} &middot; SLA:{" "}
+                    Report #{report.id.slice(0, 8)} &middot; {formatRelativeTime(report.created_at)}{" "}
+                    &middot; SLA:{" "}
                     {report.sla.hoursRemaining > 0
                       ? `${Math.floor(report.sla.hoursRemaining)}h remaining`
                       : "Breached"}
@@ -230,8 +214,8 @@ export function FlaggingQueueTable({
             <DialogTitle>Enforcement Action</DialogTitle>
             <DialogDescription>
               Report #{selectedReport?.id.slice(0, 8)} &middot;{" "}
-              {selectedReport?.category.replace(/_/g, " ")} &middot;{" "}
-              {selectedReport?.severity} severity
+              {selectedReport?.category.replace(/_/g, " ")} &middot; {selectedReport?.severity}{" "}
+              severity
             </DialogDescription>
           </DialogHeader>
 
@@ -297,8 +281,8 @@ export function FlaggingQueueTable({
             {action === "ban" && (
               <div className="rounded-md bg-destructive/10 border border-destructive/30 p-3">
                 <p className="text-sm text-destructive font-medium">
-                  Warning: This will permanently ban the seller account and hide all
-                  their content. This action cannot be easily reversed.
+                  Warning: This will permanently ban the seller account and hide all their content.
+                  This action cannot be easily reversed.
                 </p>
               </div>
             )}
@@ -313,11 +297,7 @@ export function FlaggingQueueTable({
             <Button
               onClick={submitAction}
               disabled={loading || !action}
-              variant={
-                action === "ban" || action === "suspend"
-                  ? "destructive"
-                  : "default"
-              }
+              variant={action === "ban" || action === "suspend" ? "destructive" : "default"}
             >
               {loading && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
               Confirm Action

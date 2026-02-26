@@ -77,13 +77,10 @@ export function formatRelativeTime(date: Date | string): string {
 
   if (diffSec < 60) return "just now";
   if (diffMin < 60) return `${diffMin} minute${diffMin === 1 ? "" : "s"} ago`;
-  if (diffHours < 24)
-    return `${diffHours} hour${diffHours === 1 ? "" : "s"} ago`;
+  if (diffHours < 24) return `${diffHours} hour${diffHours === 1 ? "" : "s"} ago`;
   if (diffDays < 7) return `${diffDays} day${diffDays === 1 ? "" : "s"} ago`;
-  if (diffWeeks < 5)
-    return `${diffWeeks} week${diffWeeks === 1 ? "" : "s"} ago`;
-  if (diffMonths < 12)
-    return `${diffMonths} month${diffMonths === 1 ? "" : "s"} ago`;
+  if (diffWeeks < 5) return `${diffWeeks} week${diffWeeks === 1 ? "" : "s"} ago`;
+  if (diffMonths < 12) return `${diffMonths} month${diffMonths === 1 ? "" : "s"} ago`;
 
   return formatDate(d);
 }

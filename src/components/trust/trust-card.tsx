@@ -13,12 +13,7 @@ interface TrustCardProps {
   showBadge?: boolean;
 }
 
-export function TrustCard({
-  level,
-  children,
-  className,
-  showBadge = true,
-}: TrustCardProps) {
+export function TrustCard({ level, children, className, showBadge = true }: TrustCardProps) {
   const tier = getTrustTier(level);
 
   return (

@@ -27,21 +27,16 @@ export default async function AdminMzansiMarketPage() {
     redirect("/dashboard");
   }
 
-  const [
-    pendingVerifications,
-    pendingContent,
-    reports,
-    activity,
-    actionsToday,
-  ] = await Promise.all([
-    getPendingVerifications(),
-    getPendingContent("MZANSI_MARKET"),
-    getAreaReports("MZANSI_MARKET"),
-    getRecentActivity(20, "MZANSI_MARKET"),
-    getActionsToday("MZANSI_MARKET"),
-  ]);
+  const [pendingVerifications, pendingContent, reports, activity, actionsToday] = await Promise.all(
+    [
+      getPendingVerifications(),
+      getPendingContent("MZANSI_MARKET"),
+      getAreaReports("MZANSI_MARKET"),
+      getRecentActivity(20, "MZANSI_MARKET"),
+      getActionsToday("MZANSI_MARKET"),
+    ]
+  );
 
-   
   const highSeverityOverdue = reports.filter((r: DashboardReport) => {
     if (r.severity !== "high") return false;
     const sla = calculateSlaState(r.created_at, "high");
@@ -53,10 +48,7 @@ export default async function AdminMzansiMarketPage() {
       <PageHeader
         title="Mzansi Market"
         description="Manage verification, content moderation, and flagged reports for Mzansi Market."
-        breadcrumbs={[
-          { label: "Admin", href: "/admin" },
-          { label: "Mzansi Market" },
-        ]}
+        breadcrumbs={[{ label: "Admin", href: "/admin" }, { label: "Mzansi Market" }]}
       >
         <Badge variant="outline">MZANSI_MARKET</Badge>
       </PageHeader>

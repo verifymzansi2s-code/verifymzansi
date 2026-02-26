@@ -28,8 +28,13 @@ export default function ProfilePage() {
   useEffect(() => {
     async function load() {
       const supabase = createClient();
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) { router.push("/login"); return; }
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) {
+        router.push("/login");
+        return;
+      }
 
       const { data: profile } = await supabase
         .from("seller_profiles")
@@ -54,7 +59,9 @@ export default function ProfilePage() {
     setIsSaving(true);
     try {
       const supabase = createClient();
-      const { data: { user } } = await supabase.auth.getUser();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
       if (!user) return;
 
       const { error } = await supabase
@@ -69,7 +76,11 @@ export default function ProfilePage() {
         .eq("user_id", user.id);
 
       if (error) {
-        toast({ title: "Failed to save profile", description: error.message, variant: "destructive" });
+        toast({
+          title: "Failed to save profile",
+          description: error.message,
+          variant: "destructive",
+        });
         return;
       }
 
@@ -94,10 +105,7 @@ export default function ProfilePage() {
       <PageHeader
         title="My Profile"
         description="Update your seller display profile."
-        breadcrumbs={[
-          { label: "Dashboard", href: "/dashboard" },
-          { label: "Profile" },
-        ]}
+        breadcrumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "Profile" }]}
       />
 
       <Card className="max-w-xl">

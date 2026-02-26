@@ -11,8 +11,7 @@ import { ListingGridSkeleton } from "@/components/listings/listing-skeleton";
 
 export const metadata = {
   title: "Mall Shops — Storefronts | VerifyMzansi",
-  description:
-    "Browse verified Malls with custom branding, posts and promotions on VerifyMzansi.",
+  description: "Browse verified Malls with custom branding, posts and promotions on VerifyMzansi.",
 };
 
 /** Revalidate mall shops every 60 seconds (ISR) */
@@ -23,19 +22,22 @@ export default async function MallShopsPage() {
 
   const { data: malls } = await supabase
     .from("storefronts")
-    .select("id, mall_name, description, cover_photo, location_province, location_city, boost_until")
+    .select(
+      "id, mall_name, description, cover_photo, location_province, location_city, boost_until"
+    )
     .eq("status", "live")
     .order("boost_until", { ascending: false, nullsFirst: false })
     .order("created_at", { ascending: false })
     .limit(5);
 
-  const slides: ShowroomSlide[] = (malls ?? []).map(m => ({
+  const slides: ShowroomSlide[] = (malls ?? []).map((m) => ({
     type: "storefront",
     id: m.id,
     title: m.mall_name,
     description: m.description || "Premium verified mall shop.",
     location: m.location_city || m.location_province || "South Africa",
-    mediaUrl: m.cover_photo || "https://images.unsplash.com/photo-1607082348824-0a96f2a4b9da?w=1600&q=80"
+    mediaUrl:
+      m.cover_photo || "https://images.unsplash.com/photo-1607082348824-0a96f2a4b9da?w=1600&q=80",
   }));
 
   return (
@@ -81,7 +83,9 @@ export default async function MallShopsPage() {
 
         <div className="flex flex-col gap-6">
           <section>
-            <Suspense fallback={<div className="h-[300px] w-full animate-pulse bg-muted rounded-xl" />}>
+            <Suspense
+              fallback={<div className="h-[300px] w-full animate-pulse bg-muted rounded-xl" />}
+            >
               <FeaturedShopsCarousel />
             </Suspense>
           </section>

@@ -8,13 +8,12 @@ import type { NextRequest } from "next/server";
 
 // ── Hoisted mocks ────────────────────────────────────────────
 
-const { mockCreateClient, mockCreateAdminClient, mockFrom, mockLogAuditEvent } =
-  vi.hoisted(() => ({
-    mockCreateClient: vi.fn(),
-    mockCreateAdminClient: vi.fn(),
-    mockFrom: vi.fn(),
-    mockLogAuditEvent: vi.fn(),
-  }));
+const { mockCreateClient, mockCreateAdminClient, mockFrom, mockLogAuditEvent } = vi.hoisted(() => ({
+  mockCreateClient: vi.fn(),
+  mockCreateAdminClient: vi.fn(),
+  mockFrom: vi.fn(),
+  mockLogAuditEvent: vi.fn(),
+}));
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: mockCreateClient,
@@ -88,7 +87,9 @@ describe("Admin auth access control", () => {
     it("returns 401 for unauthenticated requests", async () => {
       mockAuth(null);
       const res = await getEvidence(
-        createMockNextRequest("http://localhost:3000/api/admin/verification/evidence?artifactId=00000000-0000-0000-0000-000000000001")
+        createMockNextRequest(
+          "http://localhost:3000/api/admin/verification/evidence?artifactId=00000000-0000-0000-0000-000000000001"
+        )
       );
       expect(res.status).toBe(401);
     });
@@ -96,7 +97,9 @@ describe("Admin auth access control", () => {
     it("returns 403 for seller role", async () => {
       mockAuth({ id: "seller-1", app_metadata: { role: "seller" } });
       const res = await getEvidence(
-        createMockNextRequest("http://localhost:3000/api/admin/verification/evidence?artifactId=00000000-0000-0000-0000-000000000001")
+        createMockNextRequest(
+          "http://localhost:3000/api/admin/verification/evidence?artifactId=00000000-0000-0000-0000-000000000001"
+        )
       );
       expect(res.status).toBe(403);
     });
@@ -104,7 +107,9 @@ describe("Admin auth access control", () => {
     it("returns 403 for buyer role", async () => {
       mockAuth({ id: "buyer-1", app_metadata: { role: "buyer" } });
       const res = await getEvidence(
-        createMockNextRequest("http://localhost:3000/api/admin/verification/evidence?artifactId=00000000-0000-0000-0000-000000000001")
+        createMockNextRequest(
+          "http://localhost:3000/api/admin/verification/evidence?artifactId=00000000-0000-0000-0000-000000000001"
+        )
       );
       expect(res.status).toBe(403);
     });
@@ -112,7 +117,9 @@ describe("Admin auth access control", () => {
     it("returns 403 for user with no role", async () => {
       mockAuth({ id: "user-1", app_metadata: {} });
       const res = await getEvidence(
-        createMockNextRequest("http://localhost:3000/api/admin/verification/evidence?artifactId=00000000-0000-0000-0000-000000000001")
+        createMockNextRequest(
+          "http://localhost:3000/api/admin/verification/evidence?artifactId=00000000-0000-0000-0000-000000000001"
+        )
       );
       expect(res.status).toBe(403);
     });
@@ -144,7 +151,9 @@ describe("Admin auth access control", () => {
         return {};
       });
       const res = await getEvidence(
-        createMockNextRequest("http://localhost:3000/api/admin/verification/evidence?artifactId=00000000-0000-0000-0000-000000000001")
+        createMockNextRequest(
+          "http://localhost:3000/api/admin/verification/evidence?artifactId=00000000-0000-0000-0000-000000000001"
+        )
       );
       expect(res.status).toBe(200);
     });
@@ -176,7 +185,9 @@ describe("Admin auth access control", () => {
         return {};
       });
       const res = await getEvidence(
-        createMockNextRequest("http://localhost:3000/api/admin/verification/evidence?artifactId=00000000-0000-0000-0000-000000000001")
+        createMockNextRequest(
+          "http://localhost:3000/api/admin/verification/evidence?artifactId=00000000-0000-0000-0000-000000000001"
+        )
       );
       expect(res.status).toBe(200);
     });

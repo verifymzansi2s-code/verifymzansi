@@ -32,7 +32,7 @@ export default function BannedPage() {
             <ShieldAlert className="h-10 w-10 text-destructive" />
           </motion.div>
 
-          <motion.h1 
+          <motion.h1
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.3 }}
@@ -56,8 +56,7 @@ export default function BannedPage() {
                       Your account has been permanently banned
                     </p>
                     <p className="text-sm text-foreground/80 mt-1.5 leading-relaxed">
-                      Your VerifyMzansi account has been banned due to a severe violation
-                      of our{" "}
+                      Your VerifyMzansi account has been banned due to a severe violation of our{" "}
                       <Link
                         href="/terms"
                         className="text-destructive font-medium underline underline-offset-4 hover:text-destructive/80 transition-colors"
@@ -79,10 +78,10 @@ export default function BannedPage() {
                       "Any active subscriptions have been automatically cancelled",
                     ].map((item, i) => (
                       <li key={i}>
-                        <motion.div 
+                        <motion.div
                           initial={{ opacity: 0, x: -10 }}
                           animate={{ opacity: 1, x: 0 }}
-                          transition={{ delay: 0.5 + (i * 0.1) }}
+                          transition={{ delay: 0.5 + i * 0.1 }}
                           className="flex items-center gap-2"
                         >
                           <div className="h-1.5 w-1.5 rounded-full bg-destructive/50" />
@@ -95,7 +94,8 @@ export default function BannedPage() {
 
                 <div className="border-t pt-5">
                   <p className="text-sm text-muted-foreground">
-                    If you believe this was a critical mistake or your account was compromised, you can appeal by contacting our support team:
+                    If you believe this was a critical mistake or your account was compromised, you
+                    can appeal by contacting our support team:
                   </p>
                   <div className="inline-flex items-center gap-2 mt-3 px-3 py-1.5 rounded-md bg-muted/50 border border-border">
                     <Mail className="h-4 w-4 text-foreground/70" />
@@ -106,11 +106,7 @@ export default function BannedPage() {
             </Card>
           </motion.div>
 
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 1 }}
-          >
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1 }}>
             <Button asChild variant="outline" className="mt-4 hover:bg-muted">
               <Link href="/">Return to Homepage</Link>
             </Button>

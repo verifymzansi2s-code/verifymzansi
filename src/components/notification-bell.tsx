@@ -8,10 +8,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import {
-  useNotificationStore,
-  type Notification,
-} from "@/stores/notification-store";
+import { useNotificationStore, type Notification } from "@/stores/notification-store";
 import { useRealtime } from "@/hooks/use-realtime";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
@@ -65,12 +62,7 @@ export function NotificationBell({ userId }: { userId?: string }) {
           <h3 className="text-sm font-semibold">Notifications</h3>
           <div className="flex gap-1">
             {unreadCount > 0 && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 text-xs"
-                onClick={markAllRead}
-              >
+              <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={markAllRead}>
                 <CheckCheck className="mr-1 h-3 w-3" />
                 Mark all read
               </Button>
@@ -139,9 +131,7 @@ function NotificationItem({
       <div className="flex-1 min-w-0">
         <p className={cn("text-sm", !n.read && "font-medium")}>{n.title}</p>
         {n.message && (
-          <p className="mt-0.5 text-xs text-muted-foreground line-clamp-2">
-            {n.message}
-          </p>
+          <p className="mt-0.5 text-xs text-muted-foreground line-clamp-2">{n.message}</p>
         )}
         <p className="mt-1 text-[10px] text-muted-foreground">{timeAgo}</p>
       </div>

@@ -20,15 +20,13 @@ export default function BillingSuccessPage() {
             <CheckCircle2 className="h-8 w-8 text-brand-green" />
           </div>
 
-          <h1 className="font-display text-2xl font-bold">
-            Payment Successful!
-          </h1>
+          <h1 className="font-display text-2xl font-bold">Payment Successful!</h1>
 
           <Card>
             <CardContent className="p-6 space-y-4">
               <p className="text-muted-foreground">
-                Your plan has been upgraded successfully. You now have access to
-                all the features included in your new plan.
+                Your plan has been upgraded successfully. You now have access to all the features
+                included in your new plan.
               </p>
 
               <div className="border-t pt-4 space-y-2">
@@ -43,8 +41,8 @@ export default function BillingSuccessPage() {
                     Premium features are now active on your listings
                   </li>
                   <li className="flex items-start gap-2">
-                    <CheckCircle2 className="h-4 w-4 text-brand-green flex-shrink-0 mt-0.5" />
-                    A receipt has been sent to your email
+                    <CheckCircle2 className="h-4 w-4 text-brand-green flex-shrink-0 mt-0.5" />A
+                    receipt has been sent to your email
                   </li>
                 </ul>
               </div>

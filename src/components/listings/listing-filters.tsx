@@ -67,9 +67,7 @@ function MobileFilterAttribute({
             disabled={!!isDisabled}
           >
             <option value="">
-              {isDisabled
-                ? `Select ${field.dependsOn} first`
-                : `Any ${field.label.toLowerCase()}`}
+              {isDisabled ? `Select ${field.dependsOn} first` : `Any ${field.label.toLowerCase()}`}
             </option>
             {options.map((opt) => (
               <option key={opt} value={opt}>
@@ -87,7 +85,8 @@ function MobileFilterAttribute({
         return (
           <div className="space-y-1.5">
             <Label className="text-sm">
-              {field.label}{field.unit ? ` (${field.unit})` : ""}
+              {field.label}
+              {field.unit ? ` (${field.unit})` : ""}
             </Label>
             <select
               aria-label={field.label}
@@ -108,7 +107,8 @@ function MobileFilterAttribute({
       return (
         <div className="space-y-1.5">
           <Label className="text-sm">
-            {field.label}{field.unit ? ` (${field.unit})` : ""}
+            {field.label}
+            {field.unit ? ` (${field.unit})` : ""}
           </Label>
           <Input
             type="number"
@@ -148,12 +148,9 @@ function MobileFilterAttribute({
 /* ─── Main Component ───────────────────────────────────────── */
 
 export function ListingFilters() {
-  const { filters, setFilter, setAttribute, resetFilters } =
-    useMarketplaceStore();
+  const { filters, setFilter, setAttribute, resetFilters } = useMarketplaceStore();
   const [filterOpen, setFilterOpen] = useState(false);
-  const selectedCategory = CATEGORIES.find(
-    (c) => c.value === filters.category
-  );
+  const selectedCategory = CATEGORIES.find((c) => c.value === filters.category);
 
   const filterableAttributes =
     selectedCategory?.attributeFields.filter(
@@ -165,7 +162,7 @@ export function ListingFilters() {
   const [localQuery, setLocalQuery] = useState(filters.query || "");
   const debouncedSetQuery = useDebouncedCallback(
     (value: string) => setFilter("query", value || undefined),
-    300,
+    300
   );
 
   // Sync local state when store changes externally (e.g. URL sync, reset)
@@ -204,12 +201,7 @@ export function ListingFilters() {
         </div>
         <Dialog open={filterOpen} onOpenChange={setFilterOpen}>
           <DialogTrigger asChild>
-            <Button
-              variant="outline"
-              size="icon"
-              className="relative"
-              aria-label="Open filters"
-            >
+            <Button variant="outline" size="icon" className="relative" aria-label="Open filters">
               <SlidersHorizontal className="h-4 w-4" />
               {hasActiveFilters && (
                 <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-brand-green" />
@@ -260,7 +252,9 @@ export function ListingFilters() {
                 >
                   <option value="">All provinces</option>
                   {getProvinceNames().map((p) => (
-                    <option key={p} value={p}>{p}</option>
+                    <option key={p} value={p}>
+                      {p}
+                    </option>
                   ))}
                 </select>
                 {filters.province && (
@@ -272,7 +266,9 @@ export function ListingFilters() {
                   >
                     <option value="">All cities</option>
                     {getCitiesForProvince(filters.province).map((c) => (
-                      <option key={c} value={c}>{c}</option>
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
                     ))}
                   </select>
                 )}
@@ -287,10 +283,7 @@ export function ListingFilters() {
                     placeholder="Min"
                     value={filters.priceMin || ""}
                     onChange={(e) =>
-                      setFilter(
-                        "priceMin",
-                        e.target.value ? Number(e.target.value) : undefined
-                      )
+                      setFilter("priceMin", e.target.value ? Number(e.target.value) : undefined)
                     }
                   />
                   <span className="text-muted-foreground">—</span>
@@ -300,10 +293,7 @@ export function ListingFilters() {
                     placeholder="Max"
                     value={filters.priceMax || ""}
                     onChange={(e) =>
-                      setFilter(
-                        "priceMax",
-                        e.target.value ? Number(e.target.value) : undefined
-                      )
+                      setFilter("priceMax", e.target.value ? Number(e.target.value) : undefined)
                     }
                   />
                 </div>

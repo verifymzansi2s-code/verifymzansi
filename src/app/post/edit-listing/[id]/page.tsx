@@ -26,7 +26,9 @@ export default function EditListingPage() {
   const [description, setDescription] = useState("");
   const [price, setPrice] = useState("");
   const [category, setCategory] = useState<ListingCategory | "">("");
-  const [categoryAttributes, setCategoryAttributes] = useState<Record<string, string | boolean>>({});
+  const [categoryAttributes, setCategoryAttributes] = useState<Record<string, string | boolean>>(
+    {}
+  );
   const [province, setProvince] = useState("");
   const [city, setCity] = useState("");
   const [town, setTown] = useState("");
@@ -44,11 +46,7 @@ export default function EditListingPage() {
   useEffect(() => {
     async function load() {
       const supabase = createClient();
-      const { data } = await supabase
-        .from("listings")
-        .select("*")
-        .eq("id", id)
-        .single();
+      const { data } = await supabase.from("listings").select("*").eq("id", id).single();
 
       if (!data) {
         toast({ title: "Listing not found", variant: "destructive" });
@@ -63,7 +61,7 @@ export default function EditListingPage() {
       setCategoryAttributes((data.attributes as Record<string, string | boolean>) || {});
       setProvince(data.location_province || "");
       setCity(data.location_city || "");
-      setTown((data as Record<string, unknown>).location_town as string || "");
+      setTown(((data as Record<string, unknown>).location_town as string) || "");
       setExistingPhotos(Array.isArray(data.photos) ? (data.photos as string[]) : []);
       setExistingVideos(Array.isArray(data.videos) ? (data.videos as string[]) : []);
       setIsLoading(false);
@@ -121,7 +119,11 @@ export default function EditListingPage() {
         .eq("id", id);
 
       if (error) {
-        toast({ title: "Failed to update listing", description: error.message, variant: "destructive" });
+        toast({
+          title: "Failed to update listing",
+          description: error.message,
+          variant: "destructive",
+        });
         return;
       }
 
@@ -180,7 +182,12 @@ export default function EditListingPage() {
                   {/* ── Title ──────────────────────────────────── */}
                   <div className="space-y-2">
                     <Label htmlFor="title">Title *</Label>
-                    <Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} required />
+                    <Input
+                      id="title"
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      required
+                    />
                   </div>
 
                   {/* ── Description ────────────────────────────── */}
@@ -200,7 +207,15 @@ export default function EditListingPage() {
                   {/* ── Price ──────────────────────────────────── */}
                   <div className="space-y-2">
                     <Label htmlFor="price">Price (ZAR) *</Label>
-                    <Input id="price" type="number" min="0" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} required />
+                    <Input
+                      id="price"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={price}
+                      onChange={(e) => setPrice(e.target.value)}
+                      required
+                    />
                   </div>
 
                   {/* ── Location: Province / City / Town ───────── */}
@@ -222,7 +237,9 @@ export default function EditListingPage() {
                         >
                           <option value="">Select province</option>
                           {provinces.map((p) => (
-                            <option key={p} value={p}>{p}</option>
+                            <option key={p} value={p}>
+                              {p}
+                            </option>
                           ))}
                         </select>
                       </div>
@@ -239,7 +256,9 @@ export default function EditListingPage() {
                         >
                           <option value="">Select city</option>
                           {cities.map((c) => (
-                            <option key={c} value={c}>{c}</option>
+                            <option key={c} value={c}>
+                              {c}
+                            </option>
                           ))}
                         </select>
                       </div>
@@ -263,13 +282,22 @@ export default function EditListingPage() {
                       <Label>Current Photos</Label>
                       <div className="grid grid-cols-3 gap-2">
                         {existingPhotos.map((url, i) => (
-                          <div key={url} className="relative group rounded-md overflow-hidden border">
+                          <div
+                            key={url}
+                            className="relative group rounded-md overflow-hidden border"
+                          >
                             {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img src={url} alt={`Photo ${i + 1}`} className="aspect-square object-cover w-full" />
+                            <img
+                              src={url}
+                              alt={`Photo ${i + 1}`}
+                              className="aspect-square object-cover w-full"
+                            />
                             <button
                               type="button"
                               title="Remove photo"
-                              onClick={() => setExistingPhotos((prev) => prev.filter((_, idx) => idx !== i))}
+                              onClick={() =>
+                                setExistingPhotos((prev) => prev.filter((_, idx) => idx !== i))
+                              }
                               className="absolute top-1 right-1 bg-black/60 text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
                             >
                               <X className="h-3.5 w-3.5" />
@@ -296,12 +324,17 @@ export default function EditListingPage() {
                       <Label>Current Video</Label>
                       <div className="flex gap-2">
                         {existingVideos.map((url, i) => (
-                          <div key={url} className="relative group rounded-md overflow-hidden border w-48">
+                          <div
+                            key={url}
+                            className="relative group rounded-md overflow-hidden border w-48"
+                          >
                             <video src={url} className="aspect-video object-cover w-full" />
                             <button
                               type="button"
                               title="Remove video"
-                              onClick={() => setExistingVideos((prev) => prev.filter((_, idx) => idx !== i))}
+                              onClick={() =>
+                                setExistingVideos((prev) => prev.filter((_, idx) => idx !== i))
+                              }
                               className="absolute top-1 right-1 bg-black/60 text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
                             >
                               <X className="h-3.5 w-3.5" />
@@ -324,7 +357,12 @@ export default function EditListingPage() {
                   )}
 
                   <div className="flex gap-3">
-                    <Button type="button" variant="outline" onClick={() => router.back()} className="flex-1">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => router.back()}
+                      className="flex-1"
+                    >
                       Cancel
                     </Button>
                     <Button type="submit" className="flex-1" disabled={isSubmitting}>

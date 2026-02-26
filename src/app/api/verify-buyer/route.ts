@@ -24,10 +24,7 @@ export async function POST(request: NextRequest) {
 
     const body = await parseJsonRequest(request);
     if (!body) {
-      return NextResponse.json(
-        { error: "Invalid JSON payload" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "Invalid JSON payload" }, { status: 400 });
     }
 
     const parsed = verifyBuyerSchema.safeParse(body);
@@ -46,10 +43,7 @@ export async function POST(request: NextRequest) {
       .maybeSingle();
 
     if (error) {
-      return NextResponse.json(
-        { error: "Failed to verify token" },
-        { status: 500 }
-      );
+      return NextResponse.json({ error: "Failed to verify token" }, { status: 500 });
     }
 
     if (!data) {
@@ -80,9 +74,6 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ result: "not_found" as const });
   } catch {
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

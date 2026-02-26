@@ -10,10 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { TurnstileWidget } from "@/components/ui/turnstile-widget";
-import {
-  forgotPasswordSchema,
-  type ForgotPasswordInput,
-} from "@/lib/validations/auth";
+import { forgotPasswordSchema, type ForgotPasswordInput } from "@/lib/validations/auth";
 import { useToast } from "@/hooks/use-toast";
 
 export default function ForgotPasswordPage() {
@@ -53,7 +50,8 @@ export default function ForgotPasswordPage() {
       if (!response.ok) {
         toast({
           title: "Error",
-          description: typeof result.error === "string" ? result.error : "Unable to submit request.",
+          description:
+            typeof result.error === "string" ? result.error : "Unable to submit request.",
           variant: "destructive",
         });
         return;
@@ -72,12 +70,7 @@ export default function ForgotPasswordPage() {
     return (
       <div className="space-y-6 text-center">
         <div className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-brand-green-50 dark:bg-brand-green-950 text-brand-green mx-auto">
-          <svg
-            className="h-7 w-7"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
+          <svg className="h-7 w-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -88,8 +81,7 @@ export default function ForgotPasswordPage() {
         </div>
         <h1 className="font-display text-2xl font-bold">Check your email</h1>
         <p className="text-sm text-muted-foreground max-w-sm mx-auto">
-          We&apos;ve sent a password reset link to your email. It may take a few
-          minutes to arrive.
+          We&apos;ve sent a password reset link to your email. It may take a few minutes to arrive.
         </p>
         <Button asChild variant="outline" className="gap-2">
           <Link href="/login">
@@ -104,9 +96,7 @@ export default function ForgotPasswordPage() {
   return (
     <div className="space-y-6">
       <div className="space-y-2">
-        <h1 className="font-display text-2xl font-bold tracking-tight">
-          Forgot your password?
-        </h1>
+        <h1 className="font-display text-2xl font-bold tracking-tight">Forgot your password?</h1>
         <p className="text-sm text-muted-foreground">
           Enter your email and we&apos;ll send you a reset link.
         </p>
@@ -122,9 +112,7 @@ export default function ForgotPasswordPage() {
             autoComplete="email"
             {...register("email")}
           />
-          {errors.email && (
-            <p className="text-xs text-destructive">{errors.email.message}</p>
-          )}
+          {errors.email && <p className="text-xs text-destructive">{errors.email.message}</p>}
         </div>
 
         <TurnstileWidget onSuccess={handleTurnstileSuccess} />
@@ -132,12 +120,7 @@ export default function ForgotPasswordPage() {
           <p className="text-xs text-destructive">{errors.turnstileToken.message}</p>
         )}
 
-        <Button
-          type="submit"
-          className="w-full"
-          variant="trust-verified"
-          disabled={isSubmitting}
-        >
+        <Button type="submit" className="w-full" variant="trust-verified" disabled={isSubmitting}>
           {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           Send Reset Link
         </Button>

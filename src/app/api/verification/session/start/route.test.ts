@@ -3,14 +3,19 @@ import { NextRequest } from "next/server";
 
 // ── Hoisted mocks ────────────────────────────────────────────
 
-const { mockCreateClient, mockCreateAdminClient, mockFrom, mockIsFeatureEnabled, mockLogAuditEvent } =
-  vi.hoisted(() => ({
-    mockCreateClient: vi.fn(),
-    mockCreateAdminClient: vi.fn(),
-    mockFrom: vi.fn(),
-    mockIsFeatureEnabled: vi.fn(),
-    mockLogAuditEvent: vi.fn(),
-  }));
+const {
+  mockCreateClient,
+  mockCreateAdminClient,
+  mockFrom,
+  mockIsFeatureEnabled,
+  mockLogAuditEvent,
+} = vi.hoisted(() => ({
+  mockCreateClient: vi.fn(),
+  mockCreateAdminClient: vi.fn(),
+  mockFrom: vi.fn(),
+  mockIsFeatureEnabled: vi.fn(),
+  mockLogAuditEvent: vi.fn(),
+}));
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: mockCreateClient,

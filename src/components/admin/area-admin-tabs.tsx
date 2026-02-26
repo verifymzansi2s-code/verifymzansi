@@ -7,14 +7,7 @@ import { FlaggingQueueTable } from "./flagging-queue-table";
 import { AreaOverviewStats } from "./area-overview-stats";
 import { ActivityFeed } from "./activity-feed";
 import { VerificationAlertBanner } from "./verification-alert-banner";
-import {
-  FileCheck,
-  Flag,
-  BarChart3,
-  Clock,
-  AlertCircle,
-  Shield,
-} from "lucide-react";
+import { FileCheck, Flag, BarChart3, Clock, AlertCircle, Shield } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { useRouter } from "next/navigation";
 import type { MarketplaceArea } from "@/types/enums";
@@ -87,10 +80,7 @@ export function AreaAdminTabs({
     router.refresh();
   }
 
-  const totalActionsToday = Object.values(overviewStats.actionsToday).reduce(
-    (a, b) => a + b,
-    0
-  );
+  const totalActionsToday = Object.values(overviewStats.actionsToday).reduce((a, b) => a + b, 0);
 
   return (
     <Tabs defaultValue="overview" className="space-y-6">
@@ -105,8 +95,7 @@ export function AreaAdminTabs({
           {(overviewStats.pendingVerificationCount > 0 ||
             overviewStats.pendingContentCount > 0) && (
             <span className="ml-1 inline-flex items-center justify-center w-5 h-5 rounded-full bg-destructive text-destructive-foreground text-[10px] font-bold">
-              {overviewStats.pendingVerificationCount +
-                overviewStats.pendingContentCount}
+              {overviewStats.pendingVerificationCount + overviewStats.pendingContentCount}
             </span>
           )}
         </TabsTrigger>
@@ -124,9 +113,7 @@ export function AreaAdminTabs({
       {/* Overview Tab */}
       <TabsContent value="overview" className="space-y-6">
         {overviewStats.pendingVerificationCount > 0 && (
-          <VerificationAlertBanner
-            pendingCount={overviewStats.pendingVerificationCount}
-          />
+          <VerificationAlertBanner pendingCount={overviewStats.pendingVerificationCount} />
         )}
 
         <AreaOverviewStats
@@ -163,23 +150,16 @@ export function AreaAdminTabs({
         {totalActionsToday > 0 && (
           <Card>
             <CardContent className="pt-6">
-              <h3 className="text-sm font-semibold mb-3">
-                Actions Today Breakdown
-              </h3>
+              <h3 className="text-sm font-semibold mb-3">Actions Today Breakdown</h3>
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-                {Object.entries(overviewStats.actionsToday).map(
-                  ([action, count]) => (
-                    <div
-                      key={action}
-                      className="text-center p-2 rounded-md bg-muted"
-                    >
-                      <p className="text-lg font-bold">{count}</p>
-                      <p className="text-xs text-muted-foreground capitalize">
-                        {action.replace(/_/g, " ")}
-                      </p>
-                    </div>
-                  )
-                )}
+                {Object.entries(overviewStats.actionsToday).map(([action, count]) => (
+                  <div key={action} className="text-center p-2 rounded-md bg-muted">
+                    <p className="text-lg font-bold">{count}</p>
+                    <p className="text-xs text-muted-foreground capitalize">
+                      {action.replace(/_/g, " ")}
+                    </p>
+                  </div>
+                ))}
               </div>
             </CardContent>
           </Card>
@@ -188,9 +168,7 @@ export function AreaAdminTabs({
         {/* Recent Activity */}
         <Card>
           <CardContent className="pt-6">
-            <h3 className="text-sm font-semibold mb-4">
-              Recent Activity — {areaLabel}
-            </h3>
+            <h3 className="text-sm font-semibold mb-4">Recent Activity — {areaLabel}</h3>
             <ActivityFeed
               entries={activityEntries}
               emptyMessage={`No recent activity for ${areaLabel}.`}
@@ -205,23 +183,16 @@ export function AreaAdminTabs({
         <div>
           <h3 className="text-sm font-semibold mb-4">
             Seller KYC Queue{" "}
-            <span className="text-xs text-muted-foreground font-normal">
-              (Global — all areas)
-            </span>
+            <span className="text-xs text-muted-foreground font-normal">(Global — all areas)</span>
           </h3>
-          <KycQueueTable
-            steps={pendingVerifications}
-            onDecisionComplete={handleRefresh}
-          />
+          <KycQueueTable steps={pendingVerifications} onDecisionComplete={handleRefresh} />
         </div>
 
         {/* Content Publish Queue — Area-scoped */}
         <div>
           <h3 className="text-sm font-semibold mb-4">
             Content Publish Queue{" "}
-            <span className="text-xs text-muted-foreground font-normal">
-              ({areaLabel} only)
-            </span>
+            <span className="text-xs text-muted-foreground font-normal">({areaLabel} only)</span>
           </h3>
           <ContentQueueTable
             items={pendingContent}
@@ -233,10 +204,7 @@ export function AreaAdminTabs({
 
       {/* Flagging Tab */}
       <TabsContent value="flagging">
-        <FlaggingQueueTable
-          reports={reports}
-          onActionComplete={handleRefresh}
-        />
+        <FlaggingQueueTable reports={reports} onActionComplete={handleRefresh} />
       </TabsContent>
     </Tabs>
   );

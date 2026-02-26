@@ -38,43 +38,31 @@ describe("storefrontSchema", () => {
   });
 
   it("rejects short store name", () => {
-    expect(
-      storefrontSchema.safeParse({ ...valid, name: "XY" }).success
-    ).toBe(false);
+    expect(storefrontSchema.safeParse({ ...valid, name: "XY" }).success).toBe(false);
   });
 
   it("rejects invalid slug", () => {
-    expect(
-      storefrontSchema.safeParse({ ...valid, slug: "CAPS NOT OK" }).success
-    ).toBe(false);
+    expect(storefrontSchema.safeParse({ ...valid, slug: "CAPS NOT OK" }).success).toBe(false);
   });
 
   it("rejects missing province", () => {
-    expect(
-      storefrontSchema.safeParse({ ...valid, province: "" }).success
-    ).toBe(false);
+    expect(storefrontSchema.safeParse({ ...valid, province: "" }).success).toBe(false);
   });
 });
 
 describe("storefrontPostSchema", () => {
   it("accepts valid post", () => {
-    expect(
-      storefrontPostSchema.safeParse({ title: "New Arrival!" }).success
-    ).toBe(true);
+    expect(storefrontPostSchema.safeParse({ title: "New Arrival!" }).success).toBe(true);
   });
 
   it("accepts all post types", () => {
     for (const t of ["update", "promotion", "event"]) {
-      expect(
-        storefrontPostSchema.safeParse({ title: "Post", post_type: t }).success
-      ).toBe(true);
+      expect(storefrontPostSchema.safeParse({ title: "Post", post_type: t }).success).toBe(true);
     }
   });
 
   it("rejects title too short", () => {
-    expect(storefrontPostSchema.safeParse({ title: "Hi" }).success).toBe(
-      false
-    );
+    expect(storefrontPostSchema.safeParse({ title: "Hi" }).success).toBe(false);
   });
 
   it("rejects too many media URLs", () => {

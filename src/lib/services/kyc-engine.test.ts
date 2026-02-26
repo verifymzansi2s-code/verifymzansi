@@ -294,9 +294,7 @@ describe("KYC Engine - processKycArtifact", () => {
       return {};
     });
 
-    const result = await processKycArtifact(
-      createInput({ idNumber: "9901015009088" })
-    );
+    const result = await processKycArtifact(createInput({ idNumber: "9901015009088" }));
     expect(result.riskScore).toBeGreaterThanOrEqual(40);
     expect(result.idNumberHmac).toBeDefined();
     expect(result.idNumberHmac!.length).toBeGreaterThan(0);
@@ -313,9 +311,7 @@ describe("KYC Engine - processKycArtifact", () => {
   });
 
   it("does not compute HMAC for non-id_doc steps", async () => {
-    const result = await processKycArtifact(
-      createInput({ stepType: "selfie" })
-    );
+    const result = await processKycArtifact(createInput({ stepType: "selfie" }));
 
     expect(result.idNumberHmac).toBeUndefined();
   });
@@ -366,9 +362,7 @@ describe("KYC Engine - processKycArtifact", () => {
       return {};
     });
 
-    const result = await processKycArtifact(
-      createInput({ idNumber: "9901015009088" })
-    );
+    const result = await processKycArtifact(createInput({ idNumber: "9901015009088" }));
     expect(result.riskScore).toBeLessThanOrEqual(100);
   });
 
@@ -422,15 +416,11 @@ describe("KYC Engine - processKycArtifact", () => {
       return {};
     });
 
-    const result = await processKycArtifact(
-      createInput({ idNumber: "9901015009088" })
-    );
+    const result = await processKycArtifact(createInput({ idNumber: "9901015009088" }));
 
     expect(result.riskScore).toBeGreaterThanOrEqual(15); // warn weight
     expect(result.idNumberHmac).toBeUndefined();
-    const hmacSignal = insertCalls.find(
-      (c) => c.signal_code === "hmac_unavailable"
-    );
+    const hmacSignal = insertCalls.find((c) => c.signal_code === "hmac_unavailable");
     expect(hmacSignal).toBeDefined();
   });
 
@@ -438,8 +428,8 @@ describe("KYC Engine - processKycArtifact", () => {
     vi.stubEnv("HMAC_SECRET", "0".repeat(64));
     vi.stubEnv("NODE_ENV", "production");
 
-    await expect(
-      processKycArtifact(createInput({ idNumber: "9901015009088" }))
-    ).rejects.toThrow("HMAC_SECRET is not configured");
+    await expect(processKycArtifact(createInput({ idNumber: "9901015009088" }))).rejects.toThrow(
+      "HMAC_SECRET is not configured"
+    );
   });
 });

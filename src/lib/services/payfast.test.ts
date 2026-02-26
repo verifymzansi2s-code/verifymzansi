@@ -1,10 +1,6 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
 import { createHash } from "crypto";
-import {
-  buildPayFastCheckoutUrl,
-  verifyPayFastSignature,
-  isPayFastIp,
-} from "./payfast";
+import { buildPayFastCheckoutUrl, verifyPayFastSignature, isPayFastIp } from "./payfast";
 import { _resetEnvCacheForTesting } from "@/lib/config/env";
 
 describe("PayFast service", () => {
@@ -98,9 +94,7 @@ describe("PayFast service", () => {
         .join("&");
 
       const withPassphrase = `${signStr}&passphrase=${encodeURIComponent("test_passphrase")}`;
-      data.signature = createHash("md5")
-        .update(withPassphrase)
-        .digest("hex");
+      data.signature = createHash("md5").update(withPassphrase).digest("hex");
 
       expect(verifyPayFastSignature(data, "test_passphrase")).toBe(true);
     });
@@ -116,9 +110,7 @@ describe("PayFast service", () => {
         .map((k) => `${k}=${encodeURIComponent(data[k].trim())}`)
         .join("&");
 
-      data.signature = createHash("md5")
-        .update(signStr)
-        .digest("hex");
+      data.signature = createHash("md5").update(signStr).digest("hex");
 
       // Tamper with amount
       data.amount = "999.00";

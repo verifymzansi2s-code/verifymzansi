@@ -1,13 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { mockGetUser, mockToggle, mockUpdateConfig, mockAudit, mockIsAdmin, mockParseJson } = vi.hoisted(() => ({
-  mockGetUser: vi.fn(),
-  mockToggle: vi.fn(),
-  mockUpdateConfig: vi.fn(),
-  mockAudit: vi.fn(),
-  mockIsAdmin: vi.fn(),
-  mockParseJson: vi.fn(),
-}));
+const { mockGetUser, mockToggle, mockUpdateConfig, mockAudit, mockIsAdmin, mockParseJson } =
+  vi.hoisted(() => ({
+    mockGetUser: vi.fn(),
+    mockToggle: vi.fn(),
+    mockUpdateConfig: vi.fn(),
+    mockAudit: vi.fn(),
+    mockIsAdmin: vi.fn(),
+    mockParseJson: vi.fn(),
+  }));
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn().mockResolvedValue({

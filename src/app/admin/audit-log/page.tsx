@@ -33,23 +33,18 @@ export default async function AdminAuditLogPage() {
       <PageHeader
         title="Audit Log"
         description="Track administrative actions and system events."
-        breadcrumbs={[
-          { label: "Admin", href: "/admin" },
-          { label: "Audit Log" },
-        ]}
+        breadcrumbs={[{ label: "Admin", href: "/admin" }, { label: "Audit Log" }]}
       />
 
       {!logs?.length ? (
         <div className="text-center py-16 text-muted-foreground">
           <ScrollText className="h-10 w-10 mx-auto mb-3" />
           <p>No audit entries recorded yet.</p>
-          <p className="text-xs mt-1">
-            Administrative actions will be logged here automatically.
-          </p>
+          <p className="text-xs mt-1">Administrative actions will be logged here automatically.</p>
         </div>
       ) : (
         <div className="space-y-2">
-          { }
+          {}
           {logs.map((entry: AuditLogEntry) => (
             <Card key={entry.id}>
               <CardContent className="py-3">
@@ -66,8 +61,7 @@ export default async function AdminAuditLogPage() {
                       )}
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      {entry.actor_id} &middot;{" "}
-                      {formatRelativeTime(entry.created_at)}
+                      {entry.actor_id} &middot; {formatRelativeTime(entry.created_at)}
                     </p>
                     {entry.metadata && (
                       <p className="text-xs text-muted-foreground truncate">

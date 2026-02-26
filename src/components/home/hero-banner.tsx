@@ -15,7 +15,7 @@ import {
   ShieldCheck,
   Volume2,
   VolumeX,
-  Maximize2
+  Maximize2,
 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -27,22 +27,22 @@ const ENTITY_CONFIG = {
     badgeColor: "bg-amber-700 text-amber-50 border-amber-600 backdrop-blur-md",
     badge: "Mall Shop",
     href: "/mall-shops/",
-    cta: "Visit Shop"
+    cta: "Visit Shop",
   },
   business: {
     Icon: Briefcase,
     badgeColor: "bg-blue-700 text-blue-50 border-blue-600 backdrop-blur-md",
     badge: "Verified Business",
     href: "/business-ads/",
-    cta: "View Profile"
+    cta: "View Profile",
   },
   listing: {
     Icon: ShieldCheck,
     badgeColor: "bg-emerald-700 text-emerald-50 border-emerald-600 backdrop-blur-md",
     badge: "Mzansi Market",
     href: "/listing/",
-    cta: "View Listing"
-  }
+    cta: "View Listing",
+  },
 };
 
 interface HeroPromotion {
@@ -100,18 +100,24 @@ interface HeroBannerProps {
 /** Check if a URL points to a video file (by extension). */
 function isVideoUrl(url: string | undefined): boolean {
   if (!url) return false;
-  return url.split('?')[0].toLowerCase().match(/\.(mp4|webm|ogg)$/) != null;
+  return (
+    url
+      .split("?")[0]
+      .toLowerCase()
+      .match(/\.(mp4|webm|ogg)$/) != null
+  );
 }
 
 /** Extract a location string from various possible shapes. */
 function extractLocation(loc: unknown): string {
   if (!loc) return "South Africa";
-  if (typeof loc === 'string') return loc;
+  if (typeof loc === "string") return loc;
   if (Array.isArray(loc)) return (loc[0] as string) || "South Africa";
-  if (typeof loc === 'object' && loc !== null) {
+  if (typeof loc === "object" && loc !== null) {
     const obj = loc as Record<string, unknown>;
-    if (obj.regions && Array.isArray(obj.regions) && obj.regions.length > 0) return obj.regions[0] as string;
-    if (typeof obj.city === 'string') return obj.city;
+    if (obj.regions && Array.isArray(obj.regions) && obj.regions.length > 0)
+      return obj.regions[0] as string;
+    if (typeof obj.city === "string") return obj.city;
   }
   return "South Africa";
 }
@@ -135,8 +141,13 @@ function MediaRender({ src, alt, className }: { src: string; alt?: string; class
       try {
         if (videoRef.current.requestFullscreen) {
           videoRef.current.requestFullscreen();
-        } else if ((videoRef.current as HTMLVideoElement & { webkitEnterFullscreen?: () => void }).webkitEnterFullscreen) {
-          (videoRef.current as HTMLVideoElement & { webkitEnterFullscreen?: () => void }).webkitEnterFullscreen?.();
+        } else if (
+          (videoRef.current as HTMLVideoElement & { webkitEnterFullscreen?: () => void })
+            .webkitEnterFullscreen
+        ) {
+          (
+            videoRef.current as HTMLVideoElement & { webkitEnterFullscreen?: () => void }
+          ).webkitEnterFullscreen?.();
         }
       } catch (err) {
         console.error("Fullscreen API not supported", err);
@@ -163,11 +174,12 @@ function MediaRender({ src, alt, className }: { src: string; alt?: string; class
           loop
           muted={isMuted}
           playsInline
-          className={className.replace("object-cover", "object-cover absolute inset-0 w-full h-full")}
+          className={className.replace(
+            "object-cover",
+            "object-cover absolute inset-0 w-full h-full"
+          )}
         />
-        <div
-          className="absolute inset-0 z-10 hidden group-hover/video:flex flex-col justify-between p-3 bg-black/20"
-        >
+        <div className="absolute inset-0 z-10 hidden group-hover/video:flex flex-col justify-between p-3 bg-black/20">
           <div className="flex justify-end w-full">
             <button
               onClick={toggleMute}
@@ -190,7 +202,15 @@ function MediaRender({ src, alt, className }: { src: string; alt?: string; class
       </div>
     );
   }
-  return <Image src={src} alt={alt || "Media thumbnail"} className={className} width={800} height={600} />;
+  return (
+    <Image
+      src={src}
+      alt={alt || "Media thumbnail"}
+      className={className}
+      width={800}
+      height={600}
+    />
+  );
 }
 
 export function HeroBanner({
@@ -219,17 +239,20 @@ export function HeroBanner({
 
   const slides = useMemo<HeroSlide[]>(() => {
     const combined: HeroSlide[] = [
-      ...premiumShops.map(s => ({
+      ...premiumShops.map((s) => ({
         type: "storefront" as const,
         id: s.id,
         title: s.mall_name,
         description: s.description || "Premium verified mall shop.",
         location: extractLocation(s.location_city),
         mediaUrl: s.cover_video || s.cover_photo || "/images/fallbacks/hero-shop.svg",
-        promotions: s.storefront_posts?.filter(p => p.type === 'special' && (!p.valid_until || new Date(p.valid_until) > new Date())) || [],
-        price: null
+        promotions:
+          s.storefront_posts?.filter(
+            (p) => p.type === "special" && (!p.valid_until || new Date(p.valid_until) > new Date())
+          ) || [],
+        price: null,
       })),
-      ...topBusinesses.map(b => ({
+      ...topBusinesses.map((b) => ({
         type: "business" as const,
         id: b.id,
         title: b.business_name,
@@ -237,18 +260,23 @@ export function HeroBanner({
         location: extractLocation(b.location_city),
         mediaUrl: b.cover_video || b.cover_photo || "/images/fallbacks/hero-business.svg",
         promotions: [],
-        price: null
+        price: null,
       })),
-      ...latestListings.map(l => ({
+      ...latestListings.map((l) => ({
         type: "listing" as const,
         id: l.id,
         title: l.title,
         description: l.description || "Exclusive verified listing.",
         location: l.location_city || "South Africa",
-        mediaUrl: (l.videos && l.videos.length > 0) ? l.videos[0] : (l.photos && l.photos.length > 0 ? l.photos[0] : "/images/fallbacks/hero-listing.svg"),
+        mediaUrl:
+          l.videos && l.videos.length > 0
+            ? l.videos[0]
+            : l.photos && l.photos.length > 0
+              ? l.photos[0]
+              : "/images/fallbacks/hero-listing.svg",
         promotions: [],
-        price: l.price_cents ? l.price_cents / 100 : null
-      }))
+        price: l.price_cents ? l.price_cents / 100 : null,
+      })),
     ];
 
     if (combined.length === 0) {
@@ -260,7 +288,7 @@ export function HeroBanner({
         location: "South Africa",
         mediaUrl: "https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyrides.mp4",
         promotions: [],
-        price: null
+        price: null,
       });
     }
 
@@ -277,7 +305,9 @@ export function HeroBanner({
   );
 
   const nextRef = useRef(next);
-  useEffect(() => { nextRef.current = next; }, [next]);
+  useEffect(() => {
+    nextRef.current = next;
+  }, [next]);
 
   useEffect(() => {
     if (slides.length <= 1) return;
@@ -288,7 +318,11 @@ export function HeroBanner({
   const activeSlide = slides[current] || null;
 
   const formatPrice = (price: number) => {
-    return new Intl.NumberFormat('en-ZA', { style: 'currency', currency: 'ZAR', maximumFractionDigits: 0 }).format(price);
+    return new Intl.NumberFormat("en-ZA", {
+      style: "currency",
+      currency: "ZAR",
+      maximumFractionDigits: 0,
+    }).format(price);
   };
 
   return (
@@ -299,8 +333,14 @@ export function HeroBanner({
         <div className="relative bg-warm-100 dark:bg-warm-900 aspect-[16/10] sm:aspect-[21/9] overflow-hidden">
           {activeSlide && (
             <>
-              <div className={`absolute inset-0 transition-opacity duration-700 ${fading ? 'opacity-0' : 'opacity-100'}`}>
-                <MediaRender src={activeSlide.mediaUrl} alt={activeSlide.title} className="w-full h-full object-cover" />
+              <div
+                className={`absolute inset-0 transition-opacity duration-700 ${fading ? "opacity-0" : "opacity-100"}`}
+              >
+                <MediaRender
+                  src={activeSlide.mediaUrl}
+                  alt={activeSlide.title}
+                  className="w-full h-full object-cover"
+                />
               </div>
 
               {/* Desktop (sm+): subtle gradient for overlay readability */}
@@ -318,8 +358,15 @@ export function HeroBanner({
                   )}
 
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide ${ENTITY_CONFIG[activeSlide.type as keyof typeof ENTITY_CONFIG]?.badgeColor || "bg-gray-500 text-white"}`}>
-                      {(() => { const Icon = ENTITY_CONFIG[activeSlide.type as keyof typeof ENTITY_CONFIG]?.Icon || Store; return <Icon className="h-3 w-3" />; })()}
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide ${ENTITY_CONFIG[activeSlide.type as keyof typeof ENTITY_CONFIG]?.badgeColor || "bg-gray-500 text-white"}`}
+                    >
+                      {(() => {
+                        const Icon =
+                          ENTITY_CONFIG[activeSlide.type as keyof typeof ENTITY_CONFIG]?.Icon ||
+                          Store;
+                        return <Icon className="h-3 w-3" />;
+                      })()}
                       {ENTITY_CONFIG[activeSlide.type as keyof typeof ENTITY_CONFIG]?.badge}
                     </span>
                     {activeSlide.location && (
@@ -328,16 +375,25 @@ export function HeroBanner({
                       </span>
                     )}
                     {activeSlide.price !== null && (
-                      <span className="text-brand-gold-400 text-sm font-bold">{formatPrice(activeSlide.price)}</span>
+                      <span className="text-brand-gold-400 text-sm font-bold">
+                        {formatPrice(activeSlide.price)}
+                      </span>
                     )}
                   </div>
 
-                  <h2 className="font-display text-2xl lg:text-3xl font-bold text-white leading-tight">{activeSlide.title}</h2>
-                  <p className="text-sm text-white/70 leading-snug line-clamp-2">{activeSlide.description}</p>
+                  <h2 className="font-display text-2xl lg:text-3xl font-bold text-white leading-tight">
+                    {activeSlide.title}
+                  </h2>
+                  <p className="text-sm text-white/70 leading-snug line-clamp-2">
+                    {activeSlide.description}
+                  </p>
 
                   <Link
                     href={`${ENTITY_CONFIG[activeSlide.type as keyof typeof ENTITY_CONFIG]?.href}${activeSlide.id}`}
-                    className={cn(buttonVariants({ size: "sm" }), "h-10 px-5 text-sm bg-brand-green hover:bg-brand-green-600 text-white font-bold gap-2 rounded-full mt-1")}
+                    className={cn(
+                      buttonVariants({ size: "sm" }),
+                      "h-10 px-5 text-sm bg-brand-green hover:bg-brand-green-600 text-white font-bold gap-2 rounded-full mt-1"
+                    )}
                   >
                     {ENTITY_CONFIG[activeSlide.type as keyof typeof ENTITY_CONFIG]?.cta || "View"}
                     <ArrowRight className="h-3.5 w-3.5" />
@@ -356,18 +412,27 @@ export function HeroBanner({
                     key={i}
                     onClick={() => goTo(i)}
                     aria-label={`Go to slide ${i + 1}`}
-                    className={`rounded-full transition-all duration-300 ${i === current
-                      ? "w-5 h-1.5 sm:w-6 sm:h-2 bg-brand-green-400"
-                      : "w-1.5 h-1.5 sm:w-2 sm:h-2 bg-white/50 hover:bg-white/90"
-                      }`}
+                    className={`rounded-full transition-all duration-300 ${
+                      i === current
+                        ? "w-5 h-1.5 sm:w-6 sm:h-2 bg-brand-green-400"
+                        : "w-1.5 h-1.5 sm:w-2 sm:h-2 bg-white/50 hover:bg-white/90"
+                    }`}
                   />
                 ))}
               </div>
               <div className="flex gap-1 sm:gap-1.5 pointer-events-auto">
-                <button onClick={prev} aria-label="Previous slide" className="rounded-full bg-black/30 hover:bg-black/50 backdrop-blur-md border border-white/10 p-1 sm:p-2 text-white transition-all">
+                <button
+                  onClick={prev}
+                  aria-label="Previous slide"
+                  className="rounded-full bg-black/30 hover:bg-black/50 backdrop-blur-md border border-white/10 p-1 sm:p-2 text-white transition-all"
+                >
                   <ChevronLeft className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                 </button>
-                <button onClick={next} aria-label="Next slide" className="rounded-full bg-black/30 hover:bg-black/50 backdrop-blur-md border border-white/10 p-1 sm:p-2 text-white transition-all">
+                <button
+                  onClick={next}
+                  aria-label="Next slide"
+                  className="rounded-full bg-black/30 hover:bg-black/50 backdrop-blur-md border border-white/10 p-1 sm:p-2 text-white transition-all"
+                >
                   <ChevronRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                 </button>
               </div>
@@ -377,11 +442,19 @@ export function HeroBanner({
 
         {/* === Mobile ONLY: clean info strip below the image === */}
         {activeSlide && (
-          <div className={`sm:hidden bg-white dark:bg-warm-900 border-b border-warm-100 dark:border-warm-800 transition-opacity duration-500 ${fading ? "opacity-0" : "opacity-100"}`}>
+          <div
+            className={`sm:hidden bg-white dark:bg-warm-900 border-b border-warm-100 dark:border-warm-800 transition-opacity duration-500 ${fading ? "opacity-0" : "opacity-100"}`}
+          >
             <div className="px-4 py-3 space-y-1.5">
               <div className="flex items-center flex-wrap gap-2">
-                <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${ENTITY_CONFIG[activeSlide.type as keyof typeof ENTITY_CONFIG]?.badgeColor || "bg-gray-500 text-white"}`}>
-                  {(() => { const Icon = ENTITY_CONFIG[activeSlide.type as keyof typeof ENTITY_CONFIG]?.Icon || Store; return <Icon className="h-2.5 w-2.5" />; })()}
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${ENTITY_CONFIG[activeSlide.type as keyof typeof ENTITY_CONFIG]?.badgeColor || "bg-gray-500 text-white"}`}
+                >
+                  {(() => {
+                    const Icon =
+                      ENTITY_CONFIG[activeSlide.type as keyof typeof ENTITY_CONFIG]?.Icon || Store;
+                    return <Icon className="h-2.5 w-2.5" />;
+                  })()}
                   {ENTITY_CONFIG[activeSlide.type as keyof typeof ENTITY_CONFIG]?.badge}
                 </span>
                 {activeSlide.location && (
@@ -398,12 +471,19 @@ export function HeroBanner({
 
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0 flex-1">
-                  <h2 className="font-display text-base font-bold text-foreground leading-tight truncate">{activeSlide.title}</h2>
-                  <p className="text-xs text-muted-foreground line-clamp-1 mt-0.5">{activeSlide.description}</p>
+                  <h2 className="font-display text-base font-bold text-foreground leading-tight truncate">
+                    {activeSlide.title}
+                  </h2>
+                  <p className="text-xs text-muted-foreground line-clamp-1 mt-0.5">
+                    {activeSlide.description}
+                  </p>
                 </div>
                 <Link
                   href={`${ENTITY_CONFIG[activeSlide.type as keyof typeof ENTITY_CONFIG]?.href}${activeSlide.id}`}
-                  className={cn(buttonVariants({ size: "sm" }), "shrink-0 h-8 px-3 text-xs bg-brand-green hover:bg-brand-green-600 text-white font-bold gap-1 rounded-full")}
+                  className={cn(
+                    buttonVariants({ size: "sm" }),
+                    "shrink-0 h-8 px-3 text-xs bg-brand-green hover:bg-brand-green-600 text-white font-bold gap-1 rounded-full"
+                  )}
                 >
                   {ENTITY_CONFIG[activeSlide.type as keyof typeof ENTITY_CONFIG]?.cta || "View"}
                   <ArrowRight className="h-3 w-3" />
@@ -442,9 +522,11 @@ export function HeroBanner({
 
             <Button
               className="bg-brand-green hover:bg-brand-green/90 text-white px-6 h-full font-semibold"
-              onClick={() => router.push(`/mzansi-market${query ? `?q=${encodeURIComponent(query)}` : ""}`)}
+              onClick={() =>
+                router.push(`/mzansi-market${query ? `?q=${encodeURIComponent(query)}` : ""}`)
+              }
             >
-                Search
+              Search
             </Button>
           </div>
         </div>

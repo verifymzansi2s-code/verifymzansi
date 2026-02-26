@@ -57,7 +57,9 @@ export default function CreateListingPage() {
   const [price, setPrice] = useState("");
   const [negotiable, setNegotiable] = useState(false);
   const [category, setCategory] = useState<ListingCategory | "">("");
-  const [categoryAttributes, setCategoryAttributes] = useState<Record<string, string | boolean>>({});
+  const [categoryAttributes, setCategoryAttributes] = useState<Record<string, string | boolean>>(
+    {}
+  );
   const [province, setProvince] = useState("");
   const [city, setCity] = useState("");
   const [town, setTown] = useState("");
@@ -92,9 +94,7 @@ export default function CreateListingPage() {
   }
 
   function toggleContact(id: string) {
-    setContactMethods((prev) =>
-      prev.includes(id) ? prev.filter((m) => m !== id) : [...prev, id]
-    );
+    setContactMethods((prev) => (prev.includes(id) ? prev.filter((m) => m !== id) : [...prev, id]));
   }
 
   /* ── Step validation ──────────────────────────────────────────── */
@@ -103,9 +103,11 @@ export default function CreateListingPage() {
       case 0:
         if (!category) return "Please select a category";
         if (!title.trim()) return "Please enter a title";
-        if (title.trim().length > TITLE_MAX) return `Title must be ${TITLE_MAX} characters or fewer`;
+        if (title.trim().length > TITLE_MAX)
+          return `Title must be ${TITLE_MAX} characters or fewer`;
         if (!description.trim()) return "Please enter a description";
-        if (description.trim().length > DESC_MAX) return `Description must be ${DESC_MAX} characters or fewer`;
+        if (description.trim().length > DESC_MAX)
+          return `Description must be ${DESC_MAX} characters or fewer`;
         return null;
       case 1:
         if (!price || isNaN(parseFloat(price)) || parseFloat(price) < 0)
@@ -166,7 +168,9 @@ export default function CreateListingPage() {
     setIsSubmitting(true);
     try {
       const supabase = createClient();
-      const { data: { user } } = await supabase.auth.getUser();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
       if (!user) {
         router.push("/login");
         return;
@@ -227,7 +231,11 @@ export default function CreateListingPage() {
       });
 
       if (error) {
-        toast({ title: "Failed to create listing", description: error.message, variant: "destructive" });
+        toast({
+          title: "Failed to create listing",
+          description: error.message,
+          variant: "destructive",
+        });
         return;
       }
 
@@ -258,11 +266,7 @@ export default function CreateListingPage() {
             <div className="w-20 h-20 rounded-lg bg-muted flex-shrink-0 overflow-hidden">
               {previewUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={previewUrl}
-                  alt="Preview"
-                  className="w-full h-full object-cover"
-                />
+                <img src={previewUrl} alt="Preview" className="w-full h-full object-cover" />
               ) : (
                 <div className="flex items-center justify-center h-full text-xs text-muted-foreground">
                   <Camera className="h-5 w-5" />
@@ -274,7 +278,9 @@ export default function CreateListingPage() {
                 {title || "Your listing title"}
               </h4>
               <p className="text-base font-bold text-brand-green">
-                {!isNaN(numPrice) && numPrice > 0 ? formatZAR(Math.round(numPrice * 100)) : "R 0.00"}
+                {!isNaN(numPrice) && numPrice > 0
+                  ? formatZAR(Math.round(numPrice * 100))
+                  : "R 0.00"}
                 {negotiable && (
                   <span className="ml-1.5 text-[10px] font-medium bg-brand-green/10 text-brand-green rounded px-1 py-0.5">
                     Neg.
@@ -290,9 +296,15 @@ export default function CreateListingPage() {
             <p className="text-xs text-muted-foreground line-clamp-2">{description}</p>
           )}
           <div className="flex flex-wrap gap-1">
-            {category && <Badge variant="secondary" className="text-[10px]">{category.replace(/_/g, " ")}</Badge>}
+            {category && (
+              <Badge variant="secondary" className="text-[10px]">
+                {category.replace(/_/g, " ")}
+              </Badge>
+            )}
             {contactMethods.map((m) => (
-              <Badge key={m} variant="outline" className="text-[10px] capitalize">{m}</Badge>
+              <Badge key={m} variant="outline" className="text-[10px] capitalize">
+                {m}
+              </Badge>
             ))}
           </div>
         </CardContent>
@@ -335,19 +347,28 @@ export default function CreateListingPage() {
                           className={cn(
                             "flex items-center gap-2 text-sm font-medium transition-colors",
                             isCurrent && "text-brand-green",
-                            isCompleted && "text-brand-green/70 cursor-pointer hover:text-brand-green",
+                            isCompleted &&
+                              "text-brand-green/70 cursor-pointer hover:text-brand-green",
                             !isCurrent && !isCompleted && "text-muted-foreground"
                           )}
                         >
                           <div
                             className={cn(
                               "flex items-center justify-center h-9 w-9 rounded-full border-2 transition-all duration-300",
-                              isCurrent && "border-brand-green bg-brand-green text-white shadow-lg shadow-brand-green/25",
-                              isCompleted && "border-brand-green bg-brand-green/10 text-brand-green",
-                              !isCurrent && !isCompleted && "border-muted-foreground/30 text-muted-foreground"
+                              isCurrent &&
+                                "border-brand-green bg-brand-green text-white shadow-lg shadow-brand-green/25",
+                              isCompleted &&
+                                "border-brand-green bg-brand-green/10 text-brand-green",
+                              !isCurrent &&
+                                !isCompleted &&
+                                "border-muted-foreground/30 text-muted-foreground"
                             )}
                           >
-                            {isCompleted ? <Check className="h-4 w-4" /> : <Icon className="h-4 w-4" />}
+                            {isCompleted ? (
+                              <Check className="h-4 w-4" />
+                            ) : (
+                              <Icon className="h-4 w-4" />
+                            )}
                           </div>
                           <div className="hidden sm:block text-left">
                             <p className="text-xs font-semibold">{s.label}</p>
@@ -396,12 +417,14 @@ export default function CreateListingPage() {
                         <div className="space-y-2">
                           <div className="flex items-center justify-between">
                             <Label htmlFor="title">Title *</Label>
-                            <span className={cn(
-                              "text-xs transition-colors",
-                              title.length > TITLE_MAX * 0.9
-                                ? "text-red-500 font-medium"
-                                : "text-muted-foreground"
-                            )}>
+                            <span
+                              className={cn(
+                                "text-xs transition-colors",
+                                title.length > TITLE_MAX * 0.9
+                                  ? "text-red-500 font-medium"
+                                  : "text-muted-foreground"
+                              )}
+                            >
                               {title.length}/{TITLE_MAX}
                             </span>
                           </div>
@@ -419,12 +442,14 @@ export default function CreateListingPage() {
                         <div className="space-y-2">
                           <div className="flex items-center justify-between">
                             <Label htmlFor="description">Description *</Label>
-                            <span className={cn(
-                              "text-xs transition-colors",
-                              description.length > DESC_MAX * 0.9
-                                ? "text-red-500 font-medium"
-                                : "text-muted-foreground"
-                            )}>
+                            <span
+                              className={cn(
+                                "text-xs transition-colors",
+                                description.length > DESC_MAX * 0.9
+                                  ? "text-red-500 font-medium"
+                                  : "text-muted-foreground"
+                              )}
+                            >
                               {description.length}/{DESC_MAX}
                             </span>
                           </div>
@@ -475,10 +500,14 @@ export default function CreateListingPage() {
                                   : "border-input text-muted-foreground hover:border-brand-green/50"
                               )}
                             >
-                              <div className={cn(
-                                "h-4 w-4 rounded-full border-2 flex items-center justify-center transition-all",
-                                negotiable ? "border-brand-green bg-brand-green" : "border-muted-foreground/40"
-                              )}>
+                              <div
+                                className={cn(
+                                  "h-4 w-4 rounded-full border-2 flex items-center justify-center transition-all",
+                                  negotiable
+                                    ? "border-brand-green bg-brand-green"
+                                    : "border-muted-foreground/40"
+                                )}
+                              >
                                 {negotiable && <Check className="h-2.5 w-2.5 text-white" />}
                               </div>
                               Negotiable
@@ -605,7 +634,12 @@ export default function CreateListingPage() {
                         {renderPreview()}
 
                         {/* Submit button */}
-                        <Button type="submit" className="w-full h-12 text-base font-semibold" disabled={isSubmitting} size="lg">
+                        <Button
+                          type="submit"
+                          className="w-full h-12 text-base font-semibold"
+                          disabled={isSubmitting}
+                          size="lg"
+                        >
                           {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                           Submit Listing for Review
                         </Button>
@@ -625,11 +659,7 @@ export default function CreateListingPage() {
                           <ChevronLeft className="h-4 w-4" />
                           Back
                         </Button>
-                        <Button
-                          type="button"
-                          onClick={goNext}
-                          className="gap-1"
-                        >
+                        <Button type="button" onClick={goNext} className="gap-1">
                           Next
                           <ChevronRight className="h-4 w-4" />
                         </Button>
@@ -638,12 +668,7 @@ export default function CreateListingPage() {
 
                     {step === STEPS.length - 1 && step > 0 && (
                       <div className="flex items-center pt-2">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          onClick={goBack}
-                          className="gap-1"
-                        >
+                        <Button type="button" variant="ghost" onClick={goBack} className="gap-1">
                           <ChevronLeft className="h-4 w-4" />
                           Back
                         </Button>

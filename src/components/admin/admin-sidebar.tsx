@@ -55,19 +55,15 @@ export function AdminSidebar({
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
 
-  const filteredItems = NAV_ITEMS.filter(
-    (item) => !item.adminOnly || userRole === "admin"
-  ).filter(
+  const filteredItems = NAV_ITEMS.filter((item) => !item.adminOnly || userRole === "admin").filter(
     (item) => item.href !== "/admin/verification/evidence" || evidenceDeskEnabled
   );
 
   // Assign dynamic badges
   function getBadge(href: string): number | undefined {
-    if (href === "/admin/verification" && pendingVerifications > 0)
-      return pendingVerifications;
+    if (href === "/admin/verification" && pendingVerifications > 0) return pendingVerifications;
     if (href === "/admin/reports" && openReports > 0) return openReports;
-    if (href === "/admin/moderation" && pendingModeration > 0)
-      return pendingModeration;
+    if (href === "/admin/moderation" && pendingModeration > 0) return pendingModeration;
     return undefined;
   }
 
@@ -82,8 +78,7 @@ export function AdminSidebar({
         <nav className="space-y-1 px-2">
           {filteredItems.map((item) => {
             const isActive =
-              pathname === item.href ||
-              (item.href !== "/admin" && pathname.startsWith(item.href));
+              pathname === item.href || (item.href !== "/admin" && pathname.startsWith(item.href));
             const badge = getBadge(item.href);
             const Icon = item.icon;
 
@@ -129,11 +124,7 @@ export function AdminSidebar({
           className="w-full justify-center"
           onClick={() => setCollapsed(!collapsed)}
         >
-          {collapsed ? (
-            <ChevronRight className="h-4 w-4" />
-          ) : (
-            <ChevronLeft className="h-4 w-4" />
-          )}
+          {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
         </Button>
       </div>
     </aside>

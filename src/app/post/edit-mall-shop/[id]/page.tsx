@@ -40,11 +40,7 @@ export default function EditMallShopPage() {
   useEffect(() => {
     async function load() {
       const supabase = createClient();
-      const { data } = await supabase
-        .from("storefronts")
-        .select("*")
-        .eq("id", id)
-        .single();
+      const { data } = await supabase.from("storefronts").select("*").eq("id", id).single();
 
       if (!data) {
         toast({ title: "Mall shop not found", variant: "destructive" });
@@ -153,7 +149,12 @@ export default function EditMallShopPage() {
                 <form onSubmit={handleSubmit} className="space-y-5">
                   <div className="space-y-2">
                     <Label htmlFor="shopName">Shop Name *</Label>
-                    <Input id="shopName" value={shopName} onChange={(e) => setShopName(e.target.value)} required />
+                    <Input
+                      id="shopName"
+                      value={shopName}
+                      onChange={(e) => setShopName(e.target.value)}
+                      required
+                    />
                   </div>
 
                   <div className="space-y-2">
@@ -172,16 +173,40 @@ export default function EditMallShopPage() {
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-2">
                       <Label htmlFor="province">Province</Label>
-                      <select id="province" title="Select province" className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={province} onChange={(e) => { setProvince(e.target.value); setCity(""); }}>
+                      <select
+                        id="province"
+                        title="Select province"
+                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        value={province}
+                        onChange={(e) => {
+                          setProvince(e.target.value);
+                          setCity("");
+                        }}
+                      >
                         <option value="">Select province</option>
-                        {provinces.map((p) => (<option key={p} value={p}>{p}</option>))}
+                        {provinces.map((p) => (
+                          <option key={p} value={p}>
+                            {p}
+                          </option>
+                        ))}
                       </select>
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor="city">City</Label>
-                      <select id="city" title="Select city" className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={city} onChange={(e) => setCity(e.target.value)} disabled={!province}>
+                      <select
+                        id="city"
+                        title="Select city"
+                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        value={city}
+                        onChange={(e) => setCity(e.target.value)}
+                        disabled={!province}
+                      >
                         <option value="">Select city</option>
-                        {cities.map((c) => (<option key={c} value={c}>{c}</option>))}
+                        {cities.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
                       </select>
                     </div>
                   </div>
@@ -192,7 +217,11 @@ export default function EditMallShopPage() {
                     {existingLogo && (
                       <div className="relative group w-24 h-24 rounded-md overflow-hidden border">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={existingLogo} alt="Current logo" className="w-full h-full object-cover" />
+                        <img
+                          src={existingLogo}
+                          alt="Current logo"
+                          className="w-full h-full object-cover"
+                        />
                         <button
                           type="button"
                           title="Remove logo"
@@ -204,7 +233,13 @@ export default function EditMallShopPage() {
                       </div>
                     )}
                     {!existingLogo && (
-                      <MediaUpload label="Upload Logo" maxFiles={1} files={newLogoFile} onChange={setNewLogoFile} accept="image/*" />
+                      <MediaUpload
+                        label="Upload Logo"
+                        maxFiles={1}
+                        files={newLogoFile}
+                        onChange={setNewLogoFile}
+                        accept="image/*"
+                      />
                     )}
                   </div>
 
@@ -214,7 +249,11 @@ export default function EditMallShopPage() {
                     {existingCover && (
                       <div className="relative group rounded-md overflow-hidden border">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={existingCover} alt="Current cover" className="w-full aspect-[3/1] object-cover" />
+                        <img
+                          src={existingCover}
+                          alt="Current cover"
+                          className="w-full aspect-[3/1] object-cover"
+                        />
                         <button
                           type="button"
                           title="Remove cover image"
@@ -226,7 +265,13 @@ export default function EditMallShopPage() {
                       </div>
                     )}
                     {!existingCover && (
-                      <MediaUpload label="Upload Cover Image" maxFiles={1} files={newCoverFile} onChange={setNewCoverFile} accept="image/*" />
+                      <MediaUpload
+                        label="Upload Cover Image"
+                        maxFiles={1}
+                        files={newCoverFile}
+                        onChange={setNewCoverFile}
+                        accept="image/*"
+                      />
                     )}
                   </div>
 
@@ -236,13 +281,22 @@ export default function EditMallShopPage() {
                       <Label>Gallery Photos</Label>
                       <div className="grid grid-cols-3 gap-2">
                         {existingPhotos.map((url, i) => (
-                          <div key={url} className="relative group rounded-md overflow-hidden border">
+                          <div
+                            key={url}
+                            className="relative group rounded-md overflow-hidden border"
+                          >
                             {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img src={url} alt={`Gallery ${i + 1}`} className="aspect-square object-cover w-full" />
+                            <img
+                              src={url}
+                              alt={`Gallery ${i + 1}`}
+                              className="aspect-square object-cover w-full"
+                            />
                             <button
                               type="button"
                               title="Remove photo"
-                              onClick={() => setExistingPhotos((prev) => prev.filter((_, idx) => idx !== i))}
+                              onClick={() =>
+                                setExistingPhotos((prev) => prev.filter((_, idx) => idx !== i))
+                              }
                               className="absolute top-1 right-1 bg-black/60 text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
                             >
                               <X className="h-3.5 w-3.5" />
@@ -261,7 +315,14 @@ export default function EditMallShopPage() {
                     disabled={existingPhotos.length >= 8}
                   />
                   <div className="flex gap-3">
-                    <Button type="button" variant="outline" onClick={() => router.back()} className="flex-1">Cancel</Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => router.back()}
+                      className="flex-1"
+                    >
+                      Cancel
+                    </Button>
                     <Button type="submit" className="flex-1" disabled={isSubmitting}>
                       {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                       Save Changes

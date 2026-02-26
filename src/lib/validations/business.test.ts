@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  businessProfileSchema,
-  businessPostSchema,
-} from "./business";
+import { businessProfileSchema, businessPostSchema } from "./business";
 
 describe("businessProfileSchema", () => {
   const valid = {
@@ -45,36 +42,26 @@ describe("businessProfileSchema", () => {
   });
 
   it("rejects short business name", () => {
-    expect(
-      businessProfileSchema.safeParse({ ...valid, business_name: "X" }).success
-    ).toBe(false);
+    expect(businessProfileSchema.safeParse({ ...valid, business_name: "X" }).success).toBe(false);
   });
 
   it("rejects invalid slug", () => {
-    expect(
-      businessProfileSchema.safeParse({ ...valid, slug: "UPPER CASE" }).success
-    ).toBe(false);
+    expect(businessProfileSchema.safeParse({ ...valid, slug: "UPPER CASE" }).success).toBe(false);
   });
 
   it("rejects invalid whatsapp number", () => {
-    expect(
-      businessProfileSchema.safeParse({ ...valid, whatsapp: "12345" }).success
-    ).toBe(false);
+    expect(businessProfileSchema.safeParse({ ...valid, whatsapp: "12345" }).success).toBe(false);
   });
 });
 
 describe("businessPostSchema", () => {
   it("accepts valid post", () => {
-    expect(
-      businessPostSchema.safeParse({ title: "My Update" }).success
-    ).toBe(true);
+    expect(businessPostSchema.safeParse({ title: "My Update" }).success).toBe(true);
   });
 
   it("accepts all post types", () => {
     for (const t of ["update", "case_study", "offer", "hiring"]) {
-      expect(
-        businessPostSchema.safeParse({ title: "Post", post_type: t }).success
-      ).toBe(true);
+      expect(businessPostSchema.safeParse({ title: "Post", post_type: t }).success).toBe(true);
     }
   });
 

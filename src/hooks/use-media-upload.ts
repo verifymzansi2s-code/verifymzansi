@@ -73,7 +73,8 @@ export function useMediaUpload(options: UploadOptions = {}) {
         if (!response.ok) {
           const data = await response.json().catch(() => ({}));
           const errorMsg =
-            (data as Record<string, unknown>).error as string || `Upload failed (${response.status})`;
+            ((data as Record<string, unknown>).error as string) ||
+            `Upload failed (${response.status})`;
           setState({ isUploading: false, progress: 0, error: errorMsg, url: null });
           return null;
         }

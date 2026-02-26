@@ -16,7 +16,9 @@ export const metadata = {
 
 export default async function BusinessProfilesPage() {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
   const planTier = await getActivePlanTierForArea(user.id, "BUSINESS_ADS");
@@ -32,10 +34,7 @@ export default async function BusinessProfilesPage() {
       <PageHeader
         title="My Business Profiles"
         description="Manage your Business Ads profiles."
-        breadcrumbs={[
-          { label: "Dashboard", href: "/dashboard" },
-          { label: "Business Profiles" },
-        ]}
+        breadcrumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "Business Profiles" }]}
       >
         <Button asChild size="sm" className="gap-1">
           <Link href="/post/create-business-ad">
@@ -49,12 +48,10 @@ export default async function BusinessProfilesPage() {
         <Card>
           <CardContent className="p-12 text-center space-y-4">
             <Briefcase className="h-10 w-10 text-muted-foreground mx-auto" />
-            <h3 className="font-display text-lg font-semibold">
-              No business profiles yet
-            </h3>
+            <h3 className="font-display text-lg font-semibold">No business profiles yet</h3>
             <p className="text-sm text-muted-foreground max-w-sm mx-auto">
-              Create a Business Ad to advertise your services with a professional
-              profile, service areas, and contact details.
+              Create a Business Ad to advertise your services with a professional profile, service
+              areas, and contact details.
             </p>
             <Button asChild className="gap-1">
               <Link href="/post/create-business-ad">
@@ -71,28 +68,19 @@ export default async function BusinessProfilesPage() {
               <CardHeader className="pb-3">
                 <div className="flex items-start justify-between">
                   <CardTitle className="text-base">{biz.business_name}</CardTitle>
-                  <Badge
-                    variant={biz.status === "active" ? "default" : "secondary"}
-                  >
+                  <Badge variant={biz.status === "active" ? "default" : "secondary"}>
                     {biz.status}
                   </Badge>
                 </div>
-                {biz.tagline && (
-                  <p className="text-sm text-muted-foreground">{biz.tagline}</p>
-                )}
+                {biz.tagline && <p className="text-sm text-muted-foreground">{biz.tagline}</p>}
               </CardHeader>
               <CardContent className="pt-0">
                 <div className="flex items-center gap-2">
                   <BoostButton
                     listingId={biz.id}
-                    isBoosted={
-                      biz.boost_until
-                        ? new Date(biz.boost_until) > new Date()
-                        : false
-                    }
+                    isBoosted={biz.boost_until ? new Date(biz.boost_until) > new Date() : false}
                     canBoost={
-                      (biz.status === "live") &&
-                      checkCanBoost(planTier, "BUSINESS_ADS").allowed
+                      biz.status === "live" && checkCanBoost(planTier, "BUSINESS_ADS").allowed
                     }
                     boostApiPath={`/api/business-ads/${biz.id}/boost`}
                   />

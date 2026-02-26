@@ -240,9 +240,6 @@ export function getPlansForArea(area: MarketplaceArea): PlanDefinition[] {
 /**
  * Get a specific plan.
  */
-export function getPlan(
-  area: MarketplaceArea,
-  tier: PlanTier
-): PlanDefinition | undefined {
+export function getPlan(area: MarketplaceArea, tier: PlanTier): PlanDefinition | undefined {
   return PLANS.find((p) => p.area === area && p.tier === tier);
 }

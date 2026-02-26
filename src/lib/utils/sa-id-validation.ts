@@ -45,11 +45,7 @@ export function extractDobFromSaId(idNumber: string): Date | null {
   const date = new Date(Date.UTC(year, mm - 1, dd));
 
   // Validate date actually exists (e.g., Feb 30 would roll over)
-  if (
-    date.getUTCFullYear() !== year ||
-    date.getUTCMonth() !== mm - 1 ||
-    date.getUTCDate() !== dd
-  ) {
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== mm - 1 || date.getUTCDate() !== dd) {
     return null;
   }
 
@@ -60,9 +56,7 @@ export function extractDobFromSaId(idNumber: string): Date | null {
  * Extract gender from a South African ID number.
  * Digits 7-10 (0-indexed 6-9): 0000–4999 = female, 5000–9999 = male.
  */
-export function extractGenderFromSaId(
-  idNumber: string
-): "male" | "female" | null {
+export function extractGenderFromSaId(idNumber: string): "male" | "female" | null {
   if (!idNumber || idNumber.length < 10 || !/^\d{10}/.test(idNumber)) {
     return null;
   }
@@ -90,11 +84,7 @@ export function extractCitizenshipFromSaId(
  * Validate the Luhn checksum of a South African ID number.
  */
 export function validateSaIdChecksum(idNumber: string): boolean {
-  if (
-    !idNumber ||
-    idNumber.length !== SA_ID_LENGTH ||
-    !/^\d{13}$/.test(idNumber)
-  ) {
+  if (!idNumber || idNumber.length !== SA_ID_LENGTH || !/^\d{13}$/.test(idNumber)) {
     return false;
   }
 
@@ -165,9 +155,7 @@ export function matchIdAgainstOcr(
   if (ocrPayload.id_number) {
     const ocrId = String(ocrPayload.id_number).replace(/\s/g, "");
     if (ocrId !== idNumber) {
-      mismatches.push(
-        `ID number mismatch: submitted ${idNumber}, OCR read ${ocrId}`
-      );
+      mismatches.push(`ID number mismatch: submitted ${idNumber}, OCR read ${ocrId}`);
     }
   }
 
@@ -175,14 +163,8 @@ export function matchIdAgainstOcr(
   if (ocrPayload.gender) {
     const idGender = extractGenderFromSaId(idNumber);
     const ocrGender = String(ocrPayload.gender).toLowerCase();
-    if (
-      idGender &&
-      ocrGender &&
-      !ocrGender.startsWith(idGender.substring(0, 1))
-    ) {
-      mismatches.push(
-        `Gender mismatch: ID says ${idGender}, OCR says ${ocrGender}`
-      );
+    if (idGender && ocrGender && !ocrGender.startsWith(idGender.substring(0, 1))) {
+      mismatches.push(`Gender mismatch: ID says ${idGender}, OCR says ${ocrGender}`);
     }
   }
 

@@ -23,8 +23,7 @@ export function calculateSlaState(
   severity: ReportSeverity,
   resolvedAt?: Date | string | null
 ): SlaResult {
-  const created =
-    typeof createdAt === "string" ? new Date(createdAt) : createdAt;
+  const created = typeof createdAt === "string" ? new Date(createdAt) : createdAt;
   const resolved = resolvedAt
     ? typeof resolvedAt === "string"
       ? new Date(resolvedAt)
@@ -33,8 +32,7 @@ export function calculateSlaState(
 
   const slaHours = SLA_HOURS[severity];
   const endPoint = resolved || new Date();
-  const hoursElapsed =
-    (endPoint.getTime() - created.getTime()) / (1000 * 60 * 60);
+  const hoursElapsed = (endPoint.getTime() - created.getTime()) / (1000 * 60 * 60);
   const hoursRemaining = Math.max(0, slaHours - hoursElapsed);
 
   let state: SlaState;

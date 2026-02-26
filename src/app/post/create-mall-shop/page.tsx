@@ -25,7 +25,9 @@ export default function CreateMallShopPage() {
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("");
   const [mallId, setMallId] = useState("");
-  const [malls, setMalls] = useState<{ id: string; name: string; location_city: string | null }[]>([]);
+  const [malls, setMalls] = useState<{ id: string; name: string; location_city: string | null }[]>(
+    []
+  );
 
   // New Mall specific state
   const [isAddingNewMall, setIsAddingNewMall] = useState(false);
@@ -100,7 +102,10 @@ export default function CreateMallShopPage() {
 
     if (mallId === "new") {
       if (!newMallName || !newMallProvince || !newMallCity) {
-        toast({ title: "Please fill in all required fields for the new mall", variant: "destructive" });
+        toast({
+          title: "Please fill in all required fields for the new mall",
+          variant: "destructive",
+        });
         return;
       }
     }
@@ -108,8 +113,13 @@ export default function CreateMallShopPage() {
     setIsSubmitting(true);
     try {
       const supabase = createClient();
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) { router.push("/login"); return; }
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) {
+        router.push("/login");
+        return;
+      }
 
       const { data: profile } = await supabase
         .from("seller_profiles")
@@ -137,11 +147,11 @@ export default function CreateMallShopPage() {
       const operatingHours = {
         Mon_Fri: hoursMonFri || "Closed",
         Sat: hoursSat || "Closed",
-        Sun: hoursSun || "Closed"
+        Sun: hoursSun || "Closed",
       };
 
       // Handle New Mall Creation
-      let finalMallId = mallId === "new" ? null : (mallId || null);
+      let finalMallId = mallId === "new" ? null : mallId || null;
 
       if (mallId === "new") {
         const newMallCoverUrls = await uploadMedia(newMallCoverFile, "mall_cover");
@@ -153,13 +163,17 @@ export default function CreateMallShopPage() {
             name: newMallName,
             location_province: newMallProvince,
             location_city: newMallCity,
-            cover_photo: finalNewMallCoverUrl
+            cover_photo: finalNewMallCoverUrl,
           })
           .select("id")
           .single();
 
         if (newMallError) {
-          toast({ title: "Failed to register new mall", description: newMallError.message, variant: "destructive" });
+          toast({
+            title: "Failed to register new mall",
+            description: newMallError.message,
+            variant: "destructive",
+          });
           setIsSubmitting(false);
           return;
         }
@@ -196,14 +210,22 @@ export default function CreateMallShopPage() {
       });
 
       if (error) {
-        toast({ title: "Failed to create mall shop", description: error.message, variant: "destructive" });
+        toast({
+          title: "Failed to create mall shop",
+          description: error.message,
+          variant: "destructive",
+        });
         return;
       }
 
       toast({ title: "Mall shop submitted for review!" });
       router.push("/dashboard/storefronts");
     } catch (e: unknown) {
-      toast({ title: "Something went wrong", description: e instanceof Error ? e.message : "Unknown error", variant: "destructive" });
+      toast({
+        title: "Something went wrong",
+        description: e instanceof Error ? e.message : "Unknown error",
+        variant: "destructive",
+      });
     } finally {
       setIsSubmitting(false);
     }
@@ -234,22 +256,31 @@ export default function CreateMallShopPage() {
                   What is a Mall Shop?
                 </CardTitle>
                 <CardDescription className="text-foreground/80">
-                  Mall Shops act as mini-websites for physical or digitally established brands.
-                  They help buyers discover your business, view your catalog, and find your physical store location easily.
+                  Mall Shops act as mini-websites for physical or digitally established brands. They
+                  help buyers discover your business, view your catalog, and find your physical
+                  store location easily.
                 </CardDescription>
               </CardHeader>
               <CardContent>
                 <ul className="text-sm space-y-2 text-muted-foreground">
-                  <li className="flex items-start gap-2"><Store className="h-4 w-4 mt-0.5 text-brand-gold" /> Showcase your brand with a dedicated Logo and Cover Media (Video/Photo).</li>
-                  <li className="flex items-start gap-2"><MapPin className="h-4 w-4 mt-0.5 text-brand-gold" /> Display your physical store number, operating hours, and location.</li>
-                  <li className="flex items-start gap-2"><Search className="h-4 w-4 mt-0.5 text-brand-gold" /> Improve your discoverability across VerifyMzansi and search engines.</li>
+                  <li className="flex items-start gap-2">
+                    <Store className="h-4 w-4 mt-0.5 text-brand-gold" /> Showcase your brand with a
+                    dedicated Logo and Cover Media (Video/Photo).
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <MapPin className="h-4 w-4 mt-0.5 text-brand-gold" /> Display your physical
+                    store number, operating hours, and location.
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <Search className="h-4 w-4 mt-0.5 text-brand-gold" /> Improve your
+                    discoverability across VerifyMzansi and search engines.
+                  </li>
                 </ul>
               </CardContent>
             </Card>
 
             <PlanGate area="MALL_SHOPS">
               <form onSubmit={handleSubmit} className="space-y-6">
-
                 {/* 1. Branding & Media */}
                 <Card>
                   <CardHeader>
@@ -291,7 +322,9 @@ export default function CreateMallShopPage() {
                   </CardHeader>
                   <CardContent className="space-y-5">
                     <div className="space-y-2">
-                      <Label htmlFor="shopName">Shop Name <span className="text-destructive">*</span></Label>
+                      <Label htmlFor="shopName">
+                        Shop Name <span className="text-destructive">*</span>
+                      </Label>
                       <Input
                         id="shopName"
                         value={shopName}
@@ -318,7 +351,9 @@ export default function CreateMallShopPage() {
                           }}
                         >
                           <option value="">Select a mall or leave blank...</option>
-                          <option value="new" className="font-semibold text-brand-gold-700">Add New Mall (+)</option>
+                          <option value="new" className="font-semibold text-brand-gold-700">
+                            Add New Mall (+)
+                          </option>
                           {malls.map((m) => (
                             <option key={m.id} value={m.id}>
                               {m.name} {m.location_city ? `(${m.location_city})` : ""}
@@ -334,7 +369,9 @@ export default function CreateMallShopPage() {
                           </h4>
 
                           <div className="space-y-2">
-                            <Label htmlFor="newMallName">Mall Name <span className="text-destructive">*</span></Label>
+                            <Label htmlFor="newMallName">
+                              Mall Name <span className="text-destructive">*</span>
+                            </Label>
                             <Input
                               id="newMallName"
                               value={newMallName}
@@ -346,23 +383,32 @@ export default function CreateMallShopPage() {
 
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div className="space-y-2">
-                              <Label htmlFor="newMallProvince">Province <span className="text-destructive">*</span></Label>
+                              <Label htmlFor="newMallProvince">
+                                Province <span className="text-destructive">*</span>
+                              </Label>
                               <select
                                 id="newMallProvince"
                                 title="Select province"
                                 className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                                 value={newMallProvince}
-                                onChange={(e) => { setNewMallProvince(e.target.value); setNewMallCity(""); }}
+                                onChange={(e) => {
+                                  setNewMallProvince(e.target.value);
+                                  setNewMallCity("");
+                                }}
                                 required={isAddingNewMall}
                               >
                                 <option value="">Select province...</option>
                                 {provinces.map((p) => (
-                                  <option key={p} value={p}>{p}</option>
+                                  <option key={p} value={p}>
+                                    {p}
+                                  </option>
                                 ))}
                               </select>
                             </div>
                             <div className="space-y-2">
-                              <Label htmlFor="newMallCity">City <span className="text-destructive">*</span></Label>
+                              <Label htmlFor="newMallCity">
+                                City <span className="text-destructive">*</span>
+                              </Label>
                               <select
                                 id="newMallCity"
                                 title="Select city"
@@ -373,9 +419,12 @@ export default function CreateMallShopPage() {
                                 required={isAddingNewMall}
                               >
                                 <option value="">Select city...</option>
-                                {newMallProvince && getCitiesForProvince(newMallProvince).map((c) => (
-                                  <option key={c} value={c}>{c}</option>
-                                ))}
+                                {newMallProvince &&
+                                  getCitiesForProvince(newMallProvince).map((c) => (
+                                    <option key={c} value={c}>
+                                      {c}
+                                    </option>
+                                  ))}
                               </select>
                             </div>
                           </div>
@@ -405,7 +454,9 @@ export default function CreateMallShopPage() {
                     </div>
 
                     <div className="space-y-2">
-                      <Label htmlFor="description">About the Shop <span className="text-destructive">*</span></Label>
+                      <Label htmlFor="description">
+                        About the Shop <span className="text-destructive">*</span>
+                      </Label>
                       <textarea
                         id="description"
                         className="flex min-h-[120px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
@@ -417,7 +468,9 @@ export default function CreateMallShopPage() {
                     </div>
 
                     <div className="space-y-2">
-                      <Label htmlFor="category">Primary Category <span className="text-destructive">*</span></Label>
+                      <Label htmlFor="category">
+                        Primary Category <span className="text-destructive">*</span>
+                      </Label>
                       <select
                         id="category"
                         name="category"
@@ -430,7 +483,9 @@ export default function CreateMallShopPage() {
                       >
                         <option value="">Select a category...</option>
                         {MALL_SHOP_CATEGORIES.map((cat) => (
-                          <option key={cat.value} value={cat.value}>{cat.label}</option>
+                          <option key={cat.value} value={cat.value}>
+                            {cat.label}
+                          </option>
                         ))}
                       </select>
                     </div>
@@ -452,11 +507,16 @@ export default function CreateMallShopPage() {
                           title="Select province"
                           className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                           value={province}
-                          onChange={(e) => { setProvince(e.target.value); setCity(""); }}
+                          onChange={(e) => {
+                            setProvince(e.target.value);
+                            setCity("");
+                          }}
                         >
                           <option value="">Select province...</option>
                           {provinces.map((p) => (
-                            <option key={p} value={p}>{p}</option>
+                            <option key={p} value={p}>
+                              {p}
+                            </option>
                           ))}
                         </select>
                       </div>
@@ -472,7 +532,9 @@ export default function CreateMallShopPage() {
                         >
                           <option value="">Select city...</option>
                           {cities.map((c) => (
-                            <option key={c} value={c}>{c}</option>
+                            <option key={c} value={c}>
+                              {c}
+                            </option>
                           ))}
                         </select>
                       </div>
@@ -491,16 +553,40 @@ export default function CreateMallShopPage() {
                       <h4 className="text-sm font-medium">Operating Hours</h4>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                         <div className="space-y-1.5">
-                          <Label htmlFor="mallHoursMonFri" className="text-xs text-muted-foreground">Mon - Fri</Label>
-                          <Input id="mallHoursMonFri" value={hoursMonFri} onChange={(e) => setHoursMonFri(e.target.value)} placeholder="e.g. 09:00 - 17:00" />
+                          <Label
+                            htmlFor="mallHoursMonFri"
+                            className="text-xs text-muted-foreground"
+                          >
+                            Mon - Fri
+                          </Label>
+                          <Input
+                            id="mallHoursMonFri"
+                            value={hoursMonFri}
+                            onChange={(e) => setHoursMonFri(e.target.value)}
+                            placeholder="e.g. 09:00 - 17:00"
+                          />
                         </div>
                         <div className="space-y-1.5">
-                          <Label htmlFor="mallHoursSat" className="text-xs text-muted-foreground">Saturday</Label>
-                          <Input id="mallHoursSat" value={hoursSat} onChange={(e) => setHoursSat(e.target.value)} placeholder="e.g. 09:00 - 14:00" />
+                          <Label htmlFor="mallHoursSat" className="text-xs text-muted-foreground">
+                            Saturday
+                          </Label>
+                          <Input
+                            id="mallHoursSat"
+                            value={hoursSat}
+                            onChange={(e) => setHoursSat(e.target.value)}
+                            placeholder="e.g. 09:00 - 14:00"
+                          />
                         </div>
                         <div className="space-y-1.5">
-                          <Label htmlFor="mallHoursSun" className="text-xs text-muted-foreground">Sunday / Public Holidays</Label>
-                          <Input id="mallHoursSun" value={hoursSun} onChange={(e) => setHoursSun(e.target.value)} placeholder="e.g. Closed" />
+                          <Label htmlFor="mallHoursSun" className="text-xs text-muted-foreground">
+                            Sunday / Public Holidays
+                          </Label>
+                          <Input
+                            id="mallHoursSun"
+                            value={hoursSun}
+                            onChange={(e) => setHoursSun(e.target.value)}
+                            placeholder="e.g. Closed"
+                          />
                         </div>
                       </div>
                     </div>
@@ -516,20 +602,47 @@ export default function CreateMallShopPage() {
                   <CardContent className="space-y-6">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="space-y-2">
-                        <Label htmlFor="mallPhone" className="flex items-center gap-2"><Phone className="w-4 h-4 text-muted-foreground" /> Phone Number</Label>
-                        <Input id="mallPhone" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="082 000 0000" />
+                        <Label htmlFor="mallPhone" className="flex items-center gap-2">
+                          <Phone className="w-4 h-4 text-muted-foreground" /> Phone Number
+                        </Label>
+                        <Input
+                          id="mallPhone"
+                          value={phone}
+                          onChange={(e) => setPhone(e.target.value)}
+                          placeholder="082 000 0000"
+                        />
                       </div>
                       <div className="space-y-2">
-                        <Label htmlFor="mallWhatsapp" className="flex items-center gap-2"><MessageCircle className="w-4 h-4 text-green-600" /> WhatsApp</Label>
-                        <Input id="mallWhatsapp" value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} placeholder="082 000 0000" />
+                        <Label htmlFor="mallWhatsapp" className="flex items-center gap-2">
+                          <MessageCircle className="w-4 h-4 text-green-600" /> WhatsApp
+                        </Label>
+                        <Input
+                          id="mallWhatsapp"
+                          value={whatsapp}
+                          onChange={(e) => setWhatsapp(e.target.value)}
+                          placeholder="082 000 0000"
+                        />
                       </div>
                       <div className="space-y-2">
-                        <Label htmlFor="mallEmail" className="flex items-center gap-2"><Mail className="w-4 h-4 text-muted-foreground" /> Email Address</Label>
-                        <Input id="mallEmail" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="contact@shop.co.za" />
+                        <Label htmlFor="mallEmail" className="flex items-center gap-2">
+                          <Mail className="w-4 h-4 text-muted-foreground" /> Email Address
+                        </Label>
+                        <Input
+                          id="mallEmail"
+                          type="email"
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          placeholder="contact@shop.co.za"
+                        />
                       </div>
                       <div className="space-y-2">
                         <Label htmlFor="mallWebsite">Website</Label>
-                        <Input id="mallWebsite" value={website} onChange={(e) => setWebsite(e.target.value)} placeholder="https://www.yourshop.co.za" />
+                        <Input
+                          id="mallWebsite"
+                          value={website}
+                          onChange={(e) => setWebsite(e.target.value)}
+                          placeholder="https://www.yourshop.co.za"
+                        />
                       </div>
                     </div>
 
@@ -537,20 +650,60 @@ export default function CreateMallShopPage() {
                       <h4 className="text-sm font-medium">Social Media Links</h4>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div className="space-y-1.5">
-                          <Label htmlFor="mallSocialFacebook" className="text-xs text-muted-foreground">Facebook Profile/Page URL</Label>
-                          <Input id="mallSocialFacebook" value={socialFacebook} onChange={(e) => setSocialFacebook(e.target.value)} placeholder="https://facebook.com/yourshop" />
+                          <Label
+                            htmlFor="mallSocialFacebook"
+                            className="text-xs text-muted-foreground"
+                          >
+                            Facebook Profile/Page URL
+                          </Label>
+                          <Input
+                            id="mallSocialFacebook"
+                            value={socialFacebook}
+                            onChange={(e) => setSocialFacebook(e.target.value)}
+                            placeholder="https://facebook.com/yourshop"
+                          />
                         </div>
                         <div className="space-y-1.5">
-                          <Label htmlFor="mallSocialInstagram" className="text-xs text-muted-foreground">Instagram Profile URL</Label>
-                          <Input id="mallSocialInstagram" value={socialInstagram} onChange={(e) => setSocialInstagram(e.target.value)} placeholder="https://instagram.com/yourshop" />
+                          <Label
+                            htmlFor="mallSocialInstagram"
+                            className="text-xs text-muted-foreground"
+                          >
+                            Instagram Profile URL
+                          </Label>
+                          <Input
+                            id="mallSocialInstagram"
+                            value={socialInstagram}
+                            onChange={(e) => setSocialInstagram(e.target.value)}
+                            placeholder="https://instagram.com/yourshop"
+                          />
                         </div>
                         <div className="space-y-1.5">
-                          <Label htmlFor="mallSocialTwitter" className="text-xs text-muted-foreground">X (Twitter) Profile URL</Label>
-                          <Input id="mallSocialTwitter" value={socialTwitter} onChange={(e) => setSocialTwitter(e.target.value)} placeholder="https://x.com/yourshop" />
+                          <Label
+                            htmlFor="mallSocialTwitter"
+                            className="text-xs text-muted-foreground"
+                          >
+                            X (Twitter) Profile URL
+                          </Label>
+                          <Input
+                            id="mallSocialTwitter"
+                            value={socialTwitter}
+                            onChange={(e) => setSocialTwitter(e.target.value)}
+                            placeholder="https://x.com/yourshop"
+                          />
                         </div>
                         <div className="space-y-1.5">
-                          <Label htmlFor="mallSocialTiktok" className="text-xs text-muted-foreground">TikTok Profile URL</Label>
-                          <Input id="mallSocialTiktok" value={socialTiktok} onChange={(e) => setSocialTiktok(e.target.value)} placeholder="https://tiktok.com/@yourshop" />
+                          <Label
+                            htmlFor="mallSocialTiktok"
+                            className="text-xs text-muted-foreground"
+                          >
+                            TikTok Profile URL
+                          </Label>
+                          <Input
+                            id="mallSocialTiktok"
+                            value={socialTiktok}
+                            onChange={(e) => setSocialTiktok(e.target.value)}
+                            placeholder="https://tiktok.com/@yourshop"
+                          />
                         </div>
                       </div>
                     </div>
@@ -558,12 +711,16 @@ export default function CreateMallShopPage() {
                 </Card>
 
                 <div className="flex justify-end pt-4">
-                  <Button type="submit" size="lg" className="w-full sm:w-auto px-8" disabled={isSubmitting}>
+                  <Button
+                    type="submit"
+                    size="lg"
+                    className="w-full sm:w-auto px-8"
+                    disabled={isSubmitting}
+                  >
                     {isSubmitting && <Loader2 className="mr-2 h-5 w-5 animate-spin" />}
                     Submit Mall Shop for Review
                   </Button>
                 </div>
-
               </form>
             </PlanGate>
           </div>

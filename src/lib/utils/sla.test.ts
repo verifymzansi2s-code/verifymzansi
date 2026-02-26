@@ -54,9 +54,7 @@ describe("slaSortPriority", () => {
   });
 
   it("orders correctly for sorting", () => {
-    expect(slaSortPriority("breached")).toBeLessThan(
-      slaSortPriority("at-risk")
-    );
+    expect(slaSortPriority("breached")).toBeLessThan(slaSortPriority("at-risk"));
   });
 });
 

@@ -32,9 +32,7 @@ export function AreaOverviewStats({ stats }: AreaOverviewStatsProps) {
                     {stat.trend && (
                       <span
                         className={`text-[10px] font-medium ${
-                          stat.trend.isPositive
-                            ? "text-green-600"
-                            : "text-destructive"
+                          stat.trend.isPositive ? "text-green-600" : "text-destructive"
                         }`}
                       >
                         {stat.trend.isPositive ? "+" : ""}

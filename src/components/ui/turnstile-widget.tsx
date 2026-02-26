@@ -85,9 +85,9 @@ export function TurnstileWidget({
       (window as unknown as Record<string, { remove: (id: string) => void }>).turnstile
     ) {
       try {
-        (
-          window as unknown as Record<string, { remove: (id: string) => void }>
-        ).turnstile.remove(widgetIdRef.current);
+        (window as unknown as Record<string, { remove: (id: string) => void }>).turnstile.remove(
+          widgetIdRef.current
+        );
       } catch {
         // Widget may already be cleaned up
       }
@@ -99,10 +99,7 @@ export function TurnstileWidget({
       window as unknown as Record<
         string,
         {
-          render: (
-            el: HTMLElement,
-            opts: Record<string, unknown>
-          ) => string;
+          render: (el: HTMLElement, opts: Record<string, unknown>) => string;
         }
       >
     ).turnstile;
@@ -131,16 +128,12 @@ export function TurnstileWidget({
       if (
         widgetIdRef.current !== null &&
         typeof window !== "undefined" &&
-        (window as unknown as Record<string, { remove: (id: string) => void }>)
-          .turnstile
+        (window as unknown as Record<string, { remove: (id: string) => void }>).turnstile
       ) {
         try {
-          (
-            window as unknown as Record<
-              string,
-              { remove: (id: string) => void }
-            >
-          ).turnstile.remove(widgetIdRef.current);
+          (window as unknown as Record<string, { remove: (id: string) => void }>).turnstile.remove(
+            widgetIdRef.current
+          );
         } catch {
           // ignore
         }

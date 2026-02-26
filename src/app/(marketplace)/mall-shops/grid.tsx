@@ -29,14 +29,16 @@ export function MallShopsGrid() {
       // Fetch malls that have at least one active storefront
       let query = supabase
         .from("malls")
-        .select(`
+        .select(
+          `
           id,
           name,
           location_province,
           location_city,
           cover_photo,
           storefronts!inner (id, status, category, boost_until)
-        `)
+        `
+        )
         .eq("storefronts.status", "live");
 
       // Apply location filters
@@ -97,10 +99,14 @@ export function MallShopsGrid() {
       <div className="text-center py-16 space-y-3">
         <Building2 className="h-10 w-10 mx-auto text-muted-foreground" />
         <p className="text-lg font-medium">
-          {filters.province ? `No malls found in ${filters.city || filters.province}` : "No malls yet"}
+          {filters.province
+            ? `No malls found in ${filters.city || filters.province}`
+            : "No malls yet"}
         </p>
         <p className="text-sm text-muted-foreground">
-          {filters.province ? "Try selecting a different area." : "Check back later to see malls with active shops."}
+          {filters.province
+            ? "Try selecting a different area."
+            : "Check back later to see malls with active shops."}
         </p>
       </div>
     );
@@ -110,7 +116,7 @@ export function MallShopsGrid() {
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
       {malls.map((mall, index) => {
         // We only want to count live storefronts.
-        const liveShops = mall.storefronts.filter((s) => s.status === 'live');
+        const liveShops = mall.storefronts.filter((s) => s.status === "live");
         const liveShopsCount = liveShops.length;
 
         // Check if any storefront in this mall is boosted
@@ -119,11 +125,16 @@ export function MallShopsGrid() {
         );
 
         // Extract unique categories for preview
-        const uniqueCategories = Array.from(new Set(liveShops.map((s) => s.category))).filter(Boolean) as string[];
+        const uniqueCategories = Array.from(new Set(liveShops.map((s) => s.category))).filter(
+          Boolean
+        ) as string[];
 
         // Map raw category values to friendly labels and take top 3
         const previewCategories = uniqueCategories
-          .map(cat => MALL_SHOP_CATEGORIES.find(c => c.value === cat)?.label || cat.replace(/_/g, " "))
+          .map(
+            (cat) =>
+              MALL_SHOP_CATEGORIES.find((c) => c.value === cat)?.label || cat.replace(/_/g, " ")
+          )
           .slice(0, 3);
 
         return (

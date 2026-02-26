@@ -41,8 +41,7 @@ const STEPS = [
   {
     id: "location",
     title: "Set Your Location",
-    description:
-      "Add your province and city so buyers can find listings near them.",
+    description: "Add your province and city so buyers can find listings near them.",
     icon: MapPin,
     action: "/dashboard/settings",
   },
@@ -120,11 +119,7 @@ export function OnboardingWizard({ onComplete }: { onComplete?: () => void }) {
 
         {/* Action button (for steps with a destination) */}
         {"action" in step && step.action && !isLast && (
-          <Button
-            variant="outline"
-            className="mt-6"
-            onClick={handleGoToAction}
-          >
+          <Button variant="outline" className="mt-6" onClick={handleGoToAction}>
             Go to {step.title.toLowerCase()}
             <ArrowRight className="ml-2 h-4 w-4" />
           </Button>

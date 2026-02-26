@@ -124,7 +124,7 @@ describe("otpSchema", () => {
 describe("priceSchema", () => {
   it("accepts valid prices", () => {
     expect(priceSchema.safeParse(0).success).toBe(true);
-    expect(priceSchema.safeParse(100.50).success).toBe(true);
+    expect(priceSchema.safeParse(100.5).success).toBe(true);
     expect(priceSchema.safeParse(99999999).success).toBe(true);
   });
 

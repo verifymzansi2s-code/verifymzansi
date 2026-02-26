@@ -1,11 +1,6 @@
 import { z } from "zod";
 
-export const PayFastPaymentStatusSchema = z.enum([
-  "COMPLETE",
-  "FAILED",
-  "PENDING",
-  "CANCELLED",
-]);
+export const PayFastPaymentStatusSchema = z.enum(["COMPLETE", "FAILED", "PENDING", "CANCELLED"]);
 
 export const PayFastItnPayloadSchema = z
   .object({
@@ -16,16 +11,18 @@ export const PayFastItnPayloadSchema = z
     pf_payment_id: z.string().min(1).optional(),
     item_name: z.string().min(1).optional(),
     item_description: z.string().optional(),
-    amount_fee: z.string().regex(/^-?\d+(\.\d{2})$/).optional(),
-    amount_net: z.string().regex(/^-?\d+(\.\d{2})$/).optional(),
+    amount_fee: z
+      .string()
+      .regex(/^-?\d+(\.\d{2})$/)
+      .optional(),
+    amount_net: z
+      .string()
+      .regex(/^-?\d+(\.\d{2})$/)
+      .optional(),
   })
   .passthrough();
 
-export const KycWebhookStatusSchema = z.enum([
-  "approved",
-  "rejected",
-  "needs_manual_review",
-]);
+export const KycWebhookStatusSchema = z.enum(["approved", "rejected", "needs_manual_review"]);
 
 export const KycWebhookPayloadSchema = z
   .object({
@@ -59,28 +56,30 @@ export const SmsProviderResponseSchema = z.object({
   }),
 });
 
-export const EmailProviderResponseSchema = z.object({
-  data: z
-    .object({
-      id: z.string().min(1),
-    })
-    .nullable()
-    .optional(),
-  error: z
-    .object({
-      name: z.string().optional(),
-      message: z.string().min(1),
-    })
-    .nullable()
-    .optional(),
-}).superRefine((value, ctx) => {
-  if (!value.data && !value.error) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      message: "Either data or error must be present",
-    });
-  }
-});
+export const EmailProviderResponseSchema = z
+  .object({
+    data: z
+      .object({
+        id: z.string().min(1),
+      })
+      .nullable()
+      .optional(),
+    error: z
+      .object({
+        name: z.string().optional(),
+        message: z.string().min(1),
+      })
+      .nullable()
+      .optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (!value.data && !value.error) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Either data or error must be present",
+      });
+    }
+  });
 
 export type PayFastItnPayload = z.infer<typeof PayFastItnPayloadSchema>;
 export type KycWebhookPayload = z.infer<typeof KycWebhookPayloadSchema>;

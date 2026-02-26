@@ -180,10 +180,30 @@ export function DashboardKycPanel({
   // Build filter tabs with counts
   const tabs: { key: StepFilter; label: string; icon: React.ElementType; count: number }[] = [
     { key: "all", label: "All", icon: FileCheck, count: items.length },
-    { key: "id_doc", label: "ID Doc", icon: CreditCard, count: stepCounts?.id_doc ?? items.filter((i) => i.step_type === "id_doc").length },
-    { key: "selfie", label: "Selfie", icon: Camera, count: stepCounts?.selfie ?? items.filter((i) => i.step_type === "selfie").length },
-    { key: "location", label: "Location", icon: MapPin, count: stepCounts?.location ?? items.filter((i) => i.step_type === "location").length },
-    { key: "phone", label: "Phone", icon: Phone, count: stepCounts?.phone ?? items.filter((i) => i.step_type === "phone").length },
+    {
+      key: "id_doc",
+      label: "ID Doc",
+      icon: CreditCard,
+      count: stepCounts?.id_doc ?? items.filter((i) => i.step_type === "id_doc").length,
+    },
+    {
+      key: "selfie",
+      label: "Selfie",
+      icon: Camera,
+      count: stepCounts?.selfie ?? items.filter((i) => i.step_type === "selfie").length,
+    },
+    {
+      key: "location",
+      label: "Location",
+      icon: MapPin,
+      count: stepCounts?.location ?? items.filter((i) => i.step_type === "location").length,
+    },
+    {
+      key: "phone",
+      label: "Phone",
+      icon: Phone,
+      count: stepCounts?.phone ?? items.filter((i) => i.step_type === "phone").length,
+    },
   ];
 
   return (
@@ -209,7 +229,9 @@ export function DashboardKycPanel({
               {tab.count > 0 && (
                 <span
                   className={`ml-0.5 rounded-full px-1.5 py-0 text-[10px] font-bold ${
-                    isActive ? "bg-primary-foreground/20 text-primary-foreground" : "bg-background text-foreground"
+                    isActive
+                      ? "bg-primary-foreground/20 text-primary-foreground"
+                      : "bg-background text-foreground"
                   }`}
                 >
                   {tab.count}
@@ -279,10 +301,13 @@ export function DashboardKycPanel({
                                     : "border-green-300 text-green-700 bg-green-50"
                             }`}
                           >
-                            {item.risk_level} risk{item.risk_score !== null ? ` (${item.risk_score})` : ""}
+                            {item.risk_level} risk
+                            {item.risk_score !== null ? ` (${item.risk_score})` : ""}
                           </Badge>
                         )}
-                        <span className={`text-xs ${isUrgent ? "text-amber-600 font-medium" : "text-muted-foreground"}`}>
+                        <span
+                          className={`text-xs ${isUrgent ? "text-amber-600 font-medium" : "text-muted-foreground"}`}
+                        >
                           {isUrgent && <AlertTriangle className="inline h-3 w-3 mr-0.5" />}
                           waiting {formatRelativeTime(waitTime)}
                         </span>
@@ -327,7 +352,8 @@ export function DashboardKycPanel({
                             <span>
                               <span className="text-muted-foreground">Method: </span>
                               <span className="font-medium">
-                                {LOCATION_METHOD_LABELS[item.location_method] || item.location_method}
+                                {LOCATION_METHOD_LABELS[item.location_method] ||
+                                  item.location_method}
                               </span>
                             </span>
                           )}
@@ -368,16 +394,18 @@ export function DashboardKycPanel({
                     {/* Action buttons */}
                     <div className="flex-shrink-0 flex flex-col gap-1 items-end">
                       <Button
-                          asChild
-                          size="sm"
-                          variant="ghost"
-                          className="h-8 text-blue-600 hover:text-blue-700 hover:bg-blue-50 dark:hover:bg-blue-950 w-full justify-start"
+                        asChild
+                        size="sm"
+                        variant="ghost"
+                        className="h-8 text-blue-600 hover:text-blue-700 hover:bg-blue-50 dark:hover:bg-blue-950 w-full justify-start"
+                      >
+                        <Link
+                          href={`/admin/verification/evidence?stepId=${item.id}&userId=${item.user_id}`}
                         >
-                          <Link href={`/admin/verification/evidence?stepId=${item.id}&userId=${item.user_id}`}>
-                            <Eye className="h-4 w-4 mr-1.5" />
-                            Evidence
-                          </Link>
-                        </Button>
+                          <Eye className="h-4 w-4 mr-1.5" />
+                          Evidence
+                        </Link>
+                      </Button>
                       <Button
                         size="sm"
                         variant="ghost"
@@ -440,8 +468,7 @@ export function DashboardKycPanel({
                 <>
                   {STEP_LABELS[dialog.step.step_type] || dialog.step.step_type} for{" "}
                   <strong>
-                    {dialog.step.seller_display_name ||
-                      dialog.step.user_id.slice(0, 8) + "…"}
+                    {dialog.step.seller_display_name || dialog.step.user_id.slice(0, 8) + "…"}
                   </strong>
                 </>
               )}
@@ -450,9 +477,8 @@ export function DashboardKycPanel({
 
           {dialog?.decision === "approved" ? (
             <p className="text-sm text-muted-foreground">
-              This will mark the step as approved. If all 4 steps (phone, ID
-              document, selfie, location) are approved, the seller will be
-              marked as verified.
+              This will mark the step as approved. If all 4 steps (phone, ID document, selfie,
+              location) are approved, the seller will be marked as verified.
             </p>
           ) : (
             <div className="space-y-4">

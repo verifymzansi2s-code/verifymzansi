@@ -77,8 +77,6 @@ export function EvidenceViewer({ artifact }: { artifact: Artifact }) {
     };
   }, [artifact.id]);
 
-
-
   const isImage = artifact.content_type.startsWith("image/");
   const isPdf = artifact.content_type === "application/pdf";
 
@@ -111,12 +109,10 @@ export function EvidenceViewer({ artifact }: { artifact: Artifact }) {
             Evidence Viewer
           </CardTitle>
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            {isImage ? (
-              <ImageIcon className="h-3.5 w-3.5" />
-            ) : (
-              <FileText className="h-3.5 w-3.5" />
-            )}
-            <span>{artifact.step_type} — {artifact.artifact_kind}</span>
+            {isImage ? <ImageIcon className="h-3.5 w-3.5" /> : <FileText className="h-3.5 w-3.5" />}
+            <span>
+              {artifact.step_type} — {artifact.artifact_kind}
+            </span>
             <span>({formatBytes(artifact.file_size_bytes)})</span>
           </div>
         </div>
@@ -189,9 +185,7 @@ export function EvidenceViewer({ artifact }: { artifact: Artifact }) {
                   className="pointer-events-none absolute inset-0 flex items-center justify-center"
                   aria-hidden="true"
                 >
-                  <span
-                    className="select-none text-2xl font-bold tracking-widest opacity-20 text-red-500 -rotate-[30deg] whitespace-nowrap [text-shadow:0_0_4px_rgba(0,0,0,0.1)]"
-                  >
+                  <span className="select-none text-2xl font-bold tracking-widest opacity-20 text-red-500 -rotate-[30deg] whitespace-nowrap [text-shadow:0_0_4px_rgba(0,0,0,0.1)]">
                     {watermarkText}
                   </span>
                 </div>
@@ -210,9 +204,7 @@ export function EvidenceViewer({ artifact }: { artifact: Artifact }) {
                   className="pointer-events-none absolute inset-0 flex items-center justify-center"
                   aria-hidden="true"
                 >
-                  <span
-                    className="select-none text-2xl font-bold tracking-widest opacity-20 text-red-500 -rotate-[30deg] whitespace-nowrap [text-shadow:0_0_4px_rgba(0,0,0,0.1)]"
-                  >
+                  <span className="select-none text-2xl font-bold tracking-widest opacity-20 text-red-500 -rotate-[30deg] whitespace-nowrap [text-shadow:0_0_4px_rgba(0,0,0,0.1)]">
                     {watermarkText}
                   </span>
                 </div>

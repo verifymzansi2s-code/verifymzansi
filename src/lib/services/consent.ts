@@ -25,7 +25,9 @@ interface ConsentUpdate {
  * Upsert a POPIA consent record and log an audit event.
  * @param update - The user ID, purpose, and granted status.
  */
-export async function updateConsent(update: ConsentUpdate): Promise<{ success: boolean; error?: string }> {
+export async function updateConsent(
+  update: ConsentUpdate
+): Promise<{ success: boolean; error?: string }> {
   try {
     const supabase = createAdminClient();
 
@@ -40,7 +42,11 @@ export async function updateConsent(update: ConsentUpdate): Promise<{ success: b
     );
 
     if (error) {
-      log.error("Failed to upsert consent record", { error: error.message, userId: update.userId, purpose: update.purpose });
+      log.error("Failed to upsert consent record", {
+        error: error.message,
+        userId: update.userId,
+        purpose: update.purpose,
+      });
       return { success: false, error: error.message };
     }
 
@@ -53,7 +59,9 @@ export async function updateConsent(update: ConsentUpdate): Promise<{ success: b
 
     return { success: true };
   } catch (err) {
-    log.error("Consent update exception", { error: err instanceof Error ? err.message : "Unknown error" });
+    log.error("Consent update exception", {
+      error: err instanceof Error ? err.message : "Unknown error",
+    });
     return { success: false, error: "Failed to update consent" };
   }
 }
@@ -62,9 +70,7 @@ export async function updateConsent(update: ConsentUpdate): Promise<{ success: b
  * Retrieve all consent records for a user, falling back to safe defaults.
  * All purposes default to `false` (POPIA: explicit opt-in required).
  */
-export async function getConsents(
-  userId: string
-): Promise<Record<ConsentPurpose, boolean>> {
+export async function getConsents(userId: string): Promise<Record<ConsentPurpose, boolean>> {
   const supabase = createAdminClient();
 
   const { data } = await supabase

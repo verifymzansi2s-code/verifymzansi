@@ -39,8 +39,7 @@ export const useMarketplaceStore = create<MarketplaceState>((set) => ({
   page: 1,
   isSearching: false,
 
-  setActiveArea: (activeArea) =>
-    set({ activeArea, filters: { ...defaultFilters }, page: 1 }),
+  setActiveArea: (activeArea) => set({ activeArea, filters: { ...defaultFilters }, page: 1 }),
   setFilter: (key, value) =>
     set((state) => {
       const next = { ...state.filters, [key]: value };

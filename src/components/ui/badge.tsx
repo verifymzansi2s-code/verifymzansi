@@ -7,8 +7,7 @@ const badgeVariants = cva(
   {
     variants: {
       variant: {
-        default:
-          "border-transparent bg-primary text-primary-foreground hover:bg-primary/80",
+        default: "border-transparent bg-primary text-primary-foreground hover:bg-primary/80",
         secondary:
           "border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/80",
         destructive:
@@ -20,10 +19,8 @@ const badgeVariants = cva(
         "business-ads": "area-business-ads border",
         // Status badges
         live: "border-transparent bg-brand-green-100 text-brand-green-800",
-        pending:
-          "border-transparent bg-brand-gold-100 text-brand-gold-800",
-        rejected:
-          "border-transparent bg-brand-red-100 text-brand-red-800",
+        pending: "border-transparent bg-brand-gold-100 text-brand-gold-800",
+        rejected: "border-transparent bg-brand-red-100 text-brand-red-800",
         draft: "border-transparent bg-warm-100 text-warm-600",
       },
     },
@@ -34,13 +31,10 @@ const badgeVariants = cva(
 );
 
 export interface BadgeProps
-  extends React.HTMLAttributes<HTMLDivElement>,
-    VariantProps<typeof badgeVariants> {}
+  extends React.HTMLAttributes<HTMLDivElement>, VariantProps<typeof badgeVariants> {}
 
 function Badge({ className, variant, ...props }: BadgeProps) {
-  return (
-    <div className={cn(badgeVariants({ variant }), className)} {...props} />
-  );
+  return <div className={cn(badgeVariants({ variant }), className)} {...props} />;
 }
 
 export { Badge, badgeVariants };

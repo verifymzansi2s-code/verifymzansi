@@ -60,10 +60,7 @@ describe("turnstile verification", () => {
     });
 
     it("handles fetch exceptions", async () => {
-      vi.stubGlobal(
-        "fetch",
-        vi.fn().mockRejectedValue(new Error("Network error"))
-      );
+      vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Network error")));
 
       const result = await verifyTurnstileToken({ token: "test" });
       expect(result.success).toBe(false);
@@ -82,9 +79,9 @@ describe("turnstile verification", () => {
       vi.stubEnv("TURNSTILE_SECRET_KEY", "");
       vi.stubEnv("NODE_ENV", "production");
 
-      await expect(
-        verifyTurnstileToken({ token: "test" })
-      ).rejects.toThrow("Turnstile secret key not configured");
+      await expect(verifyTurnstileToken({ token: "test" })).rejects.toThrow(
+        "Turnstile secret key not configured"
+      );
     });
 
     it("sends remote IP when provided", async () => {
@@ -110,9 +107,7 @@ describe("turnstile verification", () => {
 
   describe("requireValidTurnstile", () => {
     it("throws when token is missing", async () => {
-      await expect(requireValidTurnstile(undefined)).rejects.toThrow(
-        "CAPTCHA token missing"
-      );
+      await expect(requireValidTurnstile(undefined)).rejects.toThrow("CAPTCHA token missing");
     });
 
     it("throws when token fails verification", async () => {
@@ -128,9 +123,7 @@ describe("turnstile verification", () => {
         })
       );
 
-      await expect(requireValidTurnstile("expired-token")).rejects.toThrow(
-        "timeout-or-duplicate"
-      );
+      await expect(requireValidTurnstile("expired-token")).rejects.toThrow("timeout-or-duplicate");
     });
 
     it("resolves for valid token", async () => {

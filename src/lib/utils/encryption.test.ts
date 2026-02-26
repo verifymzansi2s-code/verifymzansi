@@ -85,9 +85,7 @@ describe("encryption", () => {
     it("throws when KYC_ENCRYPTION_KEY is not set", async () => {
       vi.stubEnv("KYC_ENCRYPTION_KEY", "");
 
-      await expect(encryptData(Buffer.from("test"))).rejects.toThrow(
-        "KYC_ENCRYPTION_KEY"
-      );
+      await expect(encryptData(Buffer.from("test"))).rejects.toThrow("KYC_ENCRYPTION_KEY");
     });
 
     it("throws when key is wrong length", async () => {

@@ -28,7 +28,7 @@ export function useDebounceValue<T>(value: T, delayMs = 300): T {
  */
 export function useDebouncedCallback<Args extends unknown[]>(
   callback: (...args: Args) => void,
-  delayMs = 300,
+  delayMs = 300
 ): (...args: Args) => void {
   const callbackRef = useRef(callback);
 
@@ -52,6 +52,6 @@ export function useDebouncedCallback<Args extends unknown[]>(
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => callbackRef.current(...args), delayMs);
     },
-    [delayMs],
+    [delayMs]
   );
 }

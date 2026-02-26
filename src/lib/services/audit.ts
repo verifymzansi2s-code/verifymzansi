@@ -99,10 +99,13 @@ export async function logAuditEvent(entry: AuditLogEntry): Promise<void> {
         failureCount: auditFailureCount,
       });
       if (auditFailureCount >= AUDIT_FAILURE_ALERT_THRESHOLD) {
-        log.error("CRITICAL: Audit failure threshold exceeded — POPIA compliance at risk. Investigate immediately.", {
-          failureCount: auditFailureCount,
-          threshold: AUDIT_FAILURE_ALERT_THRESHOLD,
-        });
+        log.error(
+          "CRITICAL: Audit failure threshold exceeded — POPIA compliance at risk. Investigate immediately.",
+          {
+            failureCount: auditFailureCount,
+            threshold: AUDIT_FAILURE_ALERT_THRESHOLD,
+          }
+        );
       }
     }
   } catch (err) {
@@ -113,10 +116,13 @@ export async function logAuditEvent(entry: AuditLogEntry): Promise<void> {
       failureCount: auditFailureCount,
     });
     if (auditFailureCount >= AUDIT_FAILURE_ALERT_THRESHOLD) {
-      log.error("CRITICAL: Audit failure threshold exceeded — POPIA compliance at risk. Investigate immediately.", {
-        failureCount: auditFailureCount,
-        threshold: AUDIT_FAILURE_ALERT_THRESHOLD,
-      });
+      log.error(
+        "CRITICAL: Audit failure threshold exceeded — POPIA compliance at risk. Investigate immediately.",
+        {
+          failureCount: auditFailureCount,
+          threshold: AUDIT_FAILURE_ALERT_THRESHOLD,
+        }
+      );
     }
   }
 }

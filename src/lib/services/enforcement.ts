@@ -71,7 +71,9 @@ export async function enforceAction(params: EnforceParams) {
       area: params.area || "MZANSI_MARKET",
     });
   } catch (insertErr) {
-    throw new Error(`Failed to record moderation action: ${insertErr instanceof Error ? insertErr.message : "Unknown error"}`);
+    throw new Error(
+      `Failed to record moderation action: ${insertErr instanceof Error ? insertErr.message : "Unknown error"}`
+    );
   }
 
   // If banned, hide all content across all marketplace areas
@@ -79,24 +81,43 @@ export async function enforceAction(params: EnforceParams) {
     const hideResults = await Promise.all([
       supabase.from("listings").update({ status: "hidden" }).eq("seller_id", params.sellerId),
       supabase.from("storefronts").update({ status: "hidden" }).eq("seller_id", params.sellerId),
-      supabase.from("business_profiles").update({ status: "hidden" }).eq("seller_id", params.sellerId),
+      supabase
+        .from("business_profiles")
+        .update({ status: "hidden" })
+        .eq("seller_id", params.sellerId),
     ]);
     const hideErrors = hideResults.filter((r) => r.error);
     if (hideErrors.length > 0) {
-      log.error("Failed to hide some content on ban", { errors: hideErrors.map((r) => r.error?.message) });
+      log.error("Failed to hide some content on ban", {
+        errors: hideErrors.map((r) => r.error?.message),
+      });
     }
   }
 
   // If suspended, hide live content temporarily across all areas
   if (params.action === "suspend") {
     const suspendResults = await Promise.all([
-      supabase.from("listings").update({ status: "hidden" }).eq("seller_id", params.sellerId).eq("status", "live"),
-      supabase.from("storefronts").update({ status: "hidden" }).eq("seller_id", params.sellerId).eq("status", "live"),
-      supabase.from("business_profiles").update({ status: "hidden" }).eq("seller_id", params.sellerId).eq("status", "live"),
+      supabase
+        .from("listings")
+        .update({ status: "hidden" })
+        .eq("seller_id", params.sellerId)
+        .eq("status", "live"),
+      supabase
+        .from("storefronts")
+        .update({ status: "hidden" })
+        .eq("seller_id", params.sellerId)
+        .eq("status", "live"),
+      supabase
+        .from("business_profiles")
+        .update({ status: "hidden" })
+        .eq("seller_id", params.sellerId)
+        .eq("status", "live"),
     ]);
     const suspendErrors = suspendResults.filter((r) => r.error);
     if (suspendErrors.length > 0) {
-      log.error("Failed to hide some content on suspend", { errors: suspendErrors.map((r) => r.error?.message) });
+      log.error("Failed to hide some content on suspend", {
+        errors: suspendErrors.map((r) => r.error?.message),
+      });
     }
   }
 
@@ -104,7 +125,10 @@ export async function enforceAction(params: EnforceParams) {
   // We use the previousStatus (read BEFORE the update) to verify they were actually banned/suspended.
   // We only restore content that was hidden AFTER the most recent ban/suspend action
   // to avoid restoring content that was hidden by the seller or by prior moderation.
-  if (params.action === "unban" && (previousStatus === "banned" || previousStatus === "suspended")) {
+  if (
+    params.action === "unban" &&
+    (previousStatus === "banned" || previousStatus === "suspended")
+  ) {
     // Find the timestamp of the most recent ban/suspend action for this seller
     const { data: lastAction } = await supabase
       .from("moderation_actions")
@@ -119,13 +143,30 @@ export async function enforceAction(params: EnforceParams) {
 
     // Only restore content that was updated (hidden) after the ban/suspend action
     const restoreResults = await Promise.all([
-      supabase.from("listings").update({ status: "live" }).eq("seller_id", params.sellerId).eq("status", "hidden").gte("updated_at", hiddenSince),
-      supabase.from("storefronts").update({ status: "live" }).eq("seller_id", params.sellerId).eq("status", "hidden").gte("updated_at", hiddenSince),
-      supabase.from("business_profiles").update({ status: "live" }).eq("seller_id", params.sellerId).eq("status", "hidden").gte("updated_at", hiddenSince),
+      supabase
+        .from("listings")
+        .update({ status: "live" })
+        .eq("seller_id", params.sellerId)
+        .eq("status", "hidden")
+        .gte("updated_at", hiddenSince),
+      supabase
+        .from("storefronts")
+        .update({ status: "live" })
+        .eq("seller_id", params.sellerId)
+        .eq("status", "hidden")
+        .gte("updated_at", hiddenSince),
+      supabase
+        .from("business_profiles")
+        .update({ status: "live" })
+        .eq("seller_id", params.sellerId)
+        .eq("status", "hidden")
+        .gte("updated_at", hiddenSince),
     ]);
     const restoreErrors = restoreResults.filter((r) => r.error);
     if (restoreErrors.length > 0) {
-      log.error("Failed to restore some content on unban", { errors: restoreErrors.map((r) => r.error?.message) });
+      log.error("Failed to restore some content on unban", {
+        errors: restoreErrors.map((r) => r.error?.message),
+      });
     }
   }
 

@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  getEntitlements,
-  canCreateListing,
-  canBoost,
-  getPlan,
-} from "./entitlements";
+import { getEntitlements, canCreateListing, canBoost, getPlan } from "./entitlements";
 
 describe("entitlements service", () => {
   describe("getPlan", () => {

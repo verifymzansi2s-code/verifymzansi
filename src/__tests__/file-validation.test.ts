@@ -10,7 +10,9 @@ describe("File Validation", () => {
   // All test buffers must be >= 12 bytes (the minimum required by detectMimeFromMagicBytes)
   function padded(bytes: number[]): Uint8Array {
     const buf = new Uint8Array(12);
-    bytes.forEach((b, i) => { buf[i] = b; });
+    bytes.forEach((b, i) => {
+      buf[i] = b;
+    });
     return buf;
   }
 
@@ -28,9 +30,18 @@ describe("File Validation", () => {
     it("detects WebP", () => {
       // RIFF....WEBP
       const buf = new Uint8Array([
-        0x52, 0x49, 0x46, 0x46, // RIFF
-        0x00, 0x00, 0x00, 0x00, // size
-        0x57, 0x45, 0x42, 0x50, // WEBP
+        0x52,
+        0x49,
+        0x46,
+        0x46, // RIFF
+        0x00,
+        0x00,
+        0x00,
+        0x00, // size
+        0x57,
+        0x45,
+        0x42,
+        0x50, // WEBP
       ]);
       expect(detectMimeFromMagicBytes(buf)).toBe("image/webp");
     });

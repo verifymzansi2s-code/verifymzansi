@@ -40,9 +40,7 @@ describe("buildLoginUrl", () => {
   });
 
   it("appends returnUrl parameter", () => {
-    expect(buildLoginUrl("/dashboard")).toBe(
-      "/login?returnUrl=%2Fdashboard"
-    );
+    expect(buildLoginUrl("/dashboard")).toBe("/login?returnUrl=%2Fdashboard");
   });
 
   it("sanitizes dangerous returnUrls", () => {

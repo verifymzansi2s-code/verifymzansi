@@ -9,9 +9,7 @@ interface VerificationAlertBannerProps {
  * Prominent alert banner shown on admin pages when verification
  * requests are awaiting review. Server-rendered.
  */
-export function VerificationAlertBanner({
-  pendingCount,
-}: VerificationAlertBannerProps) {
+export function VerificationAlertBanner({ pendingCount }: VerificationAlertBannerProps) {
   if (pendingCount <= 0) return null;
 
   return (
@@ -25,9 +23,8 @@ export function VerificationAlertBanner({
             Verification Requests Pending
           </h3>
           <p className="text-sm text-amber-700 dark:text-amber-300 mt-0.5">
-            {pendingCount} verification{" "}
-            {pendingCount === 1 ? "request" : "requests"} awaiting review.
-            Review promptly to maintain seller trust.
+            {pendingCount} verification {pendingCount === 1 ? "request" : "requests"} awaiting
+            review. Review promptly to maintain seller trust.
           </p>
         </div>
         <Link

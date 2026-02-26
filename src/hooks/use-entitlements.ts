@@ -21,10 +21,7 @@ export function useEntitlements(
   planTier: PlanTier = "basic",
   area: MarketplaceArea = "MZANSI_MARKET"
 ) {
-  const entitlements = useMemo(
-    () => getEntitlements(planTier, area),
-    [planTier, area]
-  );
+  const entitlements = useMemo(() => getEntitlements(planTier, area), [planTier, area]);
 
   return {
     planTier,

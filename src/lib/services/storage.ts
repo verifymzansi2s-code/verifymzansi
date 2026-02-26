@@ -1,4 +1,9 @@
-import { S3Client, PutObjectCommand, DeleteObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
+import {
+  S3Client,
+  PutObjectCommand,
+  DeleteObjectCommand,
+  GetObjectCommand,
+} from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { encryptFile, decryptFile } from "@/lib/utils/encryption";
 import crypto from "crypto";
@@ -102,11 +107,7 @@ export async function uploadToR2(params: UploadParams): Promise<UploadResult> {
 /**
  * Generate a unique key for uploaded files.
  */
-export function generateStorageKey(
-  prefix: string,
-  sellerId: string,
-  filename: string
-): string {
+export function generateStorageKey(prefix: string, sellerId: string, filename: string): string {
   // Sanitize inputs to prevent path traversal in R2 keys.
   // Only allow UUID-safe characters (alphanumeric, hyphens, underscores, slashes for prefix).
   const safePrefix = prefix.replace(/[^a-zA-Z0-9/_-]/g, "");
@@ -126,10 +127,7 @@ export function generateStorageKey(
 /**
  * Delete a file from R2.
  */
-export async function deleteFromR2(
-  bucket: string,
-  key: string
-): Promise<void> {
+export async function deleteFromR2(bucket: string, key: string): Promise<void> {
   const client = getR2Client();
 
   const command = new DeleteObjectCommand({
@@ -186,7 +184,7 @@ export async function generatePresignedDownloadUrl(
 /**
  * Upload an encrypted KYC document to the private R2 bucket.
  * Documents are encrypted before upload for POPIA compliance.
- * 
+ *
  * @param file - The KYC document file
  * @param sellerId - The seller's profile ID
  * @param docType - Type of document (e.g., "id_document", "selfie_id", "proof_location")
@@ -198,13 +196,13 @@ export async function uploadKycDocument(
   docType: string
 ): Promise<UploadResult> {
   const privateBucket = process.env.R2_PRIVATE_BUCKET || "verifymzansi-private";
-  
+
   // Encrypt file before upload
   const encryptedBuffer = await encryptFile(file);
-  
+
   // Generate storage key
   const key = generateStorageKey(`kyc/${docType}`, sellerId, "encrypted.bin");
-  
+
   const client = getR2Client();
   const command = new PutObjectCommand({
     Bucket: privateBucket,
@@ -229,14 +227,14 @@ export async function uploadKycDocument(
 /**
  * Download and decrypt a KYC document from the private R2 bucket.
  * Only for use by authorized admin/reviewer endpoints.
- * 
+ *
  * @param key - The storage key from database
  * @returns Decrypted file buffer
  */
 export async function downloadKycDocument(key: string): Promise<Buffer> {
   assertSafeStorageKey(key);
   const privateBucket = process.env.R2_PRIVATE_BUCKET || "verifymzansi-private";
-  
+
   const client = getR2Client();
   const command = new GetObjectCommand({
     Bucket: privateBucket,
@@ -244,7 +242,7 @@ export async function downloadKycDocument(key: string): Promise<Buffer> {
   });
 
   const response = await client.send(command);
-  
+
   if (!response.Body) {
     throw new Error("Failed to download KYC document");
   }
@@ -259,15 +257,12 @@ export async function downloadKycDocument(key: string): Promise<Buffer> {
 /**
  * Generate a temporary presigned URL for admin to view encrypted KYC document.
  * The URL expires quickly and requires decryption client-side or via API.
- * 
+ *
  * @param key - The storage key from database
  * @param expiresIn - Expiry time in seconds (default: 15 minutes for security)
  * @returns Presigned download URL
  */
-export async function getKycDocumentViewUrl(
-  key: string,
-  expiresIn: number = 900
-): Promise<string> {
+export async function getKycDocumentViewUrl(key: string, expiresIn: number = 900): Promise<string> {
   assertSafeStorageKey(key);
   const privateBucket = process.env.R2_PRIVATE_BUCKET || "verifymzansi-private";
   return generatePresignedDownloadUrl(privateBucket, key, expiresIn);

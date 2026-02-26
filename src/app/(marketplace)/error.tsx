@@ -23,12 +23,9 @@ export default function MarketplaceError({
       <main className="flex-1 flex flex-col items-center justify-center gap-6 px-4 text-center">
         <AlertTriangle className="h-10 w-10 text-destructive" />
         <div className="space-y-2">
-          <h1 className="text-xl font-display font-bold">
-            Failed to load marketplace
-          </h1>
+          <h1 className="text-xl font-display font-bold">Failed to load marketplace</h1>
           <p className="text-muted-foreground max-w-md">
-            We couldn&apos;t load the page. This may be a temporary issue —
-            please try again.
+            We couldn&apos;t load the page. This may be a temporary issue — please try again.
           </p>
         </div>
         <div className="flex gap-3">

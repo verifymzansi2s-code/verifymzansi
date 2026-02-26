@@ -52,144 +52,141 @@ export function MzansiMarketGrid() {
   const [, startTransition] = useTransition();
   const fetchGenRef = useRef(0);
 
-  const fetchListings = useCallback(async (gen: number) => {
-    setLoading(true);
-    const supabase = createClient();
+  const fetchListings = useCallback(
+    async (gen: number) => {
+      setLoading(true);
+      const supabase = createClient();
 
-    /* ── Build the query ─────────────────────────────────────── */
-    let query = supabase
-      .from("listings")
-      .select(
-        `id, title, price_cents, price_negotiable, location_province,
+      /* ── Build the query ─────────────────────────────────────── */
+      let query = supabase
+        .from("listings")
+        .select(
+          `id, title, price_cents, price_negotiable, location_province,
          location_city, category, attributes, created_at, photos, videos,
          boost_until, featured, seller_id`,
-        { count: "exact" }
-      )
-      .eq("status", "live")
-      .eq("area", "MZANSI_MARKET");
+          { count: "exact" }
+        )
+        .eq("status", "live")
+        .eq("area", "MZANSI_MARKET");
 
-    // Category filter
-    if (filters.category) {
-      query = query.eq("category", mapListingCategory(filters.category));
-    }
+      // Category filter
+      if (filters.category) {
+        query = query.eq("category", mapListingCategory(filters.category));
+      }
 
-    // Province filter
-    if (filters.province) {
-      query = query.eq("location_province", filters.province);
-    }
+      // Province filter
+      if (filters.province) {
+        query = query.eq("location_province", filters.province);
+      }
 
-    // City filter
-    if (filters.city) {
-      query = query.eq("location_city", filters.city);
-    }
+      // City filter
+      if (filters.city) {
+        query = query.eq("location_city", filters.city);
+      }
 
-    // Price range (values in ZAR from UI → convert to cents for DB)
-    if (filters.priceMin) {
-      query = query.gte("price_cents", filters.priceMin * 100);
-    }
-    if (filters.priceMax) {
-      query = query.lte("price_cents", filters.priceMax * 100);
-    }
+      // Price range (values in ZAR from UI → convert to cents for DB)
+      if (filters.priceMin) {
+        query = query.gte("price_cents", filters.priceMin * 100);
+      }
+      if (filters.priceMax) {
+        query = query.lte("price_cents", filters.priceMax * 100);
+      }
 
-    // Condition filter (stored in attributes JSON)
-    if (filters.condition) {
-      query = query.eq("attributes->>condition", filters.condition);
-    }
+      // Condition filter (stored in attributes JSON)
+      if (filters.condition) {
+        query = query.eq("attributes->>condition", filters.condition);
+      }
 
-    // Text search
-    if (filters.query?.trim()) {
-      query = query.ilike("title", `%${filters.query.trim()}%`);
-    }
+      // Text search
+      if (filters.query?.trim()) {
+        query = query.ilike("title", `%${filters.query.trim()}%`);
+      }
 
-    // Dynamic attribute filters
-    for (const [key, val] of Object.entries(filters.attributes)) {
-      if (val !== undefined && val !== "") {
-        if (typeof val === "boolean") {
-          query = query.eq(`attributes->>${key}`, String(val));
-        } else {
-          query = query.eq(`attributes->>${key}`, val);
+      // Dynamic attribute filters
+      for (const [key, val] of Object.entries(filters.attributes)) {
+        if (val !== undefined && val !== "") {
+          if (typeof val === "boolean") {
+            query = query.eq(`attributes->>${key}`, String(val));
+          } else {
+            query = query.eq(`attributes->>${key}`, val);
+          }
         }
       }
-    }
 
-    // Sorting
-    switch (filters.sort) {
-      case "price_asc":
-        query = query.order("price_cents", { ascending: true });
-        break;
-      case "price_desc":
-        query = query.order("price_cents", { ascending: false });
-        break;
-      case "popular":
-        query = query
-          .order("featured", { ascending: false })
-          .order("boost_until", { ascending: false, nullsFirst: false });
-        break;
-      case "newest":
-      default:
-        query = query
-          .order("featured", { ascending: false })
-          .order("created_at", { ascending: false });
-        break;
-    }
-
-    // Pagination
-    const from = (page - 1) * PAGE_SIZE;
-    query = query.range(from, from + PAGE_SIZE - 1);
-
-    const { data, error, count } = await query;
-
-    if (error) {
-      if (error.code === "PGRST205") {
-        console.warn(
-          "Listing fetch schema cache issue:",
-          error.message,
-          error.code
-        );
-      } else {
-        console.error(
-          "Listing fetch error:",
-          JSON.stringify(error, null, 2),
-          error.message,
-          error.code
-        );
+      // Sorting
+      switch (filters.sort) {
+        case "price_asc":
+          query = query.order("price_cents", { ascending: true });
+          break;
+        case "price_desc":
+          query = query.order("price_cents", { ascending: false });
+          break;
+        case "popular":
+          query = query
+            .order("featured", { ascending: false })
+            .order("boost_until", { ascending: false, nullsFirst: false });
+          break;
+        case "newest":
+        default:
+          query = query
+            .order("featured", { ascending: false })
+            .order("created_at", { ascending: false });
+          break;
       }
-      setFetchError({
-        code: error.code ?? null,
-        message: error.message ?? "Failed to load listings.",
-      });
-      setListings([]);
-      setTotalCount(0);
+
+      // Pagination
+      const from = (page - 1) * PAGE_SIZE;
+      query = query.range(from, from + PAGE_SIZE - 1);
+
+      const { data, error, count } = await query;
+
+      if (error) {
+        if (error.code === "PGRST205") {
+          console.warn("Listing fetch schema cache issue:", error.message, error.code);
+        } else {
+          console.error(
+            "Listing fetch error:",
+            JSON.stringify(error, null, 2),
+            error.message,
+            error.code
+          );
+        }
+        setFetchError({
+          code: error.code ?? null,
+          message: error.message ?? "Failed to load listings.",
+        });
+        setListings([]);
+        setTotalCount(0);
+        setLoading(false);
+        return;
+      }
+
+      const items = data ?? [];
+
+      // Guard: if a newer fetch has started, discard this stale result
+      if (gen !== fetchGenRef.current) return;
+
+      setFetchError(null);
+      setTotalCount(count ?? 0);
+
+      /* ── Batch-fetch seller profiles ─────────────────────────── */
+      if (items.length > 0) {
+        const sellerIds = Array.from(new Set(items.map((l: ListingRow) => l.seller_id)));
+        const { data: sellerData } = await supabase
+          .from("seller_profiles")
+          .select("user_id, display_name, seller_verification_status")
+          .in("user_id", sellerIds);
+
+        setSellers(new Map((sellerData ?? []).map((s: SellerRow) => [s.user_id, s] as const)));
+      } else {
+        setSellers(new Map());
+      }
+
+      setListings(items);
       setLoading(false);
-      return;
-    }
-
-    const items = data ?? [];
-
-    // Guard: if a newer fetch has started, discard this stale result
-    if (gen !== fetchGenRef.current) return;
-
-    setFetchError(null);
-    setTotalCount(count ?? 0);
-
-    /* ── Batch-fetch seller profiles ─────────────────────────── */
-    if (items.length > 0) {
-      const sellerIds = Array.from(new Set(items.map((l: ListingRow) => l.seller_id)));
-      const { data: sellerData } = await supabase
-        .from("seller_profiles")
-        .select("user_id, display_name, seller_verification_status")
-        .in("user_id", sellerIds);
-
-      setSellers(
-        new Map((sellerData ?? []).map((s: SellerRow) => [s.user_id, s] as const))
-      );
-    } else {
-      setSellers(new Map());
-    }
-
-    setListings(items);
-    setLoading(false);
-  }, [filters, page]);
+    },
+    [filters, page]
+  );
 
   // Re-fetch when filters or page change (with stale-request guard)
   useEffect(() => {
@@ -312,10 +309,12 @@ export function MzansiMarketGrid() {
       {/* Result summary */}
       <div className="flex items-center justify-between">
         <p className="text-sm text-muted-foreground">
-          <span className="font-medium text-foreground">{totalCount}</span> listing{totalCount !== 1 ? "s" : ""} found
+          <span className="font-medium text-foreground">{totalCount}</span> listing
+          {totalCount !== 1 ? "s" : ""} found
           {activeFilterCount > 0 && (
             <span className="ml-1.5">
-              · <span className="text-brand-green font-medium">{activeFilterCount}</span> filter{activeFilterCount !== 1 ? "s" : ""} active
+              · <span className="text-brand-green font-medium">{activeFilterCount}</span> filter
+              {activeFilterCount !== 1 ? "s" : ""} active
             </span>
           )}
         </p>
@@ -324,7 +323,9 @@ export function MzansiMarketGrid() {
       {/* Listing cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
         {listings.map((listing, index) => {
-          const videoUrl = listing.videos?.[0] || listing.photos?.find((url: string) => url.match(/\.(mp4|webm|ogg)(\?.*)?$/i));
+          const videoUrl =
+            listing.videos?.[0] ||
+            listing.photos?.find((url: string) => url.match(/\.(mp4|webm|ogg)(\?.*)?$/i));
           const displayUrl = videoUrl || listing.photos?.[0];
           const seller = sellers.get(listing.seller_id);
           const trustLevel = computeTrustLevel(
@@ -336,14 +337,16 @@ export function MzansiMarketGrid() {
 
           // Check if listing is new (within 24 hours)
           const _isNew =
-            new Date().getTime() - new Date(listing.created_at).getTime() <
-            24 * 60 * 60 * 1000;
+            new Date().getTime() - new Date(listing.created_at).getTime() < 24 * 60 * 60 * 1000;
 
           return (
             <div
               key={listing.id}
               className="animate-in fade-in slide-in-from-bottom-2 fill-mode-both"
-              style={{ animationDelay: `${Math.min(index * 50, 400)}ms`, animationDuration: "400ms" }}
+              style={{
+                animationDelay: `${Math.min(index * 50, 400)}ms`,
+                animationDuration: "400ms",
+              }}
             >
               <ListingCard
                 id={listing.id}

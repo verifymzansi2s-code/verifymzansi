@@ -36,10 +36,7 @@ export async function POST(request: NextRequest) {
 
     const body = await parseJsonRequest(request);
     if (!body) {
-      return NextResponse.json(
-        { error: "Invalid JSON payload" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "Invalid JSON payload" }, { status: 400 });
     }
 
     const parsed = verificationLocationSubmitSchema.safeParse(body);
@@ -58,17 +55,11 @@ export async function POST(request: NextRequest) {
       .maybeSingle();
 
     if (profileError) {
-      return NextResponse.json(
-        { error: "Failed to load seller profile" },
-        { status: 500 }
-      );
+      return NextResponse.json({ error: "Failed to load seller profile" }, { status: 500 });
     }
 
     if (!profile) {
-      return NextResponse.json(
-        { error: "Seller profile not found" },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: "Seller profile not found" }, { status: 404 });
     }
 
     const { province, city } = parsed.data;
@@ -82,25 +73,20 @@ export async function POST(request: NextRequest) {
       .eq("id", profile.id);
 
     if (profileUpdateError) {
-      return NextResponse.json(
-        { error: "Failed to save location" },
-        { status: 500 }
-      );
+      return NextResponse.json({ error: "Failed to save location" }, { status: 500 });
     }
 
-    const { error: stepUpsertError } = await admin
-      .from("verification_steps")
-      .upsert(
-        {
-          user_id: user.id,
-          step_type: "location",
-          status: "pending",
-          submitted_at: new Date().toISOString(),
-          location_province: province,
-          location_city: city,
-        },
-        { onConflict: "user_id,step_type" }
-      );
+    const { error: stepUpsertError } = await admin.from("verification_steps").upsert(
+      {
+        user_id: user.id,
+        step_type: "location",
+        status: "pending",
+        submitted_at: new Date().toISOString(),
+        location_province: province,
+        location_city: city,
+      },
+      { onConflict: "user_id,step_type" }
+    );
 
     if (stepUpsertError) {
       return NextResponse.json(
@@ -111,9 +97,6 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ success: true });
   } catch {
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

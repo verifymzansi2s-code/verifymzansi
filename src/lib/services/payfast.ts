@@ -94,16 +94,19 @@ export function buildPayFastCheckoutUrl(params: PayFastCheckoutParams): string {
 /**
  * Verify PayFast ITN signature.
  */
-export function verifyPayFastSignature(
-  data: Record<string, string>,
-  passphrase?: string
-): boolean {
+export function verifyPayFastSignature(data: Record<string, string>, passphrase?: string): boolean {
   // Safety: never allow sandbox mode in production
   if (env("PAYFAST_SANDBOX") === "true" && env("NODE_ENV") === "production") {
-    throw new Error("PAYFAST_SANDBOX=true is not allowed in production. This is a configuration error.");
+    throw new Error(
+      "PAYFAST_SANDBOX=true is not allowed in production. This is a configuration error."
+    );
   }
 
-  if (env("NODE_ENV") === "development" && env("PAYFAST_SANDBOX") === "true" && data.signature === "mock_signature_skipped_in_dev") {
+  if (
+    env("NODE_ENV") === "development" &&
+    env("PAYFAST_SANDBOX") === "true" &&
+    data.signature === "mock_signature_skipped_in_dev"
+  ) {
     // MD5 is PayFast-mandated (accepted business risk). Mock signature only in dev+sandbox.
     log.warn("Mock signature accepted — dev+sandbox mode only");
     return true;
@@ -127,10 +130,7 @@ export function verifyPayFastSignature(
     : signatureString;
 
   // Generate expected signature
-  const expectedSignature = crypto
-    .createHash("md5")
-    .update(signatureData)
-    .digest("hex");
+  const expectedSignature = crypto.createHash("md5").update(signatureData).digest("hex");
 
   // Use timing-safe comparison to prevent side-channel attacks
   const expectedBuf = Buffer.from(expectedSignature, "utf8");

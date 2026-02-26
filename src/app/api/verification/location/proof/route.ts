@@ -23,16 +23,11 @@ export async function POST(request: NextRequest) {
   try {
     const allowDevFallback = isStrictLocalDevelopmentRequest(request);
     const hasStorageSecrets = Boolean(
-      process.env.R2_ACCOUNT_ID &&
-      process.env.R2_ACCESS_KEY_ID &&
-      process.env.R2_SECRET_ACCESS_KEY
+      process.env.R2_ACCOUNT_ID && process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY
     );
 
     if (process.env.NODE_ENV === "production" && !hasStorageSecrets) {
-      return NextResponse.json(
-        { error: "Proof upload temporarily unavailable" },
-        { status: 503 }
-      );
+      return NextResponse.json({ error: "Proof upload temporarily unavailable" }, { status: 503 });
     }
 
     // Auth check
@@ -62,17 +57,11 @@ export async function POST(request: NextRequest) {
     const city = formData.get("city") as string | null;
 
     if (!file) {
-      return NextResponse.json(
-        { error: "File is required" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "File is required" }, { status: 400 });
     }
 
     if (!province || !city) {
-      return NextResponse.json(
-        { error: "Province and city are required" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "Province and city are required" }, { status: 400 });
     }
 
     // Validate province
@@ -87,17 +76,11 @@ export async function POST(request: NextRequest) {
     // Validate file (images + PDF allowed for proof of address)
     const fileValidation = validateUploadedFile(file, { allowPdf: true });
     if (!fileValidation.valid) {
-      return NextResponse.json(
-        { error: fileValidation.error },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: fileValidation.error }, { status: 400 });
     }
 
     if (file.size > MAX_FILE_SIZE_BYTES) {
-      return NextResponse.json(
-        { error: "File size exceeds 5 MB limit" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "File size exceeds 5 MB limit" }, { status: 400 });
     }
 
     // Magic byte validation
@@ -124,10 +107,7 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (!profile) {
-      return NextResponse.json(
-        { error: "Seller profile not found" },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: "Seller profile not found" }, { status: 404 });
     }
 
     // Upload encrypted file to R2
@@ -136,11 +116,10 @@ export async function POST(request: NextRequest) {
       uploadResult = await uploadKycDocument(file, user.id, "proof_of_address");
     } catch (uploadErr) {
       if (!allowDevFallback) {
-        log.error("R2 upload failed", { error: uploadErr instanceof Error ? uploadErr.message : "unknown error" });
-        return NextResponse.json(
-          { error: "Failed to upload proof document" },
-          { status: 500 }
-        );
+        log.error("R2 upload failed", {
+          error: uploadErr instanceof Error ? uploadErr.message : "unknown error",
+        });
+        return NextResponse.json({ error: "Failed to upload proof document" }, { status: 500 });
       }
 
       const devKey = `dev://kyc/proof_of_address/${user.id}/${Date.now()}.bin`;
@@ -164,10 +143,7 @@ export async function POST(request: NextRequest) {
 
     if (artifactErr || !artifact) {
       log.error("Failed to insert artifact", { error: artifactErr?.message ?? "unknown" });
-      return NextResponse.json(
-        { error: "Failed to record artifact" },
-        { status: 500 }
-      );
+      return NextResponse.json({ error: "Failed to record artifact" }, { status: 500 });
     }
 
     // Run risk engine (SHA-256 dedup, velocity checks)
@@ -196,7 +172,9 @@ export async function POST(request: NextRequest) {
         })
         .eq("id", artifact.id);
     } catch (engineErr) {
-      log.error("Risk engine error", { error: engineErr instanceof Error ? engineErr.message : "unknown error" });
+      log.error("Risk engine error", {
+        error: engineErr instanceof Error ? engineErr.message : "unknown error",
+      });
       // Continue — don't block upload on engine failure
     }
 
@@ -223,22 +201,17 @@ export async function POST(request: NextRequest) {
 
     if (stepErr || !step) {
       log.error("Failed to upsert step", { error: stepErr?.message ?? "unknown" });
-      return NextResponse.json(
-        { error: "Failed to save verification step" },
-        { status: 500 }
-      );
+      return NextResponse.json({ error: "Failed to save verification step" }, { status: 500 });
     }
 
     // Update verification session
-    await adminClient
-      .from("verification_sessions")
-      .upsert(
-        {
-          user_id: user.id,
-          location_submitted_at: new Date().toISOString(),
-        },
-        { onConflict: "user_id" }
-      );
+    await adminClient.from("verification_sessions").upsert(
+      {
+        user_id: user.id,
+        location_submitted_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id" }
+    );
 
     // Update seller profile
     await adminClient
@@ -282,9 +255,6 @@ export async function POST(request: NextRequest) {
     });
   } catch (err) {
     log.error("Unexpected error", { error: err instanceof Error ? err.message : "unknown error" });
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

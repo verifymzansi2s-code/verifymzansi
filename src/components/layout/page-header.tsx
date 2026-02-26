@@ -21,13 +21,9 @@ export function PageHeader({
       {breadcrumbs && <Breadcrumbs items={breadcrumbs} />}
       <div className="flex items-start justify-between gap-4">
         <div className="space-y-1">
-          <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">
-            {title}
-          </h1>
+          <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">{title}</h1>
           {description && (
-            <p className="text-muted-foreground text-sm sm:text-base max-w-2xl">
-              {description}
-            </p>
+            <p className="text-muted-foreground text-sm sm:text-base max-w-2xl">{description}</p>
           )}
         </div>
         {children && <div className="flex items-center gap-2">{children}</div>}

@@ -37,10 +37,7 @@ export async function POST(request: NextRequest) {
     const parsed = otpVerifySchema.safeParse(body);
 
     if (!parsed.success) {
-      return NextResponse.json(
-        { error: parsed.error.issues[0].message },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
     }
 
     const { otp } = parsed.data;
@@ -73,10 +70,7 @@ export async function POST(request: NextRequest) {
       .maybeSingle();
 
     if (error || !challenge) {
-      return NextResponse.json(
-        { error: "Invalid or expired OTP" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "Invalid or expired OTP" }, { status: 400 });
     }
 
     if (challenge.locked_until && new Date(challenge.locked_until) > now) {
@@ -104,7 +98,11 @@ export async function POST(request: NextRequest) {
         .is("verified_at", null);
 
       return NextResponse.json(
-        { error: lockUntil ? "Too many attempts. Please wait 15 minutes." : "Invalid or expired OTP" },
+        {
+          error: lockUntil
+            ? "Too many attempts. Please wait 15 minutes."
+            : "Invalid or expired OTP",
+        },
         { status: lockUntil ? 429 : 400 }
       );
     }
@@ -125,10 +123,7 @@ export async function POST(request: NextRequest) {
 
     if (profile) {
       // Save phone number to profile
-      await adminSupabase
-        .from("seller_profiles")
-        .update({ phone: phone })
-        .eq("id", profile.id);
+      await adminSupabase.from("seller_profiles").update({ phone: phone }).eq("id", profile.id);
 
       const { error: stepsError } = await adminSupabase.from("verification_steps").upsert(
         {
@@ -147,9 +142,6 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ success: true, verified: true });
   } catch {
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

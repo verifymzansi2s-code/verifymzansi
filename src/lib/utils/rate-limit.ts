@@ -40,7 +40,10 @@ function cleanupExpiredBuckets(): void {
  * In-memory rate limiter for use when the external worker is unavailable
  * or for endpoints that don't need external rate limiting (e.g. admin routes).
  */
-export function checkLocalRateLimit(key: string, action: string): { limited: boolean; retryAfter?: number } {
+export function checkLocalRateLimit(
+  key: string,
+  action: string
+): { limited: boolean; retryAfter?: number } {
   cleanupExpiredBuckets();
 
   const bucketKey = `${action}:${key}`;
@@ -91,9 +94,7 @@ interface RateLimitResult {
  *
  * Fails open: if the worker is unavailable or errors, returns `{ limited: false }`.
  */
-export async function checkRateLimit(
-  opts: RateLimitOptions
-): Promise<RateLimitResult> {
+export async function checkRateLimit(opts: RateLimitOptions): Promise<RateLimitResult> {
   const url = process.env.OTP_RATE_LIMITER_URL;
   if (!url) {
     return { limited: false };

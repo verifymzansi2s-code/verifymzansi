@@ -14,12 +14,7 @@ interface SubscribeButtonProps {
   isPopular?: boolean;
 }
 
-export function SubscribeButton({
-  area,
-  tier,
-  priceCents,
-  isPopular,
-}: SubscribeButtonProps) {
+export function SubscribeButton({ area, tier, priceCents, isPopular }: SubscribeButtonProps) {
   const [loading, setLoading] = useState(false);
   const pendingRef = useRef(false);
   const { toast } = useToast();

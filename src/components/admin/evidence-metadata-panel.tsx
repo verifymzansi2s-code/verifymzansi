@@ -87,17 +87,11 @@ export function EvidenceMetadataPanel({
             <Row label="Status" value={step.status} />
             <Row label="Submitted" value={formatDate(step.created_at)} />
             {step.risk_level && <Row label="Risk Level" value={step.risk_level} />}
-            {step.risk_score !== null && (
-              <Row label="Risk Score" value={String(step.risk_score)} />
-            )}
+            {step.risk_score !== null && <Row label="Risk Score" value={String(step.risk_score)} />}
             {step.auto_status && <Row label="Auto Status" value={step.auto_status} />}
             {step.reason_code && <Row label="Reason Code" value={step.reason_code} />}
-            {step.reviewed_by && (
-              <Row label="Reviewed By" value={step.reviewed_by} mono />
-            )}
-            {step.reviewed_at && (
-              <Row label="Reviewed At" value={formatDate(step.reviewed_at)} />
-            )}
+            {step.reviewed_by && <Row label="Reviewed By" value={step.reviewed_by} mono />}
+            {step.reviewed_at && <Row label="Reviewed At" value={formatDate(step.reviewed_at)} />}
             {step.metadata && Object.keys(step.metadata).length > 0 && (
               <div className="pt-1">
                 <p className="mb-1 font-medium text-muted-foreground">Metadata</p>
@@ -130,9 +124,7 @@ export function EvidenceMetadataPanel({
             {artifact.purge_after && (
               <Row label="Purge After" value={formatDate(artifact.purge_after)} />
             )}
-            {artifact.sha256 && (
-              <Row label="SHA-256" value={artifact.sha256} mono />
-            )}
+            {artifact.sha256 && <Row label="SHA-256" value={artifact.sha256} mono />}
             <Row label="R2 Key" value={artifact.r2_key} mono />
           </CardContent>
         </Card>
@@ -149,10 +141,7 @@ export function EvidenceMetadataPanel({
           </CardHeader>
           <CardContent className="space-y-2">
             {providerResults.map((pr) => (
-              <div
-                key={pr.id}
-                className="rounded-md border border-warm-200/70 p-2 text-xs"
-              >
+              <div key={pr.id} className="rounded-md border border-warm-200/70 p-2 text-xs">
                 <div className="flex items-center justify-between">
                   <span className="font-medium">{pr.provider_name}</span>
                   <Badge
@@ -198,9 +187,7 @@ export function EvidenceMetadataPanel({
                     <User className="h-3 w-3" />
                     {log.actor_id.slice(0, 8)}…
                   </span>
-                  <span className="text-muted-foreground">
-                    {formatDate(log.accessed_at)}
-                  </span>
+                  <span className="text-muted-foreground">{formatDate(log.accessed_at)}</span>
                 </div>
               ))}
             </div>
@@ -215,23 +202,11 @@ export function EvidenceMetadataPanel({
 /*  Helpers                                                            */
 /* ------------------------------------------------------------------ */
 
-function Row({
-  label,
-  value,
-  mono,
-}: {
-  label: string;
-  value: string;
-  mono?: boolean;
-}) {
+function Row({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
   return (
     <div className="flex items-start justify-between gap-4">
       <span className="shrink-0 text-muted-foreground">{label}</span>
-      <span
-        className={`text-right break-all ${mono ? "font-mono text-[10px]" : ""}`}
-      >
-        {value}
-      </span>
+      <span className={`text-right break-all ${mono ? "font-mono text-[10px]" : ""}`}>{value}</span>
     </div>
   );
 }

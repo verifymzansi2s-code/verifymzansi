@@ -62,8 +62,7 @@ async function simulateKycVerification(
   log.info("KYC simulation complete: routing to manual review");
   return {
     status: "needs_manual_review",
-    reason:
-      "Automated KYC Provider Simulator: Routed to manual queue for human verification.",
+    reason: "Automated KYC Provider Simulator: Routed to manual queue for human verification.",
     providerReference: `sim_rev_${Date.now()}`,
     scores: NULL_SCORES,
   };
@@ -80,13 +79,8 @@ async function simulateKycVerification(
 export class StubKycProvider implements IKycProvider {
   readonly name = "stub";
 
-  async submitIdentity(
-    submission: KycProviderSubmission
-  ): Promise<KycProviderResult> {
-    return simulateKycVerification(
-      submission.idImageR2Key,
-      submission.idNumber
-    );
+  async submitIdentity(submission: KycProviderSubmission): Promise<KycProviderResult> {
+    return simulateKycVerification(submission.idImageR2Key, submission.idNumber);
   }
 }
 
@@ -123,4 +117,8 @@ export async function submitIdentityToProvider(
 }
 
 // Re-export types so existing imports from this file keep working.
-export type { KycProviderResult, IKycProvider, KycProviderSubmission } from "./kyc-provider-interface";
+export type {
+  KycProviderResult,
+  IKycProvider,
+  KycProviderSubmission,
+} from "./kyc-provider-interface";

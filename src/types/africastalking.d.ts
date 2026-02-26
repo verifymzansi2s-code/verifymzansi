@@ -1,6 +1,6 @@
 /**
  * Type definitions for africastalking package
- * 
+ *
  * The africastalking package doesn't have official types,
  * so we provide minimal type definitions here.
  */

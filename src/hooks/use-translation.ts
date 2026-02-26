@@ -3,13 +3,7 @@
 import { useEffect } from "react";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import {
-  type Locale,
-  type Messages,
-  defaultLocale,
-  loadMessages,
-  resolveKey,
-} from "@/lib/i18n";
+import { type Locale, type Messages, defaultLocale, loadMessages, resolveKey } from "@/lib/i18n";
 
 interface I18nState {
   locale: Locale;

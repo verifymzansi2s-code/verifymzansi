@@ -34,7 +34,10 @@ export async function POST(request: Request) {
 
     const rl = checkLocalRateLimit(user.id, "admin:verification:decide");
     if (rl.limited) {
-      return NextResponse.json({ error: "Too many requests" }, { status: 429, headers: { "Retry-After": String(rl.retryAfter ?? 60) } });
+      return NextResponse.json(
+        { error: "Too many requests" },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfter ?? 60) } }
+      );
     }
 
     const body = await parseJsonRequest(request);
@@ -44,10 +47,7 @@ export async function POST(request: Request) {
     const parsed = adminVerificationDecideSchema.safeParse(body);
 
     if (!parsed.success) {
-      return NextResponse.json(
-        { error: parsed.error.issues[0].message },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
     }
 
     const { stepId, decision, reasonCode, reasonNote, overrideReasonCode } = parsed.data;
@@ -62,10 +62,7 @@ export async function POST(request: Request) {
       .single();
 
     if (stepError || !step) {
-      return NextResponse.json(
-        { error: "Verification step not found" },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: "Verification step not found" }, { status: 404 });
     }
 
     // If approving a high/critical risk step, override reason is required
@@ -102,10 +99,7 @@ export async function POST(request: Request) {
       .eq("id", stepId);
 
     if (updateError) {
-      return NextResponse.json(
-        { error: "Failed to update verification step" },
-        { status: 500 }
-      );
+      return NextResponse.json({ error: "Failed to update verification step" }, { status: 500 });
     }
 
     // If approved, check if all 4 steps are now approved → update seller to verified
@@ -115,9 +109,7 @@ export async function POST(request: Request) {
         .select("step_type, status")
         .eq("user_id", step.user_id);
 
-      const approvedSteps = (allSteps || []).filter(
-        (s) => s.status === "approved"
-      );
+      const approvedSteps = (allSteps || []).filter((s) => s.status === "approved");
       const requiredSteps = ["phone", "id_doc", "selfie", "location"];
       const allApproved = requiredSteps.every((reqStep) =>
         approvedSteps.some((s) => s.step_type === reqStep)
@@ -130,9 +122,7 @@ export async function POST(request: Request) {
           .eq("user_id", step.user_id);
 
         // Set purge_after = NOW + 30 days on all KYC artifacts for this user
-        const purgeAfter = new Date(
-          Date.now() + 30 * 24 * 60 * 60 * 1000
-        ).toISOString();
+        const purgeAfter = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
 
         const { error: purgeErr } = await admin
           .from("kyc_artifacts")
@@ -189,10 +179,9 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ success: true, decision });
   } catch (err) {
-    log.error("Verification decide failed", { error: err instanceof Error ? err.message : "Unknown error" });
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
+    log.error("Verification decide failed", {
+      error: err instanceof Error ? err.message : "Unknown error",
+    });
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

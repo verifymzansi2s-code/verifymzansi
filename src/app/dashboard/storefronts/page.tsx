@@ -16,7 +16,9 @@ export const metadata = {
 
 export default async function StorefrontsPage() {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
   const planTier = await getActivePlanTierForArea(user.id, "MALL_SHOPS");
@@ -32,10 +34,7 @@ export default async function StorefrontsPage() {
       <PageHeader
         title="My Storefronts"
         description="Manage your Mall Shop storefronts."
-        breadcrumbs={[
-          { label: "Dashboard", href: "/dashboard" },
-          { label: "Storefronts" },
-        ]}
+        breadcrumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "Storefronts" }]}
       >
         <Button asChild size="sm" className="gap-1">
           <Link href="/post/create-mall-shop">
@@ -49,12 +48,10 @@ export default async function StorefrontsPage() {
         <Card>
           <CardContent className="p-12 text-center space-y-4">
             <Store className="h-10 w-10 text-muted-foreground mx-auto" />
-            <h3 className="font-display text-lg font-semibold">
-              No storefronts yet
-            </h3>
+            <h3 className="font-display text-lg font-semibold">No storefronts yet</h3>
             <p className="text-sm text-muted-foreground max-w-sm mx-auto">
-              Create your first Mall Shop storefront to showcase products with
-              custom branding and regular posts.
+              Create your first Mall Shop storefront to showcase products with custom branding and
+              regular posts.
             </p>
             <Button asChild className="gap-1">
               <Link href="/post/create-mall-shop">
@@ -71,9 +68,7 @@ export default async function StorefrontsPage() {
               <CardHeader className="pb-3">
                 <div className="flex items-start justify-between">
                   <CardTitle className="text-base">{shop.mall_name}</CardTitle>
-                  <Badge
-                    variant={shop.status === "live" ? "default" : "secondary"}
-                  >
+                  <Badge variant={shop.status === "live" ? "default" : "secondary"}>
                     {shop.status}
                   </Badge>
                 </div>
@@ -85,14 +80,9 @@ export default async function StorefrontsPage() {
                 <div className="flex items-center gap-2">
                   <BoostButton
                     listingId={shop.id}
-                    isBoosted={
-                      shop.boost_until
-                        ? new Date(shop.boost_until) > new Date()
-                        : false
-                    }
+                    isBoosted={shop.boost_until ? new Date(shop.boost_until) > new Date() : false}
                     canBoost={
-                      (shop.status === "live") &&
-                      checkCanBoost(planTier, "MALL_SHOPS").allowed
+                      shop.status === "live" && checkCanBoost(planTier, "MALL_SHOPS").allowed
                     }
                     boostApiPath={`/api/storefronts/${shop.id}/boost`}
                   />

@@ -1,6 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { mockGetUser, mockIsFeatureEnabled, mockReverseGeocode, mockComputeLocationConfidence, mockLogAuditEvent, mockParseJson, mockAdminFrom } = vi.hoisted(() => ({
+const {
+  mockGetUser,
+  mockIsFeatureEnabled,
+  mockReverseGeocode,
+  mockComputeLocationConfidence,
+  mockLogAuditEvent,
+  mockParseJson,
+  mockAdminFrom,
+} = vi.hoisted(() => ({
   mockGetUser: vi.fn(),
   mockIsFeatureEnabled: vi.fn(),
   mockReverseGeocode: vi.fn(),

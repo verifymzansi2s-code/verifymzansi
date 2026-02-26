@@ -15,10 +15,7 @@ interface BreadcrumbsProps {
 
 export function Breadcrumbs({ items }: BreadcrumbsProps) {
   return (
-    <nav
-      aria-label="Breadcrumb"
-      className="flex items-center gap-1 text-sm text-muted-foreground"
-    >
+    <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-sm text-muted-foreground">
       <Link href="/" className="hover:text-foreground transition-colors" aria-label="Home">
         <Home className="h-3.5 w-3.5" aria-hidden="true" />
       </Link>
@@ -33,9 +30,7 @@ export function Breadcrumbs({ items }: BreadcrumbsProps) {
               {item.label}
             </Link>
           ) : (
-            <span className="text-foreground font-medium truncate max-w-[180px]">
-              {item.label}
-            </span>
+            <span className="text-foreground font-medium truncate max-w-[180px]">{item.label}</span>
           )}
         </Fragment>
       ))}

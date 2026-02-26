@@ -23,7 +23,9 @@ type BusinessData = {
 
 export function BusinessAdsGrid() {
   const [businesses, setBusinesses] = useState<BusinessData[]>([]);
-  const [sellers, setSellers] = useState<Map<string, { display_name: string; seller_verification_status: string }>>(new Map());
+  const [sellers, setSellers] = useState<
+    Map<string, { display_name: string; seller_verification_status: string }>
+  >(new Map());
   const [loading, setLoading] = useState(true);
   const { filters } = useMarketplaceStore();
 
@@ -47,9 +49,7 @@ export function BusinessAdsGrid() {
 
       // Apply search query
       if (filters.query) {
-        query = query.or(
-          `business_name.ilike.%${filters.query}%,about.ilike.%${filters.query}%`
-        );
+        query = query.or(`business_name.ilike.%${filters.query}%,about.ilike.%${filters.query}%`);
       }
 
       // Apply sort
@@ -85,7 +85,9 @@ export function BusinessAdsGrid() {
       setBusinesses(data);
 
       // Fetch seller profiles in batch
-      const sellerIds = Array.from(new Set(data.map((b: { seller_id: string }) => b.seller_id).filter(Boolean)));
+      const sellerIds = Array.from(
+        new Set(data.map((b: { seller_id: string }) => b.seller_id).filter(Boolean))
+      );
       if (sellerIds.length > 0) {
         const { data: sellerData } = await supabase
           .from("seller_profiles")
@@ -93,7 +95,12 @@ export function BusinessAdsGrid() {
           .in("user_id", sellerIds);
 
         const map = new Map<string, { display_name: string; seller_verification_status: string }>(
-          (sellerData ?? []).map((s: { user_id: string; display_name: string; seller_verification_status: string }) => [s.user_id, s])
+          (sellerData ?? []).map(
+            (s: { user_id: string; display_name: string; seller_verification_status: string }) => [
+              s.user_id,
+              s,
+            ]
+          )
         );
         setSellers(map);
       }
@@ -118,7 +125,9 @@ export function BusinessAdsGrid() {
       <div className="text-center py-16 space-y-3">
         <Briefcase className="h-10 w-10 mx-auto text-muted-foreground" />
         <p className="text-lg font-medium">
-          {filters.category || filters.query ? "No businesses match your filters" : "No businesses yet"}
+          {filters.category || filters.query
+            ? "No businesses match your filters"
+            : "No businesses yet"}
         </p>
         <p className="text-sm text-muted-foreground">
           {filters.category || filters.query
@@ -134,11 +143,10 @@ export function BusinessAdsGrid() {
       {businesses.map((biz, index) => {
         const seller = sellers.get(biz.seller_id);
         const trustLevel = computeTrustLevel(
-          (seller?.seller_verification_status as "incomplete" | "pending_review" | "verified") ?? "incomplete"
+          (seller?.seller_verification_status as "incomplete" | "pending_review" | "verified") ??
+            "incomplete"
         );
-        const isBoosted = biz.boost_until
-          ? new Date(biz.boost_until) > new Date()
-          : false;
+        const isBoosted = biz.boost_until ? new Date(biz.boost_until) > new Date() : false;
 
         return (
           <div
@@ -165,4 +173,3 @@ export function BusinessAdsGrid() {
     </div>
   );
 }
-

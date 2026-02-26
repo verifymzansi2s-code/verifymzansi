@@ -34,7 +34,10 @@ describe("OTP Routes", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUserClient.auth.getUser.mockResolvedValue({ data: { user: { id: "user-1" } }, error: null });
+    mockUserClient.auth.getUser.mockResolvedValue({
+      data: { user: { id: "user-1" } },
+      error: null,
+    });
     vi.mocked(createClient).mockResolvedValue(mockUserClient as never);
   });
 
@@ -81,7 +84,10 @@ describe("OTP Routes", () => {
         }),
       };
       vi.mocked(createAdminClient).mockReturnValue(mockAdminClient as never);
-      vi.mocked(smsService.sendOtpSms).mockResolvedValue({ success: true, messageId: "sms-1" } as never);
+      vi.mocked(smsService.sendOtpSms).mockResolvedValue({
+        success: true,
+        messageId: "sms-1",
+      } as never);
 
       const res = await sendOtp(createMockRequest("/api/otp/send", { phone: "+27821234567" }));
       expect(res.status).toBe(200);
@@ -109,7 +115,9 @@ describe("OTP Routes", () => {
       };
       vi.mocked(createAdminClient).mockReturnValue(mockAdminClient as never);
 
-      const res = await verifyOtp(createMockRequest("/api/otp/verify", { phone: "+27821234567", otp: "123456" }));
+      const res = await verifyOtp(
+        createMockRequest("/api/otp/verify", { phone: "+27821234567", otp: "123456" })
+      );
       const data = await res.json();
 
       expect(res.status).toBe(400);

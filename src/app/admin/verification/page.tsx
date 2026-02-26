@@ -29,10 +29,7 @@ export default async function AdminVerificationPage() {
       <PageHeader
         title="Verification Queue"
         description="Review and process seller KYC verification requests."
-        breadcrumbs={[
-          { label: "Admin", href: "/admin" },
-          { label: "Verification" },
-        ]}
+        breadcrumbs={[{ label: "Admin", href: "/admin" }, { label: "Verification" }]}
       >
         <Badge variant="outline" className="gap-1">
           {pendingSteps.length} Pending

@@ -46,7 +46,9 @@ vi.mock("@/lib/services/feature-flags", () => ({
 }));
 
 vi.mock("@/lib/utils/file-validation", () => ({
-  validateBufferIntegrity: vi.fn().mockReturnValue({ valid: true, detectedMime: "image/jpeg", mismatch: false }),
+  validateBufferIntegrity: vi
+    .fn()
+    .mockReturnValue({ valid: true, detectedMime: "image/jpeg", mismatch: false }),
 }));
 
 import { POST } from "./route";

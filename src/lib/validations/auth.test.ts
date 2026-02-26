@@ -25,15 +25,11 @@ describe("loginSchema", () => {
   });
 
   it("rejects missing password", () => {
-    expect(loginSchema.safeParse({ ...valid, password: "" }).success).toBe(
-      false
-    );
+    expect(loginSchema.safeParse({ ...valid, password: "" }).success).toBe(false);
   });
 
   it("rejects missing turnstile token", () => {
-    expect(
-      loginSchema.safeParse({ ...valid, turnstileToken: "" }).success
-    ).toBe(false);
+    expect(loginSchema.safeParse({ ...valid, turnstileToken: "" }).success).toBe(false);
   });
 });
 
@@ -63,21 +59,15 @@ describe("registerSchema", () => {
   });
 
   it("rejects short display name", () => {
-    expect(
-      registerSchema.safeParse({ ...valid, displayName: "J" }).success
-    ).toBe(false);
+    expect(registerSchema.safeParse({ ...valid, displayName: "J" }).success).toBe(false);
   });
 
   it("rejects display name with numbers", () => {
-    expect(
-      registerSchema.safeParse({ ...valid, displayName: "Jane123" }).success
-    ).toBe(false);
+    expect(registerSchema.safeParse({ ...valid, displayName: "Jane123" }).success).toBe(false);
   });
 
   it("rejects invalid phone", () => {
-    expect(
-      registerSchema.safeParse({ ...valid, phone: "12345" }).success
-    ).toBe(false);
+    expect(registerSchema.safeParse({ ...valid, phone: "12345" }).success).toBe(false);
   });
 
   it("rejects without accepting terms", () => {
@@ -99,10 +89,9 @@ describe("forgotPasswordSchema", () => {
   });
 
   it("rejects invalid email", () => {
-    expect(
-      forgotPasswordSchema.safeParse({ email: "bad", turnstileToken: "tok" })
-        .success
-    ).toBe(false);
+    expect(forgotPasswordSchema.safeParse({ email: "bad", turnstileToken: "tok" }).success).toBe(
+      false
+    );
   });
 });
 
@@ -132,22 +121,14 @@ describe("resetPasswordSchema", () => {
 
 describe("otpVerifySchema", () => {
   it("accepts valid phone + OTP", () => {
-    expect(
-      otpVerifySchema.safeParse({ phone: "+27812345678", otp: "123456" })
-        .success
-    ).toBe(true);
+    expect(otpVerifySchema.safeParse({ phone: "+27812345678", otp: "123456" }).success).toBe(true);
   });
 
   it("rejects invalid OTP", () => {
-    expect(
-      otpVerifySchema.safeParse({ phone: "+27812345678", otp: "12345" })
-        .success
-    ).toBe(false);
+    expect(otpVerifySchema.safeParse({ phone: "+27812345678", otp: "12345" }).success).toBe(false);
   });
 
   it("rejects invalid phone", () => {
-    expect(
-      otpVerifySchema.safeParse({ phone: "wrong", otp: "123456" }).success
-    ).toBe(false);
+    expect(otpVerifySchema.safeParse({ phone: "wrong", otp: "123456" }).success).toBe(false);
   });
 });

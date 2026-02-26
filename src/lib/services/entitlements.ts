@@ -33,10 +33,7 @@ const FREE_ENTITLEMENTS: Entitlements = {
  * Look up the plan definition for a given tier and marketplace area.
  * @returns The matching {@link PlanDefinition}, or `undefined` if not found.
  */
-export function getPlan(
-  tier: PlanTier,
-  area: MarketplaceArea
-): PlanDefinition | undefined {
+export function getPlan(tier: PlanTier, area: MarketplaceArea): PlanDefinition | undefined {
   return PLANS.find((p) => p.tier === tier && p.area === area);
 }
 
@@ -44,10 +41,7 @@ export function getPlan(
  * Resolve the full entitlement set for a plan tier in a marketplace area.
  * Falls back to free-tier limits when no plan is found.
  */
-export function getEntitlements(
-  tier: PlanTier,
-  area: MarketplaceArea
-): Entitlements {
+export function getEntitlements(tier: PlanTier, area: MarketplaceArea): Entitlements {
   const plan = getPlan(tier, area);
 
   if (!plan) return FREE_ENTITLEMENTS;
@@ -87,7 +81,12 @@ export function canCreateListing(
   if (ent.maxAllowed === -1) return { allowed: true };
 
   if (currentCount >= ent.maxAllowed) {
-    const itemType = area === "MALL_SHOPS" ? "storefronts" : area === "BUSINESS_ADS" ? "profiles" : "active listings";
+    const itemType =
+      area === "MALL_SHOPS"
+        ? "storefronts"
+        : area === "BUSINESS_ADS"
+          ? "profiles"
+          : "active listings";
     return {
       allowed: false,
       reason: `Your ${tier} plan allows up to ${ent.maxAllowed} ${itemType}. Upgrade to post more.`,

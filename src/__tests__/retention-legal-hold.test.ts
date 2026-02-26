@@ -10,13 +10,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // ── Hoisted mocks ────────────────────────────────────────────
 
-const { mockCreateClient, mockCreateAdminClient, mockFrom, mockLogAuditEvent } =
-  vi.hoisted(() => ({
-    mockCreateClient: vi.fn(),
-    mockCreateAdminClient: vi.fn(),
-    mockFrom: vi.fn(),
-    mockLogAuditEvent: vi.fn(),
-  }));
+const { mockCreateClient, mockCreateAdminClient, mockFrom, mockLogAuditEvent } = vi.hoisted(() => ({
+  mockCreateClient: vi.fn(),
+  mockCreateAdminClient: vi.fn(),
+  mockFrom: vi.fn(),
+  mockLogAuditEvent: vi.fn(),
+}));
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: mockCreateClient,
@@ -137,9 +136,7 @@ describe("Retention & Legal Hold", () => {
         return {};
       });
 
-      await postDecide(
-        createMockRequest({ stepId: STEP_UUID, decision: "approved" })
-      );
+      await postDecide(createMockRequest({ stepId: STEP_UUID, decision: "approved" }));
 
       // Verify purge_after was set on artifacts
       expect(artifactUpdateMock).toHaveBeenCalled();
@@ -204,14 +201,11 @@ describe("Retention & Legal Hold", () => {
         return {};
       });
 
-      await postDecide(
-        createMockRequest({ stepId: STEP_UUID, decision: "approved" })
-      );
+      await postDecide(createMockRequest({ stepId: STEP_UUID, decision: "approved" }));
 
       // Check that kyc_purge_scheduled was logged
       const purgeAuditCall = mockLogAuditEvent.mock.calls.find(
-        (call: unknown[]) =>
-          (call[0] as Record<string, string>).action === "kyc_purge_scheduled"
+        (call: unknown[]) => (call[0] as Record<string, string>).action === "kyc_purge_scheduled"
       );
       expect(purgeAuditCall).toBeDefined();
     });
@@ -253,8 +247,18 @@ describe("Retention & Legal Hold", () => {
       mockFetch.mockResolvedValueOnce({
         ok: true,
         json: async () => [
-          { id: "q1", bucket: "private", r2_key: "kyc/s1/id.enc", reason: "approved_kyc_30d_purge" },
-          { id: "q2", bucket: "private", r2_key: "kyc/s1/selfie.enc", reason: "approved_kyc_30d_purge" },
+          {
+            id: "q1",
+            bucket: "private",
+            r2_key: "kyc/s1/id.enc",
+            reason: "approved_kyc_30d_purge",
+          },
+          {
+            id: "q2",
+            bucket: "private",
+            r2_key: "kyc/s1/selfie.enc",
+            reason: "approved_kyc_30d_purge",
+          },
         ],
       });
 
@@ -322,7 +326,9 @@ describe("Retention & Legal Hold", () => {
       globalThis.fetch = mockFetch as unknown as typeof fetch;
 
       try {
-        const fetchRes = await fetch("https://test.supabase.co/rest/v1/r2_cleanup_queue?processed_at=is.null");
+        const fetchRes = await fetch(
+          "https://test.supabase.co/rest/v1/r2_cleanup_queue?processed_at=is.null"
+        );
         const records = await fetchRes.json();
         expect(records).toHaveLength(0);
       } finally {

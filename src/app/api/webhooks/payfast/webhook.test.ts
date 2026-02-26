@@ -34,9 +34,7 @@ function buildSignedPayload(data: Record<string, string>, passphrase?: string): 
     .map((k) => `${k}=${encodeURIComponent(data[k].trim())}`)
     .join("&");
 
-  const withPass = passphrase
-    ? `${signStr}&passphrase=${encodeURIComponent(passphrase)}`
-    : signStr;
+  const withPass = passphrase ? `${signStr}&passphrase=${encodeURIComponent(passphrase)}` : signStr;
 
   const sig = createHash("md5").update(withPass).digest("hex");
 

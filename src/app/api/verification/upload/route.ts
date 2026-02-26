@@ -3,10 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { uploadKycDocument, deleteFromR2 } from "@/lib/services/storage";
 import { logAuditEvent } from "@/lib/services/audit";
-import {
-  fileUploadSchema,
-  validateUploadedFile,
-} from "@/lib/validations/verification";
+import { fileUploadSchema, validateUploadedFile } from "@/lib/validations/verification";
 import { processKycArtifact } from "@/lib/services/kyc-engine";
 import { createLogger } from "@/lib/utils/logger";
 import { isStrictLocalDevelopmentRequest } from "@/lib/utils/local-dev";
@@ -50,9 +47,7 @@ export async function POST(request: NextRequest) {
   try {
     const allowDevFallback = isStrictLocalDevelopmentRequest(request);
     const hasStorageSecrets = Boolean(
-      process.env.R2_ACCOUNT_ID &&
-      process.env.R2_ACCESS_KEY_ID &&
-      process.env.R2_SECRET_ACCESS_KEY
+      process.env.R2_ACCOUNT_ID && process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY
     );
 
     if (process.env.NODE_ENV === "production" && !hasStorageSecrets) {
@@ -84,10 +79,7 @@ export async function POST(request: NextRequest) {
 
     const file = formData.get("file");
     if (!file || !(file instanceof File) || file.size === 0) {
-      return NextResponse.json(
-        { error: "File is required" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "File is required" }, { status: 400 });
     }
 
     // ── Validate metadata fields ─────────────────────────────
@@ -98,10 +90,7 @@ export async function POST(request: NextRequest) {
     });
 
     if (!metaParsed.success) {
-      return NextResponse.json(
-        { error: metaParsed.error.issues[0].message },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: metaParsed.error.issues[0].message }, { status: 400 });
     }
 
     const { docType, idNumber } = metaParsed.data;
@@ -114,10 +103,7 @@ export async function POST(request: NextRequest) {
     );
 
     if (!fileValidation.valid) {
-      return NextResponse.json(
-        { error: fileValidation.error },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: fileValidation.error }, { status: 400 });
     }
 
     // ── Get seller profile ───────────────────────────────────
@@ -131,10 +117,13 @@ export async function POST(request: NextRequest) {
     if (!profile) {
       const { data: createdProfile, error: createProfileError } = await admin
         .from("seller_profiles")
-        .upsert({
-          user_id: user.id,
-          display_name: getDefaultDisplayName(user),
-        }, { onConflict: "user_id" })
+        .upsert(
+          {
+            user_id: user.id,
+            display_name: getDefaultDisplayName(user),
+          },
+          { onConflict: "user_id" }
+        )
         .select("id")
         .single();
 
@@ -181,10 +170,7 @@ export async function POST(request: NextRequest) {
       });
 
       if (!allowDevFallback) {
-        return NextResponse.json(
-          { error: "Failed to upload document" },
-          { status: 500 }
-        );
+        return NextResponse.json({ error: "Failed to upload document" }, { status: 500 });
       }
 
       // Local dev fallback when R2 is not configured/reachable.
@@ -224,10 +210,7 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      return NextResponse.json(
-        { error: "Failed to record upload" },
-        { status: 500 }
-      );
+      return NextResponse.json({ error: "Failed to record upload" }, { status: 500 });
     }
 
     // ── Risk engine: SHA-256, velocity, ID reuse, provider ───
@@ -268,17 +251,10 @@ export async function POST(request: NextRequest) {
       const encKey = process.env.ID_ENCRYPTION_KEY; // 32-byte hex key
       if (!encKey) {
         log.error("ID_ENCRYPTION_KEY not set");
-        return NextResponse.json(
-          { error: "Server configuration error" },
-          { status: 500 }
-        );
+        return NextResponse.json({ error: "Server configuration error" }, { status: 500 });
       }
       const iv = crypto.randomBytes(12);
-      const cipher = crypto.createCipheriv(
-        "aes-256-gcm",
-        Buffer.from(encKey, "hex"),
-        iv
-      );
+      const cipher = crypto.createCipheriv("aes-256-gcm", Buffer.from(encKey, "hex"), iv);
       let encrypted = cipher.update(idNumber, "utf8", "hex");
       encrypted += cipher.final("hex");
       const tag = cipher.getAuthTag().toString("hex");
@@ -310,9 +286,7 @@ export async function POST(request: NextRequest) {
       sessionPatch.selfie_artifact_id = artifact.id;
     }
 
-    await admin
-      .from("verification_sessions")
-      .upsert(sessionPatch, { onConflict: "user_id" });
+    await admin.from("verification_sessions").upsert(sessionPatch, { onConflict: "user_id" });
 
     // ── Finalize session when all artifacts are present ───────
     const { data: currentSession } = await admin

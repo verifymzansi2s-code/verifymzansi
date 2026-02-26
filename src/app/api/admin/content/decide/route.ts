@@ -34,7 +34,10 @@ export async function POST(request: Request) {
 
     const rl = checkLocalRateLimit(user.id, "admin:content:decide");
     if (rl.limited) {
-      return NextResponse.json({ error: "Too many requests" }, { status: 429, headers: { "Retry-After": String(rl.retryAfter ?? 60) } });
+      return NextResponse.json(
+        { error: "Too many requests" },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfter ?? 60) } }
+      );
     }
 
     const body = await parseJsonRequest(request);
@@ -44,10 +47,7 @@ export async function POST(request: Request) {
     const parsed = adminContentDecideSchema.safeParse(body);
 
     if (!parsed.success) {
-      return NextResponse.json(
-        { error: parsed.error.issues[0].message },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
     }
 
     const { itemId, area, decision, reason } = parsed.data;
@@ -75,21 +75,20 @@ export async function POST(request: Request) {
       .select("id");
 
     if (updateError) {
-      return NextResponse.json(
-        { error: "Failed to update content status" },
-        { status: 500 }
-      );
+      return NextResponse.json({ error: "Failed to update content status" }, { status: 500 });
     }
 
     if (!updatedRows || updatedRows.length === 0) {
-      return NextResponse.json(
-        { error: "Content item not found" },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: "Content item not found" }, { status: 404 });
     }
 
     const targetType = table.replace(/s$/, "") as string;
-    const actionPrefix = targetType === "listing" ? "listing" : targetType === "business_profile" ? "business_profile" : "storefront";
+    const actionPrefix =
+      targetType === "listing"
+        ? "listing"
+        : targetType === "business_profile"
+          ? "business_profile"
+          : "storefront";
     await logAuditEvent({
       actorId: user.id,
       actorRole: adminRole || "admin",
@@ -101,10 +100,9 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ success: true, decision });
   } catch (err) {
-    log.error("Content decide failed", { error: err instanceof Error ? err.message : "Unknown error" });
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
+    log.error("Content decide failed", {
+      error: err instanceof Error ? err.message : "Unknown error",
+    });
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

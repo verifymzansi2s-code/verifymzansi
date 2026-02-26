@@ -143,7 +143,10 @@ describe("env config", () => {
       vi.stubEnv("CI", "false");
       // Only set the 3 critical vars
       vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://xxx.supabase.co");
-      vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.1234567890");
+      vi.stubEnv(
+        "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+        "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.1234567890"
+      );
       vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.service-role");
       // Remove encryption keys to force fallback
       delete process.env.KYC_ENCRYPTION_KEY;

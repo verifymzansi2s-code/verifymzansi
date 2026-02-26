@@ -45,9 +45,7 @@ describe("useRealtime", () => {
       })
     );
 
-    expect(mockChannel).toHaveBeenCalledWith(
-      expect.stringContaining("realtime:listings")
-    );
+    expect(mockChannel).toHaveBeenCalledWith(expect.stringContaining("realtime:listings"));
     expect(mockOn).toHaveBeenCalledWith(
       "postgres_changes",
       expect.objectContaining({ table: "listings" }),
@@ -58,9 +56,7 @@ describe("useRealtime", () => {
 
   it("should clean up channel on unmount", () => {
     const onEvent = vi.fn();
-    const { unmount } = renderHook(() =>
-      useRealtime({ table: "listings", onEvent })
-    );
+    const { unmount } = renderHook(() => useRealtime({ table: "listings", onEvent }));
 
     unmount();
     expect(mockRemoveChannel).toHaveBeenCalled();
@@ -91,9 +87,7 @@ describe("useRealtime", () => {
       })
     );
 
-    expect(mockChannel).toHaveBeenCalledWith(
-      expect.stringContaining("realtime:listings")
-    );
+    expect(mockChannel).toHaveBeenCalledWith(expect.stringContaining("realtime:listings"));
     expect(mockOn).toHaveBeenCalledWith(
       "postgres_changes",
       expect.objectContaining({

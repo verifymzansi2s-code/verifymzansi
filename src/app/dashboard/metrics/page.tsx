@@ -1,12 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
-import {
-  Eye,
-  TrendingUp,
-  MessageSquare,
-  Package,
-  BarChart3,
-} from "lucide-react";
+import { Eye, TrendingUp, MessageSquare, Package, BarChart3 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageHeader } from "@/components/layout/page-header";
 
@@ -16,7 +10,9 @@ export const metadata = {
 
 export default async function MetricsPage() {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
   // Use user.id directly — listings.seller_id references auth.users(id)
@@ -34,24 +30,17 @@ export default async function MetricsPage() {
       .select("*", { count: "exact", head: true })
       .eq("seller_id", sellerId)
       .eq("status", "live"),
-    supabase
-      .from("listings")
-      .select("view_count")
-      .eq("seller_id", sellerId),
+    supabase.from("listings").select("view_count").eq("seller_id", sellerId),
     supabase
       .from("contact_events")
       .select("*", { count: "exact", head: true })
       .eq("seller_id", sellerId),
-    supabase
-      .from("listings")
-      .select("*", { count: "exact", head: true })
-      .eq("seller_id", sellerId),
+    supabase.from("listings").select("*", { count: "exact", head: true }).eq("seller_id", sellerId),
   ]);
 
   const totalViews =
     viewData?.reduce(
-      (sum: number, l: { view_count: number | null }) =>
-        sum + (l.view_count || 0),
+      (sum: number, l: { view_count: number | null }) => sum + (l.view_count || 0),
       0
     ) || 0;
 
@@ -90,10 +79,7 @@ export default async function MetricsPage() {
       <PageHeader
         title="Performance Metrics"
         description="Track how your listings are performing."
-        breadcrumbs={[
-          { label: "Dashboard", href: "/dashboard" },
-          { label: "Metrics" },
-        ]}
+        breadcrumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "Metrics" }]}
       />
 
       {/* Stats Grid */}
@@ -109,9 +95,7 @@ export default async function MetricsPage() {
                 <Icon className="h-4 w-4 text-muted-foreground" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold font-display">
-                  {stat.value}
-                </div>
+                <div className="text-2xl font-bold font-display">{stat.value}</div>
                 <p className="text-xs text-muted-foreground">{stat.description}</p>
               </CardContent>
             </Card>
@@ -132,9 +116,7 @@ export default async function MetricsPage() {
             <div className="text-center">
               <BarChart3 className="h-10 w-10 mx-auto mb-3 opacity-50" />
               <p className="text-sm">Detailed analytics charts coming soon</p>
-              <p className="text-xs">
-                Track views, leads, and conversion trends over time
-              </p>
+              <p className="text-xs">Track views, leads, and conversion trends over time</p>
             </div>
           </div>
         </CardContent>

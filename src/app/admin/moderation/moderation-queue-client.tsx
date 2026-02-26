@@ -44,8 +44,7 @@ export function ModerationQueueClient({ items }: ModerationQueueClientProps) {
   const [error, setError] = useState("");
 
   const areas = ["all", ...Array.from(new Set(items.map((i) => i.area)))];
-  const filtered =
-    areaFilter === "all" ? items : items.filter((i) => i.area === areaFilter);
+  const filtered = areaFilter === "all" ? items : items.filter((i) => i.area === areaFilter);
 
   function openReview(item: ModerationItem, d: "approve" | "reject") {
     setSelectedItem(item);
@@ -103,9 +102,7 @@ export function ModerationQueueClient({ items }: ModerationQueueClientProps) {
       <div className="text-center py-16 text-muted-foreground">
         <Package className="h-10 w-10 mx-auto mb-3 opacity-50" />
         <p className="text-sm">No content pending moderation.</p>
-        <p className="text-xs mt-1">
-          All submissions have been reviewed.
-        </p>
+        <p className="text-xs mt-1">All submissions have been reviewed.</p>
       </div>
     );
   }

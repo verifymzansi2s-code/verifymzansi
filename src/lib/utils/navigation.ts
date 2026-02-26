@@ -15,11 +15,7 @@ export function sanitizeReturnUrl(url: string | null | undefined): string {
 
   // Block protocol-relative URLs and data URIs
   const lower = normalized.toLowerCase();
-  if (
-    lower.includes("://") ||
-    lower.startsWith("javascript:") ||
-    lower.startsWith("data:")
-  ) {
+  if (lower.includes("://") || lower.startsWith("javascript:") || lower.startsWith("data:")) {
     return "/dashboard";
   }
 

@@ -23,19 +23,13 @@ export default function MzansiMarketError({
       <main className="flex-1 flex flex-col items-center justify-center gap-6 px-4 text-center">
         <AlertTriangle className="h-10 w-10 text-destructive" />
         <div className="space-y-2">
-          <h1 className="text-xl font-display font-bold">
-            Failed to load marketplace
-          </h1>
+          <h1 className="text-xl font-display font-bold">Failed to load marketplace</h1>
           <p className="text-muted-foreground max-w-md">
-            We couldn&apos;t load the Mzansi Market listings. Please try again
-            in a moment.
+            We couldn&apos;t load the Mzansi Market listings. Please try again in a moment.
           </p>
         </div>
         <div className="flex gap-3">
-          <Button
-            variant="outline"
-            onClick={() => (window.location.href = "/")}
-          >
+          <Button variant="outline" onClick={() => (window.location.href = "/")}>
             Go Home
           </Button>
           <Button onClick={() => reset()}>Retry</Button>

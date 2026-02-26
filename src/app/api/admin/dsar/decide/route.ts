@@ -28,7 +28,10 @@ export async function POST(req: NextRequest) {
 
     const rl = checkLocalRateLimit(user.id, "admin:dsar:decide");
     if (rl.limited) {
-      return NextResponse.json({ error: "Too many requests" }, { status: 429, headers: { "Retry-After": String(rl.retryAfter ?? 60) } });
+      return NextResponse.json(
+        { error: "Too many requests" },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfter ?? 60) } }
+      );
     }
 
     const body = await parseJsonRequest(req);
@@ -38,10 +41,7 @@ export async function POST(req: NextRequest) {
     const parsed = adminDsarDecideSchema.safeParse(body);
 
     if (!parsed.success) {
-      return NextResponse.json(
-        { error: parsed.error.issues[0].message },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
     }
 
     const { requestId, decision, notes } = parsed.data;
@@ -62,10 +62,7 @@ export async function POST(req: NextRequest) {
 
     if (error) {
       log.error("DB error", { error: error.message });
-      return NextResponse.json(
-        { error: "Failed to update DSAR request" },
-        { status: 500 }
-      );
+      return NextResponse.json({ error: "Failed to update DSAR request" }, { status: 500 });
     }
 
     await logAuditEvent({
@@ -80,9 +77,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ status: newStatus });
   } catch (err) {
     log.error("Unexpected error", { error: err instanceof Error ? err.message : "unknown error" });
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

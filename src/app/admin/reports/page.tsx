@@ -35,10 +35,7 @@ export default async function AdminReportsPage() {
       <PageHeader
         title="Reports"
         description="Review and resolve user reports across all areas."
-        breadcrumbs={[
-          { label: "Admin", href: "/admin" },
-          { label: "Reports" },
-        ]}
+        breadcrumbs={[{ label: "Admin", href: "/admin" }, { label: "Reports" }]}
       >
         <Badge variant="outline" className="gap-1">
           {openCount} Open

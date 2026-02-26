@@ -59,10 +59,7 @@ export default async function LeadsPage() {
       <PageHeader
         title="Leads"
         description="Contact enquiries from potential buyers."
-        breadcrumbs={[
-          { label: "Dashboard", href: "/dashboard" },
-          { label: "Leads" },
-        ]}
+        breadcrumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "Leads" }]}
       />
 
       {!leads?.length ? (
@@ -75,15 +72,13 @@ export default async function LeadsPage() {
         </div>
       ) : (
         <div className="space-y-3">
-          { }
+          {}
           {(leads as unknown as LeadRow[]).map((lead) => (
             <Card key={lead.id}>
               <CardContent className="py-4 space-y-2">
                 <div className="flex items-start justify-between">
                   <div>
-                    <p className="text-sm font-medium">
-                      Re: {lead.listings?.title || "Listing"}
-                    </p>
+                    <p className="text-sm font-medium">Re: {lead.listings?.title || "Listing"}</p>
                     <Badge variant="outline" className="text-[10px] mt-1">
                       {lead.status}
                     </Badge>
@@ -93,9 +88,7 @@ export default async function LeadsPage() {
                   </span>
                 </div>
                 {lead.message && (
-                  <p className="text-sm text-muted-foreground line-clamp-3">
-                    {lead.message}
-                  </p>
+                  <p className="text-sm text-muted-foreground line-clamp-3">{lead.message}</p>
                 )}
               </CardContent>
             </Card>

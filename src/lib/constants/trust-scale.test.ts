@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  TRUST_TIERS,
-  computeTrustLevel,
-  getTrustTier,
-} from "./trust-scale";
+import { TRUST_TIERS, computeTrustLevel, getTrustTier } from "./trust-scale";
 
 describe("TRUST_TIERS", () => {
   it("defines 5 trust levels (0-4)", () => {

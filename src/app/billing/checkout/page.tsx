@@ -65,16 +65,12 @@ function CheckoutContent() {
         </div>
         {error ? (
           <>
-            <h1 className="font-display text-xl font-bold">
-              Checkout Error
-            </h1>
+            <h1 className="font-display text-xl font-bold">Checkout Error</h1>
             <p className="text-sm text-destructive">{error}</p>
           </>
         ) : (
           <>
-            <h1 className="font-display text-xl font-bold">
-              Redirecting to PayFast...
-            </h1>
+            <h1 className="font-display text-xl font-bold">Redirecting to PayFast...</h1>
             <p className="text-sm text-muted-foreground">
               You&apos;re being redirected to our secure payment partner.
             </p>
@@ -82,10 +78,7 @@ function CheckoutContent() {
           </>
         )}
         <p className="text-xs text-muted-foreground">
-          <button
-            onClick={() => router.push("/billing")}
-            className="text-brand-green underline"
-          >
+          <button onClick={() => router.push("/billing")} className="text-brand-green underline">
             Go back to billing
           </button>
         </p>

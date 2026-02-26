@@ -17,9 +17,7 @@ export async function generateMetadata({
  * Legacy route: /business-ad/[id]
  * Permanently redirects to the canonical /business-ads/[id] route.
  */
-export default async function BusinessAdDetailPage({
-  params,
-}: BusinessAdDetailPageProps) {
+export default async function BusinessAdDetailPage({ params }: BusinessAdDetailPageProps) {
   const { id } = await params;
   redirect(`/business-ads/${id}`);
 }

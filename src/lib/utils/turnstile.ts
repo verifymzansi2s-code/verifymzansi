@@ -1,6 +1,6 @@
 /**
  * Cloudflare Turnstile CAPTCHA verification
- * 
+ *
  * Turnstile is Cloudflare's privacy-friendly CAPTCHA alternative.
  * https://developers.cloudflare.com/turnstile/
  */
@@ -23,7 +23,7 @@ interface TurnstileVerifyResult {
 
 /**
  * Verify a Turnstile token with Cloudflare
- * 
+ *
  * @param params - Token and optional remote IP
  * @returns Verification result
  */
@@ -47,21 +47,18 @@ export async function verifyTurnstileToken(
   // (Bypass without a key is handled above.)
 
   try {
-    const response = await fetch(
-      "https://challenges.cloudflare.com/turnstile/v0/siteverify",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          secret: secretKey,
-          response: params.token,
-          remoteip: params.remoteIp,
-        }),
-        signal: AbortSignal.timeout(5000),
-      }
-    );
+    const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        secret: secretKey,
+        response: params.token,
+        remoteip: params.remoteIp,
+      }),
+      signal: AbortSignal.timeout(5000),
+    });
 
     if (!response.ok) {
       log.error("Turnstile API returned non-OK status", { status: response.status });
@@ -87,7 +84,9 @@ export async function verifyTurnstileToken(
       hostname: data.hostname,
     };
   } catch (error) {
-    log.error("Verification error", { error: error instanceof Error ? error.message : "unknown error" });
+    log.error("Verification error", {
+      error: error instanceof Error ? error.message : "unknown error",
+    });
     return {
       success: false,
       error: error instanceof Error ? error.message : "Verification failed",
@@ -97,7 +96,7 @@ export async function verifyTurnstileToken(
 
 /**
  * Middleware helper to verify Turnstile token from request
- * 
+ *
  * @param token - Turnstile token from request body
  * @param remoteIp - Client IP address
  * @returns True if valid, throws error if invalid

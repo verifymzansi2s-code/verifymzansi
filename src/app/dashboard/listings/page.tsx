@@ -28,7 +28,19 @@ export default async function ListingsPage() {
     return null;
   }
 
-  type BaseListing = { id: string, status: string, title?: string, price_cents?: number, category?: string, created_at?: string, area?: string, view_count?: number, photos?: string[], videos?: string[], boost_until?: string | null };
+  type BaseListing = {
+    id: string;
+    status: string;
+    title?: string;
+    price_cents?: number;
+    category?: string;
+    created_at?: string;
+    area?: string;
+    view_count?: number;
+    photos?: string[];
+    videos?: string[];
+    boost_until?: string | null;
+  };
 
   let listings: BaseListing[] = [];
   if (user) {
@@ -41,7 +53,9 @@ export default async function ListingsPage() {
   }
 
   const active = listings.filter((l) => l.status === "active" || l.status === "live");
-  const pending = listings.filter((l) => l.status === "pending_review" || l.status === "pending_moderation");
+  const pending = listings.filter(
+    (l) => l.status === "pending_review" || l.status === "pending_moderation"
+  );
   const expired = listings.filter((l) => l.status === "expired" || l.status === "sold");
 
   const [mzansiTier, businessTier, mallTier] = await Promise.all([
@@ -61,10 +75,7 @@ export default async function ListingsPage() {
       <PageHeader
         title="My Listings"
         description="Manage your classified ads across all marketplace areas."
-        breadcrumbs={[
-          { label: "Dashboard", href: "/dashboard" },
-          { label: "Listings" },
-        ]}
+        breadcrumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "Listings" }]}
       >
         <Button asChild variant="trust-verified" size="sm" className="gap-2">
           <Link href="/post/create">
@@ -76,15 +87,9 @@ export default async function ListingsPage() {
 
       <Tabs defaultValue="active">
         <TabsList>
-          <TabsTrigger value="active">
-            Active ({active.length})
-          </TabsTrigger>
-          <TabsTrigger value="pending">
-            Pending ({pending.length})
-          </TabsTrigger>
-          <TabsTrigger value="expired">
-            Expired ({expired.length})
-          </TabsTrigger>
+          <TabsTrigger value="active">Active ({active.length})</TabsTrigger>
+          <TabsTrigger value="pending">Pending ({pending.length})</TabsTrigger>
+          <TabsTrigger value="expired">Expired ({expired.length})</TabsTrigger>
         </TabsList>
 
         <TabsContent value="active" className="mt-4">
@@ -101,7 +106,19 @@ export default async function ListingsPage() {
   );
 }
 
-type BaseListing = { id: string, status: string, title?: string, price_cents?: number, category?: string, created_at?: string, area?: string, view_count?: number, photos?: string[], videos?: string[], boost_until?: string | null };
+type BaseListing = {
+  id: string;
+  status: string;
+  title?: string;
+  price_cents?: number;
+  category?: string;
+  created_at?: string;
+  area?: string;
+  view_count?: number;
+  photos?: string[];
+  videos?: string[];
+  boost_until?: string | null;
+};
 
 function ListingList({
   listings,
@@ -168,11 +185,7 @@ function ListingList({
             <div className="flex items-center gap-1">
               <BoostButton
                 listingId={listing.id}
-                isBoosted={
-                  listing.boost_until
-                    ? new Date(listing.boost_until) > new Date()
-                    : false
-                }
+                isBoosted={listing.boost_until ? new Date(listing.boost_until) > new Date() : false}
                 canBoost={
                   (listing.status === "active" || listing.status === "live") &&
                   (() => {
@@ -182,13 +195,15 @@ function ListingList({
                 }
               />
               <Button asChild variant="ghost" size="icon" className="h-8 w-8">
-                <Link href={
-                  listing.area === "BUSINESS_ADS"
-                    ? `/post/edit-business-ad/${listing.id}`
-                    : listing.area === "MALL_SHOPS"
-                      ? `/post/edit-mall-shop/${listing.id}`
-                      : `/post/edit-listing/${listing.id}`
-                }>
+                <Link
+                  href={
+                    listing.area === "BUSINESS_ADS"
+                      ? `/post/edit-business-ad/${listing.id}`
+                      : listing.area === "MALL_SHOPS"
+                        ? `/post/edit-mall-shop/${listing.id}`
+                        : `/post/edit-listing/${listing.id}`
+                  }
+                >
                   <Pencil className="h-3.5 w-3.5" />
                 </Link>
               </Button>

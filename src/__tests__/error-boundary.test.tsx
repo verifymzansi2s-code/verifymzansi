@@ -7,7 +7,11 @@ import { render, screen, fireEvent } from "@testing-library/react";
 
 // Mock the Button component
 vi.mock("@/components/ui/button", () => ({
-  Button: ({ children, onClick, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { children: React.ReactNode }) => (
+  Button: ({
+    children,
+    onClick,
+    ...props
+  }: React.ButtonHTMLAttributes<HTMLButtonElement> & { children: React.ReactNode }) => (
     <button onClick={onClick} {...props}>
       {children}
     </button>

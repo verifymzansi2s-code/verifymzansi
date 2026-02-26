@@ -7,15 +7,25 @@ import { render, screen, waitFor } from "@testing-library/react";
 
 // Mock UI components
 vi.mock("@/components/ui/card", () => ({
-  Card: ({ children, ...props }: { children: React.ReactNode }) => <div data-testid="card" {...props}>{children}</div>,
+  Card: ({ children, ...props }: { children: React.ReactNode }) => (
+    <div data-testid="card" {...props}>
+      {children}
+    </div>
+  ),
   CardContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   CardHeader: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   CardTitle: ({ children }: { children: React.ReactNode }) => <h3>{children}</h3>,
 }));
 
 vi.mock("@/components/ui/button", () => ({
-  Button: ({ children, onClick, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { children: React.ReactNode }) => (
-    <button onClick={onClick} {...props}>{children}</button>
+  Button: ({
+    children,
+    onClick,
+    ...props
+  }: React.ButtonHTMLAttributes<HTMLButtonElement> & { children: React.ReactNode }) => (
+    <button onClick={onClick} {...props}>
+      {children}
+    </button>
   ),
 }));
 
@@ -27,12 +37,16 @@ const mockRevokeObjectURL = vi.fn();
 
 // Preserve the URL constructor while mocking createObjectURL/revokeObjectURL
 const OriginalURL = globalThis.URL;
-Object.defineProperty(OriginalURL, "createObjectURL", { value: mockCreateObjectURL, writable: true });
-Object.defineProperty(OriginalURL, "revokeObjectURL", { value: mockRevokeObjectURL, writable: true });
+Object.defineProperty(OriginalURL, "createObjectURL", {
+  value: mockCreateObjectURL,
+  writable: true,
+});
+Object.defineProperty(OriginalURL, "revokeObjectURL", {
+  value: mockRevokeObjectURL,
+  writable: true,
+});
 
-const { EvidenceViewer } = await import(
-  "@/components/admin/evidence-viewer"
-);
+const { EvidenceViewer } = await import("@/components/admin/evidence-viewer");
 
 const artifact = {
   id: "art-1",

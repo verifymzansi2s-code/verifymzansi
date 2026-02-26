@@ -15,10 +15,7 @@ export const businessProfileSchema = z.object({
     .max(60, "Slug cannot exceed 60 characters")
     .regex(/^[a-z0-9-]+$/, "Only lowercase letters, numbers and hyphens"),
   industry: z.string().min(1, "Industry is required"),
-  description: z
-    .string()
-    .max(3000, "Description cannot exceed 3000 characters")
-    .optional(),
+  description: z.string().max(3000, "Description cannot exceed 3000 characters").optional(),
   logo_url: z.string().url().optional().or(z.literal("")),
   banner_url: z.string().url().optional().or(z.literal("")),
   website: z.string().url("Enter a valid URL").optional().or(z.literal("")),
@@ -38,14 +35,8 @@ export const businessPostSchema = z.object({
     .string()
     .min(3, "Title must be at least 3 characters")
     .max(120, "Title cannot exceed 120 characters"),
-  body: z
-    .string()
-    .max(5000, "Post cannot exceed 5000 characters")
-    .optional(),
-  media_urls: z
-    .array(z.string().url())
-    .max(8, "Maximum 8 media items")
-    .optional(),
+  body: z.string().max(5000, "Post cannot exceed 5000 characters").optional(),
+  media_urls: z.array(z.string().url()).max(8, "Maximum 8 media items").optional(),
   post_type: z.enum(["update", "case_study", "offer", "hiring"]).default("update"),
 });
 

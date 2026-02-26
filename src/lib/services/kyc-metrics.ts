@@ -60,13 +60,9 @@ const VELOCITY_MAX_SUBMISSIONS = 50; // alert if >50 submissions per hour
 /**
  * Get overview metrics for the KYC system.
  */
-export async function getKycOverviewMetrics(
-  periodDays = 30
-): Promise<KycOverviewMetrics> {
+export async function getKycOverviewMetrics(periodDays = 30): Promise<KycOverviewMetrics> {
   const adminClient = createAdminClient();
-  const since = new Date(
-    Date.now() - periodDays * 24 * 60 * 60 * 1000
-  ).toISOString();
+  const since = new Date(Date.now() - periodDays * 24 * 60 * 60 * 1000).toISOString();
 
   // Total sessions
   const { count: totalSessions } = await adminClient
@@ -119,8 +115,7 @@ export async function getKycOverviewMetrics(
       const decided = new Date(row.decided_at).getTime();
       return sum + (decided - submitted) / (1000 * 60 * 60);
     }, 0);
-    averageReviewHours =
-      Math.round((totalHours / reviewTimeData.length) * 10) / 10;
+    averageReviewHours = Math.round((totalHours / reviewTimeData.length) * 10) / 10;
   }
 
   const total = totalSessions ?? 0;
@@ -139,13 +134,9 @@ export async function getKycOverviewMetrics(
 /**
  * Get rejection breakdown by reason code.
  */
-export async function getRejectionBreakdown(
-  periodDays = 30
-): Promise<RejectionBreakdown[]> {
+export async function getRejectionBreakdown(periodDays = 30): Promise<RejectionBreakdown[]> {
   const adminClient = createAdminClient();
-  const since = new Date(
-    Date.now() - periodDays * 24 * 60 * 60 * 1000
-  ).toISOString();
+  const since = new Date(Date.now() - periodDays * 24 * 60 * 60 * 1000).toISOString();
 
   const { data } = await adminClient
     .from("verification_steps")
@@ -174,13 +165,9 @@ export async function getRejectionBreakdown(
 /**
  * Get review SLA metrics.
  */
-export async function getReviewSlaMetrics(
-  periodDays = 30
-): Promise<ReviewSlaMetrics> {
+export async function getReviewSlaMetrics(periodDays = 30): Promise<ReviewSlaMetrics> {
   const adminClient = createAdminClient();
-  const since = new Date(
-    Date.now() - periodDays * 24 * 60 * 60 * 1000
-  ).toISOString();
+  const since = new Date(Date.now() - periodDays * 24 * 60 * 60 * 1000).toISOString();
 
   // Decided steps with timing
   const { data: decidedSteps } = await adminClient
@@ -190,9 +177,7 @@ export async function getReviewSlaMetrics(
     .gte("submitted_at", since);
 
   // Overdue: pending steps submitted > SLA_HOURS ago
-  const slaThreshold = new Date(
-    Date.now() - SLA_HOURS * 60 * 60 * 1000
-  ).toISOString();
+  const slaThreshold = new Date(Date.now() - SLA_HOURS * 60 * 60 * 1000).toISOString();
   const { count: overdueCount } = await adminClient
     .from("verification_steps")
     .select("*", { count: "exact", head: true })
@@ -232,14 +217,10 @@ export async function getReviewSlaMetrics(
 /**
  * Run alert checks and return triggered alerts.
  */
-export async function checkKycAlerts(
-  periodDays = 7
-): Promise<KycAlertCheck[]> {
+export async function checkKycAlerts(periodDays = 7): Promise<KycAlertCheck[]> {
   const alerts: KycAlertCheck[] = [];
   const adminClient = createAdminClient();
-  const since = new Date(
-    Date.now() - periodDays * 24 * 60 * 60 * 1000
-  ).toISOString();
+  const since = new Date(Date.now() - periodDays * 24 * 60 * 60 * 1000).toISOString();
 
   // 1. High-risk spike
   const { data: riskData } = await adminClient
@@ -288,9 +269,7 @@ export async function checkKycAlerts(
   });
 
   // 3. SLA breach
-  const slaThreshold = new Date(
-    Date.now() - SLA_HOURS * 60 * 60 * 1000
-  ).toISOString();
+  const slaThreshold = new Date(Date.now() - SLA_HOURS * 60 * 60 * 1000).toISOString();
   const { count: overdueCount } = await adminClient
     .from("verification_steps")
     .select("*", { count: "exact", head: true })
@@ -307,9 +286,7 @@ export async function checkKycAlerts(
   });
 
   // 4. Velocity anomaly (submissions per hour)
-  const velocitySince = new Date(
-    Date.now() - VELOCITY_WINDOW_HOURS * 60 * 60 * 1000
-  ).toISOString();
+  const velocitySince = new Date(Date.now() - VELOCITY_WINDOW_HOURS * 60 * 60 * 1000).toISOString();
   const { count: recentSubmissions } = await adminClient
     .from("verification_steps")
     .select("*", { count: "exact", head: true })

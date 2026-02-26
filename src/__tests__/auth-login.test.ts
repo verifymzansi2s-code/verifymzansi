@@ -38,7 +38,10 @@ describe("POST /api/auth/login", () => {
 
   it("should reject empty body", async () => {
     const { mockSignIn } = mockAuth(null);
-    mockSignIn.mockResolvedValue({ data: { user: null }, error: { message: "Invalid credentials" } });
+    mockSignIn.mockResolvedValue({
+      data: { user: null },
+      error: { message: "Invalid credentials" },
+    });
 
     // The login route validates email/password before calling signIn
     // This test verifies the validation layer exists

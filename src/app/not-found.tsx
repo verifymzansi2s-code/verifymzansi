@@ -13,8 +13,8 @@ export default function NotFound() {
         <div className="space-y-2">
           <h1 className="text-3xl font-display font-bold">404 — Page Not Found</h1>
           <p className="text-muted-foreground max-w-md">
-            The page you&apos;re looking for doesn&apos;t exist or has been
-            moved. Try searching the marketplace or head back home.
+            The page you&apos;re looking for doesn&apos;t exist or has been moved. Try searching the
+            marketplace or head back home.
           </p>
         </div>
         <div className="flex gap-3">

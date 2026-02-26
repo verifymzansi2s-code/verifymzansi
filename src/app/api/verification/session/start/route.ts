@@ -51,9 +51,7 @@ export async function POST(_request: NextRequest) {
 
     // If the existing session is expired, mark it and create a new one
     if (session) {
-      const expiresAt = new Date(
-        new Date(session.created_at).getTime() + 24 * 60 * 60 * 1000
-      );
+      const expiresAt = new Date(new Date(session.created_at).getTime() + 24 * 60 * 60 * 1000);
       if (expiresAt < new Date()) {
         // Mark expired session
         await adminClient
@@ -109,10 +107,7 @@ export async function POST(_request: NextRequest) {
         completedSteps.push(step.step_type);
       } else if (step.status === "pending") {
         pendingSteps.push(step.step_type);
-      } else if (
-        step.status === "rejected" ||
-        step.status === "needs_resubmission"
-      ) {
+      } else if (step.status === "rejected" || step.status === "needs_resubmission") {
         rejectedSteps.push(step.step_type);
       }
     }
@@ -137,9 +132,6 @@ export async function POST(_request: NextRequest) {
     });
   } catch (err) {
     log.error("Unexpected error", { error: err instanceof Error ? err.message : "unknown error" });
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

@@ -1,5 +1,11 @@
 import { describe, expect, it, beforeEach, vi } from "vitest";
-import { cacheable, invalidateCache, invalidateCacheByPrefix, clearCache, getCacheStats } from "./cache";
+import {
+  cacheable,
+  invalidateCache,
+  invalidateCacheByPrefix,
+  clearCache,
+  getCacheStats,
+} from "./cache";
 
 describe("cache service", () => {
   beforeEach(() => {
@@ -26,10 +32,7 @@ describe("cache service", () => {
     });
 
     it("refetches when cache entry has expired", async () => {
-      const fetcher = vi
-        .fn()
-        .mockResolvedValueOnce("stale")
-        .mockResolvedValueOnce("fresh");
+      const fetcher = vi.fn().mockResolvedValueOnce("stale").mockResolvedValueOnce("fresh");
 
       // TTL of 1ms so it expires immediately
       await cacheable("key-3", fetcher, 1);

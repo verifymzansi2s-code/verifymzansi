@@ -2,13 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // ── Hoisted mocks ────────────────────────────────────────────
 
-const { mockCreateClient, mockCreateAdminClient, mockFrom, mockLogAuditEvent } =
-  vi.hoisted(() => ({
-    mockCreateClient: vi.fn(),
-    mockCreateAdminClient: vi.fn(),
-    mockFrom: vi.fn(),
-    mockLogAuditEvent: vi.fn(),
-  }));
+const { mockCreateClient, mockCreateAdminClient, mockFrom, mockLogAuditEvent } = vi.hoisted(() => ({
+  mockCreateClient: vi.fn(),
+  mockCreateAdminClient: vi.fn(),
+  mockFrom: vi.fn(),
+  mockLogAuditEvent: vi.fn(),
+}));
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: mockCreateClient,
@@ -79,17 +78,13 @@ describe("POST /api/admin/verification/decide", () => {
 
   it("returns 401 when user is not authenticated", async () => {
     mockAuth(null);
-    const response = await POST(
-      createMockRequest({ stepId: STEP_UUID, decision: "approved" })
-    );
+    const response = await POST(createMockRequest({ stepId: STEP_UUID, decision: "approved" }));
     expect(response.status).toBe(401);
   });
 
   it("returns 403 when user is not admin or moderator", async () => {
     mockAuth({ id: SELLER_UUID, app_metadata: { role: "seller" } });
-    const response = await POST(
-      createMockRequest({ stepId: STEP_UUID, decision: "approved" })
-    );
+    const response = await POST(createMockRequest({ stepId: STEP_UUID, decision: "approved" }));
     expect(response.status).toBe(403);
   });
 
@@ -101,9 +96,7 @@ describe("POST /api/admin/verification/decide", () => {
 
   it("returns 400 when rejecting without reason code", async () => {
     mockAuth({ id: ADMIN_UUID, app_metadata: { role: "admin" } });
-    const response = await POST(
-      createMockRequest({ stepId: STEP_UUID, decision: "rejected" })
-    );
+    const response = await POST(createMockRequest({ stepId: STEP_UUID, decision: "rejected" }));
     expect(response.status).toBe(400);
   });
 
@@ -147,9 +140,7 @@ describe("POST /api/admin/verification/decide", () => {
       return {};
     });
 
-    const response = await POST(
-      createMockRequest({ stepId: STEP_UUID, decision: "approved" })
-    );
+    const response = await POST(createMockRequest({ stepId: STEP_UUID, decision: "approved" }));
     expect(response.status).toBe(400);
     const data = await response.json();
     expect(data.error).toContain("Override reason code is required");
@@ -261,9 +252,7 @@ describe("POST /api/admin/verification/decide", () => {
       return {};
     });
 
-    const response = await POST(
-      createMockRequest({ stepId: STEP_UUID, decision: "approved" })
-    );
+    const response = await POST(createMockRequest({ stepId: STEP_UUID, decision: "approved" }));
     expect(response.status).toBe(200);
 
     // Should schedule purge and log purge event
@@ -329,17 +318,13 @@ describe("POST /api/admin/verification/decide", () => {
       return {};
     });
 
-    const response = await POST(
-      createMockRequest({ stepId: STEP_UUID, decision: "approved" })
-    );
+    const response = await POST(createMockRequest({ stepId: STEP_UUID, decision: "approved" }));
     expect(response.status).toBe(200);
   });
 
   it("returns 403 for unrecognized role (e.g. super_admin)", async () => {
     mockAuth({ id: ADMIN_UUID, app_metadata: { role: "super_admin" } });
-    const response = await POST(
-      createMockRequest({ stepId: STEP_UUID, decision: "approved" })
-    );
+    const response = await POST(createMockRequest({ stepId: STEP_UUID, decision: "approved" }));
     expect(response.status).toBe(403);
   });
 
@@ -396,9 +381,7 @@ describe("POST /api/admin/verification/decide", () => {
       return {};
     });
 
-    const response = await POST(
-      createMockRequest({ stepId: STEP_UUID, decision: "approved" })
-    );
+    const response = await POST(createMockRequest({ stepId: STEP_UUID, decision: "approved" }));
     expect(response.status).toBe(200);
 
     // kyc_purge_scheduled should NOT be logged since purge update failed

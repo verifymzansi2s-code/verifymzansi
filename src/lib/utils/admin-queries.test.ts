@@ -94,7 +94,13 @@ describe("admin-queries", () => {
 
     it("enriches steps with seller profile data", async () => {
       const steps = [
-        { id: "s1", user_id: "u1", step_type: "phone", status: "pending", created_at: "2024-01-01" },
+        {
+          id: "s1",
+          user_id: "u1",
+          step_type: "phone",
+          status: "pending",
+          created_at: "2024-01-01",
+        },
       ];
       const profiles = [
         { user_id: "u1", display_name: "Thabo", seller_verification_status: "pending" },
@@ -171,11 +177,7 @@ describe("admin-queries", () => {
     it("counts actions grouped by type", async () => {
       mockFrom.mockReturnValue(
         createChainableMock({
-          data: [
-            { action: "warning" },
-            { action: "warning" },
-            { action: "ban" },
-          ],
+          data: [{ action: "warning" }, { action: "warning" }, { action: "ban" }],
         })
       );
 

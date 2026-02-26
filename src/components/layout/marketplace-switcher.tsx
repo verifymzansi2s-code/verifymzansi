@@ -22,8 +22,7 @@ const AREA_TABS: AreaTab[] = [
     slug: "/mzansi-market",
     icon: ShoppingBag,
     iconColor: "text-brand-green",
-    activeClass:
-      "border-brand-green text-brand-green bg-brand-green-50 dark:bg-brand-green-950",
+    activeClass: "border-brand-green text-brand-green bg-brand-green-50 dark:bg-brand-green-950",
   },
   {
     area: "MALL_SHOPS",
@@ -31,8 +30,7 @@ const AREA_TABS: AreaTab[] = [
     slug: "/mall-shops",
     icon: Store,
     iconColor: "text-brand-gold-700 dark:text-brand-gold",
-    activeClass:
-      "border-brand-gold text-brand-gold-700 bg-brand-gold-50 dark:bg-brand-gold-950",
+    activeClass: "border-brand-gold text-brand-gold-700 bg-brand-gold-50 dark:bg-brand-gold-950",
   },
   {
     area: "BUSINESS_ADS",
@@ -40,8 +38,7 @@ const AREA_TABS: AreaTab[] = [
     slug: "/business-ads",
     icon: Briefcase,
     iconColor: "text-brand-blue",
-    activeClass:
-      "border-brand-blue text-brand-blue bg-brand-blue-50 dark:bg-brand-blue-950",
+    activeClass: "border-brand-blue text-brand-blue bg-brand-blue-50 dark:bg-brand-blue-950",
   },
 ];
 

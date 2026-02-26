@@ -26,10 +26,7 @@ export default async function FeatureFlagsPage() {
       <PageHeader
         title="Feature Flags"
         description="Toggle features on or off for phased rollouts."
-        breadcrumbs={[
-          { label: "Admin", href: "/admin" },
-          { label: "Feature Flags" },
-        ]}
+        breadcrumbs={[{ label: "Admin", href: "/admin" }, { label: "Feature Flags" }]}
       />
 
       <FeatureFlagsClient initialFlags={flags} />

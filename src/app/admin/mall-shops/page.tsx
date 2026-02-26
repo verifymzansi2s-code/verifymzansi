@@ -27,21 +27,16 @@ export default async function AdminMallShopsPage() {
     redirect("/dashboard");
   }
 
-  const [
-    pendingVerifications,
-    pendingContent,
-    reports,
-    activity,
-    actionsToday,
-  ] = await Promise.all([
-    getPendingVerifications(),
-    getPendingContent("MALL_SHOPS"),
-    getAreaReports("MALL_SHOPS"),
-    getRecentActivity(20, "MALL_SHOPS"),
-    getActionsToday("MALL_SHOPS"),
-  ]);
+  const [pendingVerifications, pendingContent, reports, activity, actionsToday] = await Promise.all(
+    [
+      getPendingVerifications(),
+      getPendingContent("MALL_SHOPS"),
+      getAreaReports("MALL_SHOPS"),
+      getRecentActivity(20, "MALL_SHOPS"),
+      getActionsToday("MALL_SHOPS"),
+    ]
+  );
 
-   
   const highSeverityOverdue = reports.filter((r: DashboardReport) => {
     if (r.severity !== "high") return false;
     const sla = calculateSlaState(r.created_at, "high");
@@ -53,10 +48,7 @@ export default async function AdminMallShopsPage() {
       <PageHeader
         title="Mall Shops"
         description="Manage verification, content moderation, and flagged reports for Mall Shops."
-        breadcrumbs={[
-          { label: "Admin", href: "/admin" },
-          { label: "Mall Shops" },
-        ]}
+        breadcrumbs={[{ label: "Admin", href: "/admin" }, { label: "Mall Shops" }]}
       >
         <Badge variant="outline">MALL_SHOPS</Badge>
       </PageHeader>

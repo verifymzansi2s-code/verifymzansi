@@ -28,12 +28,8 @@ describe("logger", () => {
     const log = createLogger("SMS");
     log.info("Message sent");
 
-    expect(console.info).toHaveBeenCalledWith(
-      expect.stringContaining("[SMS]")
-    );
-    expect(console.info).toHaveBeenCalledWith(
-      expect.stringContaining("Message sent")
-    );
+    expect(console.info).toHaveBeenCalledWith(expect.stringContaining("[SMS]"));
+    expect(console.info).toHaveBeenCalledWith(expect.stringContaining("Message sent"));
   });
 
   it("outputs structured JSON in production", () => {

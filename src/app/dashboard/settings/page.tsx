@@ -57,10 +57,7 @@ export default function SettingsPage() {
       <PageHeader
         title="Settings"
         description="Manage your account and profile."
-        breadcrumbs={[
-          { label: "Dashboard", href: "/dashboard" },
-          { label: "Settings" },
-        ]}
+        breadcrumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "Settings" }]}
       />
 
       {/* Profile */}
@@ -69,17 +66,10 @@ export default function SettingsPage() {
           <CardTitle className="text-base font-display">Profile</CardTitle>
         </CardHeader>
         <CardContent>
-          <form
-            action={handleUpdateProfile}
-            className="space-y-4 max-w-md"
-          >
+          <form action={handleUpdateProfile} className="space-y-4 max-w-md">
             <div className="space-y-2">
               <Label htmlFor="displayName">Display name</Label>
-              <Input
-                id="displayName"
-                name="displayName"
-                placeholder="Your name"
-              />
+              <Input id="displayName" name="displayName" placeholder="Your name" />
             </div>
             <Button
               type="submit"
@@ -102,9 +92,7 @@ export default function SettingsPage() {
       {/* Danger zone */}
       <Card className="border-destructive/50">
         <CardHeader>
-          <CardTitle className="text-base font-display text-destructive">
-            Danger Zone
-          </CardTitle>
+          <CardTitle className="text-base font-display text-destructive">Danger Zone</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex items-center justify-between">

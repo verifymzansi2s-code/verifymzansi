@@ -55,17 +55,10 @@ export const buyerVerifySchema = z.object({
 
 // ── File upload validation ───────────────────────────────
 /** Allowed MIME types for image uploads (JPEG, PNG, WebP). */
-export const ALLOWED_IMAGE_TYPES = [
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-] as const;
+export const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 
 /** Allowed MIME types for document uploads (images + PDF). */
-export const ALLOWED_DOC_TYPES = [
-  ...ALLOWED_IMAGE_TYPES,
-  "application/pdf",
-] as const;
+export const ALLOWED_DOC_TYPES = [...ALLOWED_IMAGE_TYPES, "application/pdf"] as const;
 
 /** Maximum file upload size in bytes (5 MB). */
 export const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -113,18 +106,19 @@ export function validateUploadedFile(
 }
 
 // ── DSAR request validation ─────────────────────────────
-/** Zod schema for a POPIA Data Subject Access Request. */export const dsarRequestSchema = z.object({
-  type: z.enum(["access", "correction", "deletion", "objection"], {
-    error: "Request type is required",
-  }),
-  name: z
-    .string()
-    .min(2, "Name must be at least 2 characters")
-    .max(100, "Name cannot exceed 100 characters"),
-  email: z.string().email("Enter a valid email address"),
-  idNumber: saIdSchema,
-  details: z.string().max(2000, "Details cannot exceed 2000 characters").optional(),
-});
+/** Zod schema for a POPIA Data Subject Access Request. */ export const dsarRequestSchema =
+  z.object({
+    type: z.enum(["access", "correction", "deletion", "objection"], {
+      error: "Request type is required",
+    }),
+    name: z
+      .string()
+      .min(2, "Name must be at least 2 characters")
+      .max(100, "Name cannot exceed 100 characters"),
+    email: z.string().email("Enter a valid email address"),
+    idNumber: saIdSchema,
+    details: z.string().max(2000, "Details cannot exceed 2000 characters").optional(),
+  });
 
 /** Inferred input type for {@link verificationPhoneSchema}. */
 export type VerificationPhoneInput = z.infer<typeof verificationPhoneSchema>;

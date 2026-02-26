@@ -31,7 +31,10 @@ export async function POST(request: Request) {
 
     const rl = checkLocalRateLimit(user.id, "admin:flagging:action");
     if (rl.limited) {
-      return NextResponse.json({ error: "Too many requests" }, { status: 429, headers: { "Retry-After": String(rl.retryAfter ?? 60) } });
+      return NextResponse.json(
+        { error: "Too many requests" },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfter ?? 60) } }
+      );
     }
 
     const body = await parseJsonRequest(request);
@@ -41,10 +44,7 @@ export async function POST(request: Request) {
     const parsed = adminFlaggingActionSchema.safeParse(body);
 
     if (!parsed.success) {
-      return NextResponse.json(
-        { error: parsed.error.issues[0].message },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
     }
 
     const { reportId, action, reason, durationDays } = parsed.data;
@@ -59,10 +59,7 @@ export async function POST(request: Request) {
       .single();
 
     if (reportError || !report) {
-      return NextResponse.json(
-        { error: "Report not found" },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: "Report not found" }, { status: 404 });
     }
 
     // Get the seller for this target
@@ -109,10 +106,7 @@ export async function POST(request: Request) {
       };
       const table = tableMap[report.target_type];
       if (table) {
-        await admin
-          .from(table)
-          .update({ status: "hidden" })
-          .eq("id", report.target_id);
+        await admin.from(table).update({ status: "hidden" }).eq("id", report.target_id);
       }
     } else if (action === "suspend" && sellerId) {
       const suspendUntil = new Date();
@@ -153,18 +147,9 @@ export async function POST(request: Request) {
         .eq("user_id", sellerId);
 
       // Hide all content
-      await admin
-        .from("listings")
-        .update({ status: "hidden" })
-        .eq("seller_id", sellerId);
-      await admin
-        .from("storefronts")
-        .update({ status: "hidden" })
-        .eq("seller_id", sellerId);
-      await admin
-        .from("business_profiles")
-        .update({ status: "hidden" })
-        .eq("seller_id", sellerId);
+      await admin.from("listings").update({ status: "hidden" }).eq("seller_id", sellerId);
+      await admin.from("storefronts").update({ status: "hidden" }).eq("seller_id", sellerId);
+      await admin.from("business_profiles").update({ status: "hidden" }).eq("seller_id", sellerId);
     }
 
     // Record moderation action
@@ -200,7 +185,11 @@ export async function POST(request: Request) {
     await logAuditEvent({
       actorId: user.id,
       actorRole: (user.app_metadata?.role as "admin" | "moderator") || "admin",
-      action: (auditActionMap[action] || "moderation_action") as "moderation_action" | "account_suspended" | "account_banned" | "report_resolved",
+      action: (auditActionMap[action] || "moderation_action") as
+        | "moderation_action"
+        | "account_suspended"
+        | "account_banned"
+        | "report_resolved",
       targetType: "report",
       targetId: reportId,
       metadata: {
@@ -215,10 +204,9 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ success: true, action, reportStatus });
   } catch (err) {
-    log.error("Flagging action failed", { error: err instanceof Error ? err.message : "Unknown error" });
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
+    log.error("Flagging action failed", {
+      error: err instanceof Error ? err.message : "Unknown error",
+    });
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

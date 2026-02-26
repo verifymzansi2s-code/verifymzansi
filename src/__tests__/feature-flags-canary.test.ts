@@ -30,10 +30,7 @@ mockUpdate.mockReturnValue({
   eq: vi.fn().mockResolvedValue({ error: null }),
 });
 
-import {
-  isFeatureEnabled,
-  clearFlagCache,
-} from "@/lib/services/feature-flags";
+import { isFeatureEnabled, clearFlagCache } from "@/lib/services/feature-flags";
 
 describe("Feature Flags — Canary Evaluation", () => {
   beforeEach(() => {
@@ -151,7 +148,12 @@ describe("Feature Flags — Canary Evaluation", () => {
 
   it("mode=allowlist grants only listed roles", async () => {
     mockSingle.mockResolvedValue({
-      data: { enabled: false, mode: "allowlist", rollout_percent: 0, allowlist_roles: ["admin", "moderator"] },
+      data: {
+        enabled: false,
+        mode: "allowlist",
+        rollout_percent: 0,
+        allowlist_roles: ["admin", "moderator"],
+      },
       error: null,
     });
 

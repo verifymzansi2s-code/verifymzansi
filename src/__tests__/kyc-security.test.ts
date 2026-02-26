@@ -116,7 +116,9 @@ describe("KYC Security", () => {
       });
 
       const res = await getEvidence(
-        createMockNextRequest("http://localhost:3000/api/admin/verification/evidence?artifactId=00000000-0000-0000-0000-000000000001")
+        createMockNextRequest(
+          "http://localhost:3000/api/admin/verification/evidence?artifactId=00000000-0000-0000-0000-000000000001"
+        )
       );
 
       expect(res.status).toBe(200);
@@ -156,7 +158,9 @@ describe("KYC Security", () => {
       });
 
       const res = await getEvidence(
-        createMockNextRequest("http://localhost:3000/api/admin/verification/evidence?artifactId=00000000-0000-0000-0000-000000000001")
+        createMockNextRequest(
+          "http://localhost:3000/api/admin/verification/evidence?artifactId=00000000-0000-0000-0000-000000000001"
+        )
       );
 
       expect(res.headers.get("Content-Security-Policy")).toContain("default-src 'none'");
@@ -196,7 +200,9 @@ describe("KYC Security", () => {
       });
 
       await getEvidence(
-        createMockNextRequest("http://localhost:3000/api/admin/verification/evidence?artifactId=00000000-0000-0000-0000-000000000001")
+        createMockNextRequest(
+          "http://localhost:3000/api/admin/verification/evidence?artifactId=00000000-0000-0000-0000-000000000001"
+        )
       );
 
       expect(insertMock).toHaveBeenCalledWith(
@@ -234,7 +240,9 @@ describe("KYC Security", () => {
       });
 
       const res = await getEvidence(
-        createMockNextRequest("http://localhost:3000/api/admin/verification/evidence?artifactId=00000000-0000-0000-0000-000000000099")
+        createMockNextRequest(
+          "http://localhost:3000/api/admin/verification/evidence?artifactId=00000000-0000-0000-0000-000000000099"
+        )
       );
       expect(res.status).toBe(404);
     });
@@ -282,7 +290,9 @@ describe("KYC Security", () => {
       });
 
       const res = await getEvidence(
-        createMockNextRequest("http://localhost:3000/api/admin/verification/evidence?artifactId=00000000-0000-0000-0000-000000000001")
+        createMockNextRequest(
+          "http://localhost:3000/api/admin/verification/evidence?artifactId=00000000-0000-0000-0000-000000000001"
+        )
       );
       expect(res.status).toBe(500);
     });
@@ -318,7 +328,9 @@ describe("KYC Security", () => {
       });
 
       const res = await getEvidence(
-        createMockNextRequest("http://localhost:3000/api/admin/verification/evidence?artifactId=00000000-0000-0000-0000-000000000001")
+        createMockNextRequest(
+          "http://localhost:3000/api/admin/verification/evidence?artifactId=00000000-0000-0000-0000-000000000001"
+        )
       );
       expect(res.status).toBe(200);
       expect(res.headers.get("Content-Type")).toBe("text/plain");

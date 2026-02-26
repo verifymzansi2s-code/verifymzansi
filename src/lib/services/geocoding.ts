@@ -3,10 +3,7 @@
  * Uses Nominatim (OpenStreetMap) API with fallback to bounding-box checks.
  */
 
-import {
-  SA_PROVINCES,
-  isCoordInProvince,
-} from "@/lib/constants/sa-provinces";
+import { SA_PROVINCES, isCoordInProvince } from "@/lib/constants/sa-provinces";
 import {
   DEFAULT_NOMINATIM_URL,
   GEOCODING_REQUEST_TIMEOUT_MS,
@@ -52,15 +49,9 @@ const SA_LAT_MAX = -22;
 const SA_LON_MIN = 16;
 const SA_LON_MAX = 33;
 
-export async function reverseGeocode(
-  lat: number,
-  lon: number
-): Promise<ReverseGeocodeResult> {
+export async function reverseGeocode(lat: number, lon: number): Promise<ReverseGeocodeResult> {
   // Validate coordinates are within South Africa
-  if (
-    lat < SA_LAT_MIN || lat > SA_LAT_MAX ||
-    lon < SA_LON_MIN || lon > SA_LON_MAX
-  ) {
+  if (lat < SA_LAT_MIN || lat > SA_LAT_MAX || lon < SA_LON_MIN || lon > SA_LON_MAX) {
     return {
       province: null,
       city: null,
@@ -76,7 +67,10 @@ export async function reverseGeocode(
       return result;
     }
   } catch (err) {
-    console.warn("[Geocoding] Nominatim request failed, falling back to bounding box:", err instanceof Error ? err.message : "unknown");
+    console.warn(
+      "[Geocoding] Nominatim request failed, falling back to bounding box:",
+      err instanceof Error ? err.message : "unknown"
+    );
   }
 
   // Fallback: bounding-box check
@@ -86,10 +80,7 @@ export async function reverseGeocode(
 /**
  * Call Nominatim reverse geocoding API.
  */
-async function reverseGeocodeNominatim(
-  lat: number,
-  lon: number
-): Promise<ReverseGeocodeResult> {
+async function reverseGeocodeNominatim(lat: number, lon: number): Promise<ReverseGeocodeResult> {
   const rawUrl = process.env.GEOCODING_API_URL || DEFAULT_NOMINATIM_URL;
   let baseUrl: string;
   try {
@@ -99,16 +90,12 @@ async function reverseGeocodeNominatim(
   } catch {
     throw new Error(`Invalid GEOCODING_API_URL: ${rawUrl}`);
   }
-  const userAgent =
-    process.env.NOMINATIM_USER_AGENT || "verifymzansi/1.0";
+  const userAgent = process.env.NOMINATIM_USER_AGENT || "verifymzansi/1.0";
 
   const url = `${baseUrl}/reverse?lat=${lat}&lon=${lon}&format=jsonv2&addressdetails=1`;
 
   const controller = new AbortController();
-  const timeout = setTimeout(
-    () => controller.abort(),
-    GEOCODING_REQUEST_TIMEOUT_MS
-  );
+  const timeout = setTimeout(() => controller.abort(), GEOCODING_REQUEST_TIMEOUT_MS);
 
   try {
     const response = await fetch(url, {
@@ -136,12 +123,7 @@ async function reverseGeocodeNominatim(
     const province = mapNominatimState(rawState);
 
     // Extract city — Nominatim uses various fields
-    const city =
-      address.city ||
-      address.town ||
-      address.municipality ||
-      address.village ||
-      null;
+    const city = address.city || address.town || address.municipality || address.village || null;
 
     return {
       province,
@@ -157,10 +139,7 @@ async function reverseGeocodeNominatim(
 /**
  * Fallback: match GPS coordinates to a province using bounding boxes.
  */
-function reverseGeocodeBoundingBox(
-  lat: number,
-  lon: number
-): ReverseGeocodeResult {
+function reverseGeocodeBoundingBox(lat: number, lon: number): ReverseGeocodeResult {
   for (const province of SA_PROVINCES) {
     const inBounds = isCoordInProvince(lat, lon, province.name);
     if (inBounds) {
@@ -204,9 +183,7 @@ function mapNominatimState(state: string): string | null {
   // Only check one direction (state contains province) to avoid ambiguous
   // matches like "North" matching both "North West" and "Northern Cape".
   for (const province of SA_PROVINCES) {
-    if (
-      lowerState.includes(province.name.toLowerCase())
-    ) {
+    if (lowerState.includes(province.name.toLowerCase())) {
       return province.name;
     }
   }
@@ -229,17 +206,14 @@ export function computeLocationConfidence(
     return "none";
   }
 
-  const provinceMatch =
-    gpsProvince.toLowerCase() === declaredProvince.toLowerCase();
+  const provinceMatch = gpsProvince.toLowerCase() === declaredProvince.toLowerCase();
 
   if (!provinceMatch) {
     return "low";
   }
 
   // Province matches, check city + accuracy
-  const cityMatch =
-    gpsCity !== null &&
-    gpsCity.toLowerCase() === declaredCity.toLowerCase();
+  const cityMatch = gpsCity !== null && gpsCity.toLowerCase() === declaredCity.toLowerCase();
 
   if (cityMatch && accuracyMeters < GPS_ACCURACY_WARN_METERS) {
     return "high";

@@ -63,11 +63,7 @@ export function DsarActionButtons({ requestId }: DsarActionButtonsProps) {
           <XCircle className="h-4 w-4" />
         </Button>
       </div>
-      {error && (
-        <p className="text-[10px] text-destructive max-w-[120px] text-right">
-          {error}
-        </p>
-      )}
+      {error && <p className="text-[10px] text-destructive max-w-[120px] text-right">{error}</p>}
     </div>
   );
 }

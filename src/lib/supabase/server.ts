@@ -19,35 +19,31 @@ export async function createClient() {
     );
   }
 
-  return createServerClient(
-    url,
-    anonKey,
-    {
-      cookies: {
-        get(name: string) {
-          return cookieStore.get(name)?.value;
-        },
-        set(name: string, value: string, options: CookieOptions) {
-          try {
-            cookieStore.set({ name, value, ...options });
-          } catch (e) {
-            // The `set` method was called from a Server Component.
-            // This can be ignored if you have middleware refreshing sessions.
-            if (process.env.NODE_ENV === "development") {
-              console.warn(`[Supabase] Cookie set failed for "${name}":`, e);
-            }
-          }
-        },
-        remove(name: string, options: CookieOptions) {
-          try {
-            cookieStore.set({ name, value: "", ...options });
-          } catch (e) {
-            if (process.env.NODE_ENV === "development") {
-              console.warn(`[Supabase] Cookie remove failed for "${name}":`, e);
-            }
-          }
-        },
+  return createServerClient(url, anonKey, {
+    cookies: {
+      get(name: string) {
+        return cookieStore.get(name)?.value;
       },
-    }
-  );
+      set(name: string, value: string, options: CookieOptions) {
+        try {
+          cookieStore.set({ name, value, ...options });
+        } catch (e) {
+          // The `set` method was called from a Server Component.
+          // This can be ignored if you have middleware refreshing sessions.
+          if (process.env.NODE_ENV === "development") {
+            console.warn(`[Supabase] Cookie set failed for "${name}":`, e);
+          }
+        }
+      },
+      remove(name: string, options: CookieOptions) {
+        try {
+          cookieStore.set({ name, value: "", ...options });
+        } catch (e) {
+          if (process.env.NODE_ENV === "development") {
+            console.warn(`[Supabase] Cookie remove failed for "${name}":`, e);
+          }
+        }
+      },
+    },
+  });
 }

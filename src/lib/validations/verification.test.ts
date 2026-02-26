@@ -16,15 +16,11 @@ import {
 
 describe("verificationPhoneSchema", () => {
   it("accepts valid SA phone", () => {
-    expect(
-      verificationPhoneSchema.safeParse({ phone: "+27812345678" }).success
-    ).toBe(true);
+    expect(verificationPhoneSchema.safeParse({ phone: "+27812345678" }).success).toBe(true);
   });
 
   it("rejects invalid phone", () => {
-    expect(
-      verificationPhoneSchema.safeParse({ phone: "12345" }).success
-    ).toBe(false);
+    expect(verificationPhoneSchema.safeParse({ phone: "12345" }).success).toBe(false);
   });
 });
 
@@ -85,9 +81,7 @@ describe("verificationSelfieSchema", () => {
   });
 
   it("rejects non-URL", () => {
-    expect(
-      verificationSelfieSchema.safeParse({ selfieUrl: "not-a-url" }).success
-    ).toBe(false);
+    expect(verificationSelfieSchema.safeParse({ selfieUrl: "not-a-url" }).success).toBe(false);
   });
 });
 
@@ -158,9 +152,7 @@ describe("fileUploadSchema", () => {
   });
 
   it("rejects invalid doc type", () => {
-    expect(fileUploadSchema.safeParse({ docType: "other" }).success).toBe(
-      false
-    );
+    expect(fileUploadSchema.safeParse({ docType: "other" }).success).toBe(false);
   });
 });
 
@@ -177,14 +169,10 @@ describe("validateUploadedFile", () => {
   });
 
   it("accepts PNG and WebP", () => {
-    expect(
-      validateUploadedFile({ size: 1000, type: "image/png", name: "a.png" })
-        .valid
-    ).toBe(true);
-    expect(
-      validateUploadedFile({ size: 1000, type: "image/webp", name: "a.webp" })
-        .valid
-    ).toBe(true);
+    expect(validateUploadedFile({ size: 1000, type: "image/png", name: "a.png" }).valid).toBe(true);
+    expect(validateUploadedFile({ size: 1000, type: "image/webp", name: "a.webp" }).valid).toBe(
+      true
+    );
   });
 
   it("rejects files exceeding size limit", () => {
@@ -251,28 +239,20 @@ describe("dsarRequestSchema", () => {
 
   it("accepts all request types", () => {
     for (const t of ["access", "correction", "deletion", "objection"]) {
-      expect(dsarRequestSchema.safeParse({ ...valid, type: t }).success).toBe(
-        true
-      );
+      expect(dsarRequestSchema.safeParse({ ...valid, type: t }).success).toBe(true);
     }
   });
 
   it("rejects invalid email", () => {
-    expect(
-      dsarRequestSchema.safeParse({ ...valid, email: "bad" }).success
-    ).toBe(false);
+    expect(dsarRequestSchema.safeParse({ ...valid, email: "bad" }).success).toBe(false);
   });
 
   it("rejects short name", () => {
-    expect(
-      dsarRequestSchema.safeParse({ ...valid, name: "J" }).success
-    ).toBe(false);
+    expect(dsarRequestSchema.safeParse({ ...valid, name: "J" }).success).toBe(false);
   });
 
   it("rejects invalid ID number", () => {
-    expect(
-      dsarRequestSchema.safeParse({ ...valid, idNumber: "123" }).success
-    ).toBe(false);
+    expect(dsarRequestSchema.safeParse({ ...valid, idNumber: "123" }).success).toBe(false);
   });
 
   it("accepts optional details", () => {

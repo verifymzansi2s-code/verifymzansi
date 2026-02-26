@@ -59,12 +59,13 @@ export default async function DashboardPage() {
     .eq("seller_id", user.id);
   const listingIds = sellerListings?.map((l) => l.id) ?? [];
 
-  const { count: totalViews } = listingIds.length > 0
-    ? await supabase
-        .from("listing_views")
-        .select("*", { count: "exact", head: true })
-        .in("target_id", listingIds)
-    : { count: 0 };
+  const { count: totalViews } =
+    listingIds.length > 0
+      ? await supabase
+          .from("listing_views")
+          .select("*", { count: "exact", head: true })
+          .in("target_id", listingIds)
+      : { count: 0 };
 
   // Fetch lead count
   const { count: leadCount } = await supabase
@@ -72,15 +73,13 @@ export default async function DashboardPage() {
     .select("*", { count: "exact", head: true })
     .eq("seller_id", user.id);
 
-  const trustLevel = computeTrustLevel(
-    profile?.seller_verification_status ?? "incomplete"
-  );
+  const trustLevel = computeTrustLevel(profile?.seller_verification_status ?? "incomplete");
 
-   
-  const verificationProgressSteps = verificationSteps?.map((s: { step_type: string; status: string }) => ({
-    type: s.step_type as VerificationStepType,
-    status: s.status as VerificationStatus,
-  })) || [];
+  const verificationProgressSteps =
+    verificationSteps?.map((s: { step_type: string; status: string }) => ({
+      type: s.step_type as VerificationStepType,
+      status: s.status as VerificationStatus,
+    })) || [];
 
   const displayName = profile?.display_name || user.user_metadata?.display_name || "Seller";
 
@@ -128,9 +127,7 @@ export default async function DashboardPage() {
                 <Package className="h-5 w-5" />
               </div>
               <div>
-                <p className="text-2xl font-bold font-display">
-                  {activeListings || 0}
-                </p>
+                <p className="text-2xl font-bold font-display">{activeListings || 0}</p>
                 <p className="text-xs text-muted-foreground">Active Listings</p>
               </div>
             </div>
@@ -158,9 +155,7 @@ export default async function DashboardPage() {
                 <MessageSquare className="h-5 w-5" />
               </div>
               <div>
-                <p className="text-2xl font-bold font-display">
-                  {leadCount || 0}
-                </p>
+                <p className="text-2xl font-bold font-display">{leadCount || 0}</p>
                 <p className="text-xs text-muted-foreground">Leads</p>
               </div>
             </div>

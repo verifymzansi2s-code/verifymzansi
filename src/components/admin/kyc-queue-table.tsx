@@ -77,7 +77,9 @@ export function KycQueueTable({
   evidenceDeskEnabled = false,
 }: KycQueueTableProps) {
   const [selectedStep, setSelectedStep] = useState<VerificationStep | null>(null);
-  const [decision, setDecision] = useState<"approved" | "rejected" | "needs_resubmission" | null>(null);
+  const [decision, setDecision] = useState<"approved" | "rejected" | "needs_resubmission" | null>(
+    null
+  );
   const [reasonCode, setReasonCode] = useState("");
   const [reasonNote, setReasonNote] = useState("");
   const [loading, setLoading] = useState(false);
@@ -186,14 +188,16 @@ export function KycQueueTable({
                   </div>
                   <div className="flex gap-1 flex-shrink-0">
                     {evidenceDeskEnabled && (
-                    <Button
+                      <Button
                         asChild
                         size="sm"
                         variant="ghost"
                         className="h-8 text-brand-blue hover:text-brand-blue/80 hover:bg-brand-blue/10"
                         title="View Evidence"
                       >
-                        <Link href={`/admin/verification/evidence?stepId=${step.id}&userId=${step.user_id}`}>
+                        <Link
+                          href={`/admin/verification/evidence?stepId=${step.id}&userId=${step.user_id}`}
+                        >
                           <Eye className="h-4 w-4 mr-1" />
                           <span className="hidden sm:inline text-xs">Evidence</span>
                         </Link>
@@ -252,9 +256,7 @@ export function KycQueueTable({
               {selectedStep && (
                 <>
                   Reviewing{" "}
-                  <strong>
-                    {STEP_LABELS[selectedStep.step_type] || selectedStep.step_type}
-                  </strong>{" "}
+                  <strong>{STEP_LABELS[selectedStep.step_type] || selectedStep.step_type}</strong>{" "}
                   for{" "}
                   <strong>
                     {selectedStep.seller_display_name || selectedStep.user_id.slice(0, 8) + "..."}
@@ -266,8 +268,8 @@ export function KycQueueTable({
 
           {decision === "approved" ? (
             <p className="text-sm text-muted-foreground">
-              This will mark the step as approved. If all 4 verification steps are
-              now approved, the seller will be marked as verified.
+              This will mark the step as approved. If all 4 verification steps are now approved, the
+              seller will be marked as verified.
             </p>
           ) : (
             <div className="space-y-4">
@@ -306,9 +308,7 @@ export function KycQueueTable({
             </div>
           )}
 
-          {error && (
-            <p className="text-sm text-destructive">{error}</p>
-          )}
+          {error && <p className="text-sm text-destructive">{error}</p>}
 
           <DialogFooter>
             <Button variant="outline" onClick={closeDialog} disabled={loading}>

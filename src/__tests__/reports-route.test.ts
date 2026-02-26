@@ -11,16 +11,21 @@ vi.mock("@/lib/supabase/server", () => ({ createClient: mockCreateClient }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: mockCreateAdminClient }));
 vi.mock("@/lib/utils/turnstile", () => ({ verifyTurnstileToken: mockVerifyTurnstile }));
 vi.mock("@/lib/utils/enum-compat", () => ({
-  mapLegacyReportValues: vi.fn(({ reason, targetType }: { reason: string; targetType: string }) => ({
-    category: reason,
-    targetType,
-    area: "LISTINGS",
-  })),
+  mapLegacyReportValues: vi.fn(
+    ({ reason, targetType }: { reason: string; targetType: string }) => ({
+      category: reason,
+      targetType,
+      area: "LISTINGS",
+    })
+  ),
 }));
 vi.mock("@/lib/utils/api", () => ({
   parseJsonRequest: vi.fn(async (req: { json: () => Promise<unknown> }) => {
-    try { return await req.json(); }
-    catch { return null; }
+    try {
+      return await req.json();
+    } catch {
+      return null;
+    }
   }),
 }));
 
@@ -72,7 +77,9 @@ describe("POST /api/reports", () => {
   it("returns 400 for invalid JSON", async () => {
     const req = {
       method: "POST",
-      json: async () => { throw new Error("bad"); },
+      json: async () => {
+        throw new Error("bad");
+      },
       headers: { get: vi.fn().mockReturnValue(null) },
       nextUrl: new URL("http://localhost:3000/api/reports"),
     } as unknown as NextRequest;

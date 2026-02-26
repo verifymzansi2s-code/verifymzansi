@@ -13,7 +13,6 @@ type ToasterToast = ToastProps & {
   action?: ToastActionElement;
 };
 
- 
 const _actionTypes = {
   ADD_TOAST: "ADD_TOAST",
   UPDATE_TOAST: "UPDATE_TOAST",
@@ -75,9 +74,7 @@ export const reducer = (state: State, action: Action): State => {
     case "UPDATE_TOAST":
       return {
         ...state,
-        toasts: state.toasts.map((t) =>
-          t.id === action.toast.id ? { ...t, ...action.toast } : t
-        ),
+        toasts: state.toasts.map((t) => (t.id === action.toast.id ? { ...t, ...action.toast } : t)),
       };
     case "DISMISS_TOAST": {
       const { toastId } = action;
@@ -89,9 +86,7 @@ export const reducer = (state: State, action: Action): State => {
       return {
         ...state,
         toasts: state.toasts.map((t) =>
-          t.id === toastId || toastId === undefined
-            ? { ...t, open: false }
-            : t
+          t.id === toastId || toastId === undefined ? { ...t, open: false } : t
         ),
       };
     }
@@ -131,8 +126,7 @@ function toast({ ...props }: Toast) {
         type: "UPDATE_TOAST",
         toast: { ...nextProps, id: duplicate.id },
       });
-    const dismiss = () =>
-      dispatch({ type: "DISMISS_TOAST", toastId: duplicate.id });
+    const dismiss = () => dispatch({ type: "DISMISS_TOAST", toastId: duplicate.id });
     return { id: duplicate.id, dismiss, update };
   }
 
@@ -172,8 +166,7 @@ function useToast() {
   return {
     ...state,
     toast,
-    dismiss: (toastId?: string) =>
-      dispatch({ type: "DISMISS_TOAST", toastId }),
+    dismiss: (toastId?: string) => dispatch({ type: "DISMISS_TOAST", toastId }),
   };
 }
 

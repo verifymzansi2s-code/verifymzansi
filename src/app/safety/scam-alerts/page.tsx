@@ -98,9 +98,9 @@ export default function ScamAlertsPage() {
                 If you&apos;ve been scammed
               </p>
               <p className="text-sm text-amber-700 dark:text-amber-300 mt-1">
-                Report it to the South African Police Service (SAPS) and file a
-                report on VerifyMzansi. Keep all evidence including screenshots,
-                messages, and payment receipts.
+                Report it to the South African Police Service (SAPS) and file a report on
+                VerifyMzansi. Keep all evidence including screenshots, messages, and payment
+                receipts.
               </p>
             </div>
           </div>
@@ -120,15 +120,10 @@ export default function ScamAlertsPage() {
                     </div>
                   </CardHeader>
                   <CardContent className="space-y-3">
-                    <p className="text-sm text-muted-foreground">
-                      {scam.description}
-                    </p>
+                    <p className="text-sm text-muted-foreground">{scam.description}</p>
                     <ul className="space-y-1">
                       {scam.tips.map((tip) => (
-                        <li
-                          key={tip}
-                          className="text-sm flex items-start gap-2"
-                        >
+                        <li key={tip} className="text-sm flex items-start gap-2">
                           <ShieldAlert className="h-3 w-3 mt-1 text-brand-green flex-shrink-0" />
                           {tip}
                         </li>

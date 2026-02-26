@@ -16,27 +16,18 @@ describe("contactSellerSchema", () => {
   });
 
   it("accepts whatsapp and call contact methods", () => {
-    expect(
-      contactSellerSchema.safeParse({ ...valid, contactMethod: "whatsapp" })
-        .success
-    ).toBe(true);
-    expect(
-      contactSellerSchema.safeParse({ ...valid, contactMethod: "call" })
-        .success
-    ).toBe(true);
+    expect(contactSellerSchema.safeParse({ ...valid, contactMethod: "whatsapp" }).success).toBe(
+      true
+    );
+    expect(contactSellerSchema.safeParse({ ...valid, contactMethod: "call" }).success).toBe(true);
   });
 
   it('accepts canonical "form" contact method', () => {
-    expect(
-      contactSellerSchema.safeParse({ ...valid, contactMethod: "form" })
-        .success
-    ).toBe(true);
+    expect(contactSellerSchema.safeParse({ ...valid, contactMethod: "form" }).success).toBe(true);
   });
 
   it("rejects message too short", () => {
-    expect(
-      contactSellerSchema.safeParse({ ...valid, message: "Hi" }).success
-    ).toBe(false);
+    expect(contactSellerSchema.safeParse({ ...valid, message: "Hi" }).success).toBe(false);
   });
 
   it("rejects message too long", () => {
@@ -49,16 +40,13 @@ describe("contactSellerSchema", () => {
   });
 
   it("rejects invalid UUID", () => {
-    expect(
-      contactSellerSchema.safeParse({ ...valid, listingId: "not-a-uuid" })
-        .success
-    ).toBe(false);
+    expect(contactSellerSchema.safeParse({ ...valid, listingId: "not-a-uuid" }).success).toBe(
+      false
+    );
   });
 
   it("rejects missing captcha token", () => {
-    expect(
-      contactSellerSchema.safeParse({ ...valid, turnstileToken: "" }).success
-    ).toBe(false);
+    expect(contactSellerSchema.safeParse({ ...valid, turnstileToken: "" }).success).toBe(false);
   });
 });
 
@@ -79,19 +67,13 @@ describe("reportSchema", () => {
 
   it("accepts all legacy target types", () => {
     for (const t of ["listing", "seller", "storefront", "business"]) {
-      expect(
-        reportSchema.safeParse({ ...valid, targetType: t }).success
-      ).toBe(true);
+      expect(reportSchema.safeParse({ ...valid, targetType: t }).success).toBe(true);
     }
   });
 
   it("accepts canonical target types (seller_profile, business_profile)", () => {
-    expect(
-      reportSchema.safeParse({ ...valid, targetType: "seller_profile" }).success
-    ).toBe(true);
-    expect(
-      reportSchema.safeParse({ ...valid, targetType: "business_profile" }).success
-    ).toBe(true);
+    expect(reportSchema.safeParse({ ...valid, targetType: "seller_profile" }).success).toBe(true);
+    expect(reportSchema.safeParse({ ...valid, targetType: "business_profile" }).success).toBe(true);
   });
 
   it("accepts all reason codes", () => {
@@ -104,25 +86,18 @@ describe("reportSchema", () => {
       "spam",
       "other",
     ]) {
-      expect(reportSchema.safeParse({ ...valid, reason: r }).success).toBe(
-        true
-      );
+      expect(reportSchema.safeParse({ ...valid, reason: r }).success).toBe(true);
     }
   });
 
   it("rejects description too short", () => {
-    expect(
-      reportSchema.safeParse({ ...valid, description: "short" }).success
-    ).toBe(false);
+    expect(reportSchema.safeParse({ ...valid, description: "short" }).success).toBe(false);
   });
 
   it("accepts optional evidence URLs", () => {
     const result = reportSchema.safeParse({
       ...valid,
-      evidenceUrls: [
-        "https://example.com/evidence1.png",
-        "https://example.com/evidence2.png",
-      ],
+      evidenceUrls: ["https://example.com/evidence1.png", "https://example.com/evidence2.png"],
     });
     expect(result.success).toBe(true);
   });

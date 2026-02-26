@@ -10,8 +10,8 @@ export default function OfflinePage() {
       <WifiOff className="mb-6 h-16 w-16 text-muted-foreground" />
       <h1 className="text-3xl font-display font-bold">You&apos;re Offline</h1>
       <p className="mt-3 max-w-md text-muted-foreground">
-        It looks like you&apos;ve lost your internet connection. Some features
-        may be unavailable until you&apos;re back online.
+        It looks like you&apos;ve lost your internet connection. Some features may be unavailable
+        until you&apos;re back online.
       </p>
       <div className="mt-8 flex gap-3">
         <Button onClick={() => window.location.reload()}>Try Again</Button>

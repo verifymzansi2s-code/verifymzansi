@@ -84,9 +84,7 @@ export default async function AdminPage() {
 
   const highReports = reports.filter((r) => r.severity === "high");
   const verifiedPct =
-    stats.totalSellers > 0
-      ? Math.round((extended.verifiedSellers / stats.totalSellers) * 100)
-      : 0;
+    stats.totalSellers > 0 ? Math.round((extended.verifiedSellers / stats.totalSellers) * 100) : 0;
 
   // Critical alerts: high-severity reports, large KYC backlog, large moderation backlog
   const alerts: string[] = [];
@@ -95,13 +93,9 @@ export default async function AdminPage() {
       `${highReports.length} high-severity report${highReports.length > 1 ? "s" : ""} need${highReports.length === 1 ? "s" : ""} urgent review`
     );
   if (kycQueue.length >= 30)
-    alerts.push(
-      `${kycQueue.length} KYC submissions queued — consider prioritising the backlog`
-    );
+    alerts.push(`${kycQueue.length} KYC submissions queued — consider prioritising the backlog`);
   if (stats.pendingModeration >= 20)
-    alerts.push(
-      `${stats.pendingModeration} content items are awaiting first-time approval`
-    );
+    alerts.push(`${stats.pendingModeration} content items are awaiting first-time approval`);
 
   return (
     <div className="space-y-6">
@@ -122,9 +116,7 @@ export default async function AdminPage() {
 
       <PageHeader title="Admin Dashboard">
         <div className="flex items-center gap-2">
-          <Badge variant="destructive">
-            {role === "admin" ? "Admin" : "Moderator"}
-          </Badge>
+          <Badge variant="destructive">{role === "admin" ? "Admin" : "Moderator"}</Badge>
         </div>
       </PageHeader>
 
@@ -243,17 +235,14 @@ export default async function AdminPage() {
               </Badge>
             )}
           </SectionHeading>
-          <Link
-            href="/admin/verification"
-            className="text-xs text-primary hover:underline"
-          >
+          <Link href="/admin/verification" className="text-xs text-primary hover:underline">
             Full queue →
           </Link>
         </div>
         <p className="text-xs text-muted-foreground">
-          Review each seller&apos;s identity submission. For selfie steps, compare
-          against their ID document. Oldest submissions shown first. Cards
-          highlighted in amber have been waiting more than 24 hours.
+          Review each seller&apos;s identity submission. For selfie steps, compare against their ID
+          document. Oldest submissions shown first. Cards highlighted in amber have been waiting
+          more than 24 hours.
         </p>
         <DashboardKycPanel initialItems={kycQueue} stepCounts={stepCounts} />
       </section>
@@ -270,16 +259,13 @@ export default async function AdminPage() {
                 </Badge>
               )}
             </SectionHeading>
-            <Link
-              href="/admin/moderation"
-              className="text-xs text-primary hover:underline"
-            >
+            <Link href="/admin/moderation" className="text-xs text-primary hover:underline">
               Full queue →
             </Link>
           </div>
           <p className="text-xs text-muted-foreground">
-            New listings, storefronts, and business profiles waiting for
-            first-time approval before going live.
+            New listings, storefronts, and business profiles waiting for first-time approval before
+            going live.
           </p>
           <ModerationQueueClient
             items={contentQueue.map((i) => ({
@@ -300,16 +286,12 @@ export default async function AdminPage() {
                 </Badge>
               )}
             </SectionHeading>
-            <Link
-              href="/admin/reports"
-              className="text-xs text-primary hover:underline"
-            >
+            <Link href="/admin/reports" className="text-xs text-primary hover:underline">
               Full queue →
             </Link>
           </div>
           <p className="text-xs text-muted-foreground">
-            Sorted by severity then age. High-severity SLA is 4 hours; standard
-            is 24 hours.
+            Sorted by severity then age. High-severity SLA is 4 hours; standard is 24 hours.
           </p>
           <DashboardReportsPanel reports={reports} />
         </section>
@@ -354,9 +336,7 @@ export default async function AdminPage() {
           </CardHeader>
           <CardContent className="space-y-1.5">
             {totalActions === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                No actions taken yet today.
-              </p>
+              <p className="text-sm text-muted-foreground">No actions taken yet today.</p>
             ) : (
               <>
                 {actionEntries.map(([action, count]) => (
@@ -411,11 +391,7 @@ function StatCard({
   description?: string;
 }) {
   const content = (
-    <Card
-      className={
-        href ? "hover:bg-muted/50 transition-colors cursor-pointer h-full" : "h-full"
-      }
-    >
+    <Card className={href ? "hover:bg-muted/50 transition-colors cursor-pointer h-full" : "h-full"}>
       <CardContent className="pt-5 pb-4">
         <div className="flex items-start gap-3">
           <div
@@ -430,14 +406,10 @@ function StatCard({
             <Icon className="h-5 w-5" />
           </div>
           <div className="min-w-0">
-            <p className="text-2xl font-bold font-display tabular-nums">
-              {value}
-            </p>
+            <p className="text-2xl font-bold font-display tabular-nums">{value}</p>
             <p className="text-xs font-medium text-foreground">{label}</p>
             {description && (
-              <p className="text-[11px] text-muted-foreground mt-0.5">
-                {description}
-              </p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">{description}</p>
             )}
           </div>
         </div>
@@ -469,9 +441,7 @@ function StepCard({
             <p className="text-xl font-bold tabular-nums">{count}</p>
             <p className="text-xs text-muted-foreground truncate">{label}</p>
           </div>
-          {count > 0 && (
-            <span className="h-2 w-2 rounded-full bg-amber-500 flex-shrink-0" />
-          )}
+          {count > 0 && <span className="h-2 w-2 rounded-full bg-amber-500 flex-shrink-0" />}
         </div>
       </CardContent>
     </Card>

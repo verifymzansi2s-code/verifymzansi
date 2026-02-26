@@ -39,10 +39,7 @@ export async function POST(request: NextRequest) {
     let body: Record<string, unknown>;
 
     if (isProduction && !webhookSecret) {
-      return NextResponse.json(
-        { error: "KYC webhook temporarily unavailable" },
-        { status: 503 }
-      );
+      return NextResponse.json({ error: "KYC webhook temporarily unavailable" }, { status: 503 });
     }
 
     if (webhookSecret) {
@@ -50,10 +47,7 @@ export async function POST(request: NextRequest) {
       const signature = request.headers.get("x-webhook-signature");
 
       if (!signature) {
-        return NextResponse.json(
-          { error: "Missing webhook signature" },
-          { status: 401 }
-        );
+        return NextResponse.json({ error: "Missing webhook signature" }, { status: 401 });
       }
 
       const expectedSignature = crypto
@@ -75,10 +69,7 @@ export async function POST(request: NextRequest) {
 
       if (!isValid) {
         log.warn("Invalid webhook signature");
-        return NextResponse.json(
-          { error: "Invalid webhook signature" },
-          { status: 401 }
-        );
+        return NextResponse.json({ error: "Invalid webhook signature" }, { status: 401 });
       }
 
       body = JSON.parse(rawBody);
@@ -152,10 +143,7 @@ export async function POST(request: NextRequest) {
       updateData.raw_response = payload.raw_response;
     }
 
-    await adminClient
-      .from("kyc_provider_results")
-      .update(updateData)
-      .eq("id", providerResult.id);
+    await adminClient.from("kyc_provider_results").update(updateData).eq("id", providerResult.id);
 
     // Recalculate risk on the linked verification step
     const { data: artifact } = await adminClient
@@ -188,10 +176,7 @@ export async function POST(request: NextRequest) {
           additionalRisk = 30;
         }
 
-        const newRiskScore = Math.min(
-          (step.risk_score || 0) + additionalRisk,
-          100
-        );
+        const newRiskScore = Math.min((step.risk_score || 0) + additionalRisk, 100);
         const newRiskLevel =
           newRiskScore <= 25
             ? "low"
@@ -232,10 +217,7 @@ export async function POST(request: NextRequest) {
     });
   } catch (err) {
     log.error("Unexpected error", { error: err instanceof Error ? err.message : "unknown error" });
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }
 
@@ -243,9 +225,7 @@ export async function POST(request: NextRequest) {
  * Normalize provider-specific payloads to our standard format.
  * Extend this function as real providers are integrated.
  */
-function normalizePayload(
-  body: Record<string, unknown>
-): ProviderWebhookPayload | null {
+function normalizePayload(body: Record<string, unknown>): ProviderWebhookPayload | null {
   const VALID_STATUSES = new Set(["approved", "rejected", "needs_manual_review"]);
 
   // Direct format (our standard)

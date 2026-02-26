@@ -40,13 +40,13 @@ export async function POST(request: NextRequest) {
 
     // Verify PayFast signature (skip only when explicit bypass is enabled)
     const passphrase = env("PAYFAST_PASSPHRASE");
-    const isDevBypass = process.env.NODE_ENV !== "production" && process.env.ENABLE_DEV_PAYMENT_BYPASS === "true" && data.signature === "dev_bypass_signature";
+    const isDevBypass =
+      process.env.NODE_ENV !== "production" &&
+      process.env.ENABLE_DEV_PAYMENT_BYPASS === "true" &&
+      data.signature === "dev_bypass_signature";
     if (!isDevBypass && !verifyPayFastSignature(data, passphrase)) {
       log.warn("Webhook signature verification failed");
-      return NextResponse.json(
-        { error: "Invalid signature" },
-        { status: 403 }
-      );
+      return NextResponse.json({ error: "Invalid signature" }, { status: 403 });
     }
 
     const paymentStatus = data.payment_status;
@@ -55,10 +55,7 @@ export async function POST(request: NextRequest) {
     const amountGross = parseFloat(data.amount_gross || "0");
 
     if (!mPaymentId) {
-      return NextResponse.json(
-        { error: "Missing payment ID" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "Missing payment ID" }, { status: 400 });
     }
 
     const supabase = createAdminClient();
@@ -75,7 +72,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Payment not found" }, { status: 404 });
     }
 
-    if (existingPayment.payfast_payment_id === pfPaymentId && existingPayment.status === "complete") {
+    if (
+      existingPayment.payfast_payment_id === pfPaymentId &&
+      existingPayment.status === "complete"
+    ) {
       // Already processed — return 200 so PayFast stops retrying
       return NextResponse.json({ success: true, duplicate: true });
     }
@@ -84,10 +84,7 @@ export async function POST(request: NextRequest) {
     const expectedRands = existingPayment.amount_cents / 100;
     if (Math.abs(expectedRands - amountGross) > 0.01) {
       log.error("Payment amount mismatch", { expected: expectedRands, received: amountGross });
-      return NextResponse.json(
-        { error: "Amount mismatch" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "Amount mismatch" }, { status: 400 });
     }
 
     if (paymentStatus === "COMPLETE") {
@@ -128,22 +125,24 @@ export async function POST(request: NextRequest) {
           .maybeSingle();
 
         if (plan) {
-          const { error: entitlementError } = await supabase
-            .from("entitlements")
-            .upsert({
+          const { error: entitlementError } = await supabase.from("entitlements").upsert(
+            {
               user_id: existingPayment.user_id,
               area: plan.area,
               tier: plan.tier,
               type: "subscription",
               status: "active",
               started_at: new Date().toISOString(),
-              expires_at: new Date(
-                Date.now() + 30 * 24 * 60 * 60 * 1000
-              ).toISOString(),
-            }, { onConflict: "user_id,area,type" });
+              expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+            },
+            { onConflict: "user_id,area,type" }
+          );
 
           if (entitlementError) {
-            log.error("Failed to create entitlement", { error: entitlementError.message, paymentId: mPaymentId });
+            log.error("Failed to create entitlement", {
+              error: entitlementError.message,
+              paymentId: mPaymentId,
+            });
             return NextResponse.json({ error: "Entitlement creation failed" }, { status: 500 });
           }
         }
@@ -153,9 +152,7 @@ export async function POST(request: NextRequest) {
       const meta = existingPayment.payfast_data as Record<string, unknown> | null;
       if (meta?.type === "boost" && meta?.listing_id) {
         const boostDays = (meta.boost_days as number) || 7;
-        const boostUntil = new Date(
-          Date.now() + boostDays * 24 * 60 * 60 * 1000
-        ).toISOString();
+        const boostUntil = new Date(Date.now() + boostDays * 24 * 60 * 60 * 1000).toISOString();
 
         const { error: boostError } = await supabase
           .from("listings")
@@ -164,7 +161,10 @@ export async function POST(request: NextRequest) {
           .eq("seller_id", existingPayment.user_id);
 
         if (boostError) {
-          log.error("Failed to boost listing", { error: boostError.message, paymentId: mPaymentId });
+          log.error("Failed to boost listing", {
+            error: boostError.message,
+            paymentId: mPaymentId,
+          });
           return NextResponse.json({ error: "Boost update failed" }, { status: 500 });
         }
 
@@ -186,9 +186,7 @@ export async function POST(request: NextRequest) {
       // ── Handle business profile boost ─────────────────────
       if (meta?.type === "boost_business" && meta?.business_profile_id) {
         const boostDays = (meta.boost_days as number) || 7;
-        const boostUntil = new Date(
-          Date.now() + boostDays * 24 * 60 * 60 * 1000
-        ).toISOString();
+        const boostUntil = new Date(Date.now() + boostDays * 24 * 60 * 60 * 1000).toISOString();
 
         const { error: boostError } = await supabase
           .from("business_profiles")
@@ -197,7 +195,10 @@ export async function POST(request: NextRequest) {
           .eq("seller_id", existingPayment.user_id);
 
         if (boostError) {
-          log.error("Failed to boost business profile", { error: boostError.message, paymentId: mPaymentId });
+          log.error("Failed to boost business profile", {
+            error: boostError.message,
+            paymentId: mPaymentId,
+          });
           return NextResponse.json({ error: "Boost update failed" }, { status: 500 });
         }
 
@@ -219,9 +220,7 @@ export async function POST(request: NextRequest) {
       // ── Handle storefront boost ───────────────────────────
       if (meta?.type === "boost_storefront" && meta?.storefront_id) {
         const boostDays = (meta.boost_days as number) || 7;
-        const boostUntil = new Date(
-          Date.now() + boostDays * 24 * 60 * 60 * 1000
-        ).toISOString();
+        const boostUntil = new Date(Date.now() + boostDays * 24 * 60 * 60 * 1000).toISOString();
 
         const { error: boostError } = await supabase
           .from("storefronts")
@@ -230,7 +229,10 @@ export async function POST(request: NextRequest) {
           .eq("seller_id", existingPayment.user_id);
 
         if (boostError) {
-          log.error("Failed to boost storefront", { error: boostError.message, paymentId: mPaymentId });
+          log.error("Failed to boost storefront", {
+            error: boostError.message,
+            paymentId: mPaymentId,
+          });
           return NextResponse.json({ error: "Boost update failed" }, { status: 500 });
         }
 
@@ -259,18 +261,14 @@ export async function POST(request: NextRequest) {
         metadata: { pfPaymentId, amountGross },
       });
     } else if (paymentStatus === "CANCELLED") {
-      await supabase
-        .from("payments")
-        .update({ status: "failed" })
-        .eq("id", mPaymentId);
+      await supabase.from("payments").update({ status: "failed" }).eq("id", mPaymentId);
     }
 
     return NextResponse.json({ success: true });
   } catch (err) {
-    log.error("Webhook processing failed", { error: err instanceof Error ? err.message : "Unknown error" });
-    return NextResponse.json(
-      { error: "Webhook processing failed" },
-      { status: 500 }
-    );
+    log.error("Webhook processing failed", {
+      error: err instanceof Error ? err.message : "Unknown error",
+    });
+    return NextResponse.json({ error: "Webhook processing failed" }, { status: 500 });
   }
 }

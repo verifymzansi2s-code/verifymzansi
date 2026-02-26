@@ -1,7 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { NextRequest } from "next/server";
 
-const { mockCreateClient, mockCreateAdminClient: _mockCreateAdminClient, mockFrom } = vi.hoisted(() => ({
+const {
+  mockCreateClient,
+  mockCreateAdminClient: _mockCreateAdminClient,
+  mockFrom,
+} = vi.hoisted(() => ({
   mockCreateClient: vi.fn(),
   mockCreateAdminClient: vi.fn(),
   mockFrom: vi.fn(),
@@ -71,7 +75,9 @@ describe("POST /api/contact", () => {
     mockAuth({ id: "user-1" });
     const req = {
       method: "POST",
-      json: async () => { throw new Error("bad json"); },
+      json: async () => {
+        throw new Error("bad json");
+      },
       headers: { get: vi.fn().mockReturnValue(null) },
       nextUrl: new URL("http://localhost:3000/api/contact"),
     } as unknown as NextRequest;

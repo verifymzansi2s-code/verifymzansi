@@ -46,7 +46,12 @@ export function AreaPreviewCard({
 }: AreaPreviewCardProps) {
   const isVideoUrl = (url: string | undefined) => {
     if (!url) return false;
-    return url.split('?')[0].toLowerCase().match(/\.(mp4|webm|ogg)$/) != null;
+    return (
+      url
+        .split("?")[0]
+        .toLowerCase()
+        .match(/\.(mp4|webm|ogg)$/) != null
+    );
   };
 
   const isVideo = isVideoUrl(imageUrl);
@@ -63,8 +68,13 @@ export function AreaPreviewCard({
       try {
         if (videoRef.current.requestFullscreen) {
           videoRef.current.requestFullscreen();
-        } else if ((videoRef.current as HTMLVideoElement & { webkitEnterFullscreen?: () => void }).webkitEnterFullscreen) {
-          (videoRef.current as HTMLVideoElement & { webkitEnterFullscreen?: () => void }).webkitEnterFullscreen?.();
+        } else if (
+          (videoRef.current as HTMLVideoElement & { webkitEnterFullscreen?: () => void })
+            .webkitEnterFullscreen
+        ) {
+          (
+            videoRef.current as HTMLVideoElement & { webkitEnterFullscreen?: () => void }
+          ).webkitEnterFullscreen?.();
         }
       } catch (err) {
         console.error("Fullscreen API not supported", err);
@@ -113,7 +123,12 @@ export function AreaPreviewCard({
                 tabIndex={0}
                 aria-label="Play video fullscreen"
                 onClick={handleVideoClick}
-                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleVideoClick(e as unknown as React.MouseEvent); } }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    handleVideoClick(e as unknown as React.MouseEvent);
+                  }
+                }}
               >
                 <div className="flex justify-end w-full">
                   <button
@@ -161,7 +176,9 @@ export function AreaPreviewCard({
         {/* Price badge */}
         {price != null && price > 0 && (
           <div className="absolute top-2.5 right-2.5 z-10">
-            <span className={`inline-block px-2.5 py-1 rounded-lg text-xs font-bold shadow-md backdrop-blur-md ${accentBadge[accentColor]}`}>
+            <span
+              className={`inline-block px-2.5 py-1 rounded-lg text-xs font-bold shadow-md backdrop-blur-md ${accentBadge[accentColor]}`}
+            >
               {formatPrice(price)}
             </span>
           </div>

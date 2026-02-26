@@ -15,30 +15,38 @@ export const adminContentDecideSchema = z.object({
   reason: z.string().max(500).optional(),
 });
 
-export const adminVerificationDecideSchema = z.object({
-  stepId: z.string().uuid("stepId must be a valid UUID"),
-  decision: z.enum(["approved", "rejected", "needs_resubmission", "resubmit"], {
-    message: "decision must be approved, rejected, or needs_resubmission",
-  }).transform((v) => (v === "resubmit" ? "needs_resubmission" : v) as Exclude<typeof v, "resubmit">),
-  reasonCode: z.string().max(100).optional(),
-  reasonNote: z.string().max(500).optional(),
-  overrideReasonCode: z.string().max(100).optional(),
-}).refine(
-  (data) => data.decision === "approved" || data.reasonCode,
-  { message: "Reason code is required for rejection or resubmission", path: ["reasonCode"] }
-);
+export const adminVerificationDecideSchema = z
+  .object({
+    stepId: z.string().uuid("stepId must be a valid UUID"),
+    decision: z
+      .enum(["approved", "rejected", "needs_resubmission", "resubmit"], {
+        message: "decision must be approved, rejected, or needs_resubmission",
+      })
+      .transform(
+        (v) => (v === "resubmit" ? "needs_resubmission" : v) as Exclude<typeof v, "resubmit">
+      ),
+    reasonCode: z.string().max(100).optional(),
+    reasonNote: z.string().max(500).optional(),
+    overrideReasonCode: z.string().max(100).optional(),
+  })
+  .refine((data) => data.decision === "approved" || data.reasonCode, {
+    message: "Reason code is required for rejection or resubmission",
+    path: ["reasonCode"],
+  });
 
-export const adminFlaggingActionSchema = z.object({
-  reportId: z.string().uuid("reportId must be a valid UUID"),
-  action: z.enum(["warn", "hide", "suspend", "ban", "dismiss"], {
-    message: "action must be warn, hide, suspend, ban, or dismiss",
-  }),
-  reason: z.string().max(500).optional(),
-  durationDays: z.number().int().positive().max(365).optional(),
-}).refine(
-  (data) => data.action !== "dismiss" || data.reason,
-  { message: "Reason is required when dismissing a report", path: ["reason"] }
-);
+export const adminFlaggingActionSchema = z
+  .object({
+    reportId: z.string().uuid("reportId must be a valid UUID"),
+    action: z.enum(["warn", "hide", "suspend", "ban", "dismiss"], {
+      message: "action must be warn, hide, suspend, ban, or dismiss",
+    }),
+    reason: z.string().max(500).optional(),
+    durationDays: z.number().int().positive().max(365).optional(),
+  })
+  .refine((data) => data.action !== "dismiss" || data.reason, {
+    message: "Reason is required when dismissing a report",
+    path: ["reason"],
+  });
 
 export const adminDsarDecideSchema = z.object({
   requestId: z.string().uuid("requestId must be a valid UUID"),

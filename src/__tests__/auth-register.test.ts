@@ -10,8 +10,11 @@ vi.mock("@/lib/supabase/server", () => ({ createClient: mockCreateClient }));
 vi.mock("@/lib/utils/turnstile", () => ({ verifyTurnstileToken: mockVerifyTurnstile }));
 vi.mock("@/lib/utils/api", () => ({
   parseJsonRequest: vi.fn(async (req: { json: () => Promise<unknown> }) => {
-    try { return await req.json(); }
-    catch { return null; }
+    try {
+      return await req.json();
+    } catch {
+      return null;
+    }
   }),
 }));
 
@@ -45,7 +48,9 @@ describe("POST /api/auth/register", () => {
   it("returns 400 for invalid JSON", async () => {
     const req = {
       method: "POST",
-      json: async () => { throw new Error("bad json"); },
+      json: async () => {
+        throw new Error("bad json");
+      },
       headers: { get: vi.fn().mockReturnValue(null) },
       nextUrl: new URL("http://localhost:3000/api/auth/register"),
     } as unknown as NextRequest;
@@ -69,9 +74,7 @@ describe("POST /api/auth/register", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.success).toBe(true);
-    expect(mockSignUp).toHaveBeenCalledWith(
-      expect.objectContaining({ email: "user@example.com" }),
-    );
+    expect(mockSignUp).toHaveBeenCalledWith(expect.objectContaining({ email: "user@example.com" }));
   });
 
   it("validates Turnstile when configured", async () => {
@@ -83,7 +86,7 @@ describe("POST /api/auth/register", () => {
     const res = await POST(createRequest(validBody));
     expect(res.status).toBe(200);
     expect(mockVerifyTurnstile).toHaveBeenCalledWith(
-      expect.objectContaining({ token: "tok-valid" }),
+      expect.objectContaining({ token: "tok-valid" })
     );
   });
 

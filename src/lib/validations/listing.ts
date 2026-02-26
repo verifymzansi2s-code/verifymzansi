@@ -23,9 +23,7 @@ const listingBase = z.object({
     "home_lifestyle",
     "jobs_services",
   ]),
-  condition: z
-    .enum(["new", "like_new", "good", "fair", "for_parts"])
-    .optional(),
+  condition: z.enum(["new", "like_new", "good", "fair", "for_parts"]).optional(),
   images: z
     .array(z.string().url())
     .min(1, "At least 1 image is required")
@@ -46,13 +44,15 @@ const propertyAttrs = z.object({
 const carsAttrs = z.object({
   make: z.string().min(1, "Make is required"),
   model: z.string().min(1, "Model is required"),
-  year: z.number().int().min(1950).max(new Date().getFullYear() + 1),
+  year: z
+    .number()
+    .int()
+    .min(1950)
+    .max(new Date().getFullYear() + 1),
   mileage_km: z.number().int().min(0).max(999999),
   transmission: z.enum(["manual", "automatic"]),
   fuel_type: z.enum(["petrol", "diesel", "electric", "hybrid"]),
-  body_type: z
-    .enum(["sedan", "hatchback", "suv", "bakkie", "van", "coupe", "other"])
-    .optional(),
+  body_type: z.enum(["sedan", "hatchback", "suv", "bakkie", "van", "coupe", "other"]).optional(),
   colour: z.string().max(30).optional(),
 });
 
@@ -91,18 +91,12 @@ const jobsAttrs = z.object({
  * plus category-specific attribute objects (property, cars, auto_parts, etc.).
  */
 export const listingSchema = z.discriminatedUnion("category", [
-  listingBase
-    .extend({ category: z.literal("property"), attributes: propertyAttrs }),
-  listingBase
-    .extend({ category: z.literal("vehicles"), attributes: carsAttrs }),
-  listingBase
-    .extend({ category: z.literal("auto_parts"), attributes: autoPartsAttrs }),
-  listingBase
-    .extend({ category: z.literal("electronics"), attributes: electronicsAttrs }),
-  listingBase
-    .extend({ category: z.literal("home_lifestyle"), attributes: homeLifestyleAttrs }),
-  listingBase
-    .extend({ category: z.literal("jobs_services"), attributes: jobsAttrs }),
+  listingBase.extend({ category: z.literal("property"), attributes: propertyAttrs }),
+  listingBase.extend({ category: z.literal("vehicles"), attributes: carsAttrs }),
+  listingBase.extend({ category: z.literal("auto_parts"), attributes: autoPartsAttrs }),
+  listingBase.extend({ category: z.literal("electronics"), attributes: electronicsAttrs }),
+  listingBase.extend({ category: z.literal("home_lifestyle"), attributes: homeLifestyleAttrs }),
+  listingBase.extend({ category: z.literal("jobs_services"), attributes: jobsAttrs }),
 ]);
 
 /** Inferred input type for {@link listingSchema}. */

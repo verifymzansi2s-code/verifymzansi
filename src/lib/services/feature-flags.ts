@@ -88,10 +88,7 @@ function evaluateFlag(flag: FlagRow, flagKey: string, context?: FlagContext): bo
  * Check if a feature flag is enabled.
  * Results are cached for 60 seconds to minimize DB queries.
  */
-export async function isFeatureEnabled(
-  key: string,
-  context?: FlagContext
-): Promise<boolean> {
+export async function isFeatureEnabled(key: string, context?: FlagContext): Promise<boolean> {
   const now = Date.now();
   const cached = FLAG_CACHE.get(key);
 
@@ -127,7 +124,9 @@ export async function isFeatureEnabled(
 
     return evaluateFlag(data as FlagRow, key, context);
   } catch (err) {
-    log.error(`Failed to check flag "${key}"`, { error: err instanceof Error ? err.message : "unknown error" });
+    log.error(`Failed to check flag "${key}"`, {
+      error: err instanceof Error ? err.message : "unknown error",
+    });
     // On error, return cached value if available (even if expired), otherwise false
     if (cached) return evaluateFlag(cached.value, key, context);
     return false;
@@ -158,7 +157,9 @@ export async function toggleFeatureFlag(
 
     return { success: true };
   } catch (err) {
-    log.error(`Failed to toggle flag "${key}"`, { error: err instanceof Error ? err.message : "unknown error" });
+    log.error(`Failed to toggle flag "${key}"`, {
+      error: err instanceof Error ? err.message : "unknown error",
+    });
     return { success: false, error: "Internal error toggling flag" };
   }
 }
@@ -197,7 +198,9 @@ export async function updateFeatureFlagConfig(
     FLAG_CACHE.delete(key);
     return { success: true };
   } catch (err) {
-    log.error(`Failed to update flag config "${key}"`, { error: err instanceof Error ? err.message : "unknown error" });
+    log.error(`Failed to update flag config "${key}"`, {
+      error: err instanceof Error ? err.message : "unknown error",
+    });
     return { success: false, error: "Internal error updating flag config" };
   }
 }
@@ -222,7 +225,9 @@ export async function getAllFeatureFlags(): Promise<
     const supabase = createAdminClient();
     const { data, error } = await supabase
       .from("feature_flags")
-      .select("id, key, enabled, description, mode, rollout_percent, allowlist_roles, updated_at, updated_reason")
+      .select(
+        "id, key, enabled, description, mode, rollout_percent, allowlist_roles, updated_at, updated_reason"
+      )
       .order("key", { ascending: true });
 
     if (error) {
@@ -232,7 +237,9 @@ export async function getAllFeatureFlags(): Promise<
 
     return data || [];
   } catch (err) {
-    log.error("Failed to list flags", { error: err instanceof Error ? err.message : "unknown error" });
+    log.error("Failed to list flags", {
+      error: err instanceof Error ? err.message : "unknown error",
+    });
     return [];
   }
 }

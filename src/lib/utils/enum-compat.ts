@@ -59,10 +59,7 @@ const TARGET_TYPE_TO_AREA: Record<string, MarketplaceArea> = {
 /**
  * Map legacy report reason/targetType values to canonical DB enums.
  */
-export function mapLegacyReportValues(input: {
-  reason: string;
-  targetType: string;
-}): {
+export function mapLegacyReportValues(input: { reason: string; targetType: string }): {
   category: ReportCategory;
   targetType: string;
   area: MarketplaceArea;

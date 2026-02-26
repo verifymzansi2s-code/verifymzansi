@@ -1,13 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { type NextRequest } from "next/server";
 
-const { mockCreateClient, mockCreateAdminClient, mockFrom } = vi.hoisted(
-  () => ({
-    mockCreateClient: vi.fn(),
-    mockCreateAdminClient: vi.fn(),
-    mockFrom: vi.fn(),
-  })
-);
+const { mockCreateClient, mockCreateAdminClient, mockFrom } = vi.hoisted(() => ({
+  mockCreateClient: vi.fn(),
+  mockCreateAdminClient: vi.fn(),
+  mockFrom: vi.fn(),
+}));
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: mockCreateClient,
@@ -39,9 +37,7 @@ describe("POST /api/verification/location", () => {
       },
     });
 
-    const response = await POST(
-      createMockRequest({ province: "Gauteng", city: "Johannesburg" })
-    );
+    const response = await POST(createMockRequest({ province: "Gauteng", city: "Johannesburg" }));
     const data = await response.json();
 
     expect(response.status).toBe(401);
@@ -60,18 +56,14 @@ describe("POST /api/verification/location", () => {
         return {
           select: vi.fn().mockReturnThis(),
           eq: vi.fn().mockReturnThis(),
-          maybeSingle: vi
-            .fn()
-            .mockResolvedValue({ data: null, error: null }),
+          maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
         };
       }
 
       return {};
     });
 
-    const response = await POST(
-      createMockRequest({ province: "Gauteng", city: "Johannesburg" })
-    );
+    const response = await POST(createMockRequest({ province: "Gauteng", city: "Johannesburg" }));
     const data = await response.json();
 
     expect(response.status).toBe(404);
@@ -90,9 +82,7 @@ describe("POST /api/verification/location", () => {
         return {
           select: vi.fn().mockReturnThis(),
           eq: vi.fn().mockReturnThis(),
-          maybeSingle: vi
-            .fn()
-            .mockResolvedValue({ data: { id: "profile-1" }, error: null }),
+          maybeSingle: vi.fn().mockResolvedValue({ data: { id: "profile-1" }, error: null }),
           update: vi.fn().mockReturnValue({
             eq: vi.fn().mockResolvedValue({ error: null }),
           }),
@@ -108,9 +98,7 @@ describe("POST /api/verification/location", () => {
       return {};
     });
 
-    const response = await POST(
-      createMockRequest({ province: "Gauteng", city: "Johannesburg" })
-    );
+    const response = await POST(createMockRequest({ province: "Gauteng", city: "Johannesburg" }));
     const data = await response.json();
 
     expect(response.status).toBe(500);
@@ -134,9 +122,7 @@ describe("POST /api/verification/location", () => {
         return {
           select: vi.fn().mockReturnThis(),
           eq: vi.fn().mockReturnThis(),
-          maybeSingle: vi
-            .fn()
-            .mockResolvedValue({ data: { id: "profile-1" }, error: null }),
+          maybeSingle: vi.fn().mockResolvedValue({ data: { id: "profile-1" }, error: null }),
           update: updateMock,
         };
       }
@@ -150,9 +136,7 @@ describe("POST /api/verification/location", () => {
       return {};
     });
 
-    const response = await POST(
-      createMockRequest({ province: "Gauteng", city: "Johannesburg" })
-    );
+    const response = await POST(createMockRequest({ province: "Gauteng", city: "Johannesburg" }));
     const data = await response.json();
 
     expect(response.status).toBe(200);

@@ -20,15 +20,11 @@ export function createAdminClient(): SupabaseClient {
     );
   }
 
-  adminInstance = createClient(
-    url,
-    key,
-    {
-      auth: {
-        autoRefreshToken: false,
-        persistSession: false,
-      },
-    }
-  );
+  adminInstance = createClient(url, key, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
+    },
+  });
   return adminInstance;
 }

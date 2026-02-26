@@ -68,8 +68,13 @@ export const ListingCard = memo(function ListingCard({
       try {
         if (videoRef.current.requestFullscreen) {
           videoRef.current.requestFullscreen();
-        } else if ((videoRef.current as HTMLVideoElement & { webkitEnterFullscreen?: () => void }).webkitEnterFullscreen) {
-          (videoRef.current as HTMLVideoElement & { webkitEnterFullscreen?: () => void }).webkitEnterFullscreen?.();
+        } else if (
+          (videoRef.current as HTMLVideoElement & { webkitEnterFullscreen?: () => void })
+            .webkitEnterFullscreen
+        ) {
+          (
+            videoRef.current as HTMLVideoElement & { webkitEnterFullscreen?: () => void }
+          ).webkitEnterFullscreen?.();
         }
       } catch (err) {
         console.error("Fullscreen API not supported", err);
@@ -77,28 +82,37 @@ export const ListingCard = memo(function ListingCard({
     }
   }, [videoRef]);
 
-  const handleVideoClick = useCallback((e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    handleVideoActivate();
-  }, [handleVideoActivate]);
-
-  const handleVideoKeyDown = useCallback((e: React.KeyboardEvent) => {
-    if (e.key === "Enter" || e.key === " ") {
+  const handleVideoClick = useCallback(
+    (e: React.MouseEvent) => {
       e.preventDefault();
       e.stopPropagation();
       handleVideoActivate();
-    }
-  }, [handleVideoActivate]);
+    },
+    [handleVideoActivate]
+  );
 
-  const toggleMute = useCallback((e: React.SyntheticEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (videoRef.current) {
-      videoRef.current.muted = !videoRef.current.muted;
-      setIsMuted(videoRef.current.muted);
-    }
-  }, [videoRef]);
+  const handleVideoKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        e.stopPropagation();
+        handleVideoActivate();
+      }
+    },
+    [handleVideoActivate]
+  );
+
+  const toggleMute = useCallback(
+    (e: React.SyntheticEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (videoRef.current) {
+        videoRef.current.muted = !videoRef.current.muted;
+        setIsMuted(videoRef.current.muted);
+      }
+    },
+    [videoRef]
+  );
 
   // Stable callbacks for useSyncExternalStore — avoids re-subscribing every render
   const subscribeFavs = useCallback((cb: () => void) => {
@@ -109,7 +123,9 @@ export const ListingCard = memo(function ListingCard({
     try {
       const favs: string[] = JSON.parse(localStorage.getItem("vm_favourites") || "[]");
       return favs.includes(id);
-    } catch { return false; }
+    } catch {
+      return false;
+    }
   }, [id]);
   const getServerSnapshot = useCallback(() => false, []);
   const isFavourited = useSyncExternalStore(subscribeFavs, getFavSnapshot, getServerSnapshot);
@@ -128,7 +144,9 @@ export const ListingCard = memo(function ListingCard({
       localStorage.setItem("vm_favourites", JSON.stringify(updated));
       // Dispatch storage event for same-tab listeners
       window.dispatchEvent(new StorageEvent("storage", { key: "vm_favourites" }));
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
   }
 
   const listingIsNew = isNew(createdAt);
@@ -164,7 +182,11 @@ export const ListingCard = memo(function ListingCard({
                       role="button"
                       tabIndex={0}
                       onClick={toggleMute}
-                      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { toggleMute(e); } }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          toggleMute(e);
+                        }
+                      }}
                       className="p-1.5 rounded-full bg-black/50 text-white hover:bg-black/70 backdrop-blur-sm transition-colors mt-8"
                       aria-label={isMuted ? "Unmute" : "Mute"}
                     >
@@ -199,22 +221,19 @@ export const ListingCard = memo(function ListingCard({
           {/* Badges overlay (top-left) */}
           <div className="absolute top-2 left-2 flex flex-wrap gap-1">
             {featured && (
-              <Badge className="bg-brand-gold text-amber-950 text-[10px] shadow-sm">
-                Featured
-              </Badge>
+              <Badge className="bg-brand-gold text-amber-950 text-[10px] shadow-sm">Featured</Badge>
             )}
             {boosted && (
-              <Badge className="bg-brand-blue text-white text-[10px] shadow-sm">
-                Boosted
-              </Badge>
+              <Badge className="bg-brand-blue text-white text-[10px] shadow-sm">Boosted</Badge>
             )}
             {listingIsNew && !featured && !boosted && (
-              <Badge className="bg-emerald-500 text-white text-[10px] shadow-sm">
-                NEW
-              </Badge>
+              <Badge className="bg-emerald-500 text-white text-[10px] shadow-sm">NEW</Badge>
             )}
             {condition && (
-              <Badge variant="secondary" className="text-[10px] backdrop-blur-sm bg-white/80 dark:bg-black/50">
+              <Badge
+                variant="secondary"
+                className="text-[10px] backdrop-blur-sm bg-white/80 dark:bg-black/50"
+              >
                 {condition.replaceAll("_", " ")}
               </Badge>
             )}
@@ -225,15 +244,20 @@ export const ListingCard = memo(function ListingCard({
             role="button"
             tabIndex={0}
             onClick={toggleFavourite}
-            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { toggleFavourite(e); } }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                toggleFavourite(e);
+              }
+            }}
             className="absolute top-2 right-2 p-1.5 rounded-full bg-white/80 dark:bg-black/50 backdrop-blur-sm shadow-sm hover:bg-white dark:hover:bg-black/70 transition-all duration-200 z-10 group/fav"
             aria-label={isFavourited ? "Remove from favourites" : "Add to favourites"}
           >
             <Heart
-              className={`h-4 w-4 transition-all duration-200 ${isFavourited
-                ? "fill-red-500 text-red-500 scale-110"
-                : "text-gray-600 dark:text-gray-300 group-hover/fav:text-red-400"
-                }`}
+              className={`h-4 w-4 transition-all duration-200 ${
+                isFavourited
+                  ? "fill-red-500 text-red-500 scale-110"
+                  : "text-gray-600 dark:text-gray-300 group-hover/fav:text-red-400"
+              }`}
             />
           </div>
 

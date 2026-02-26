@@ -1,7 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
- 
 export async function GET(_request: NextRequest) {
   try {
     const supabase = await createClient();
@@ -34,9 +33,6 @@ export async function GET(_request: NextRequest) {
       steps: steps || [],
     });
   } catch {
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

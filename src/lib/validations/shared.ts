@@ -6,10 +6,7 @@ import { z } from "zod";
 export const saPhoneSchema = z
   .string()
   .min(10, "Phone number is required")
-  .regex(
-    /^(\+27|0)[6-8][0-9]{8}$/,
-    "Enter a valid SA mobile number (e.g. 071 234 5678)"
-  );
+  .regex(/^(\+27|0)[6-8][0-9]{8}$/, "Enter a valid SA mobile number (e.g. 071 234 5678)");
 
 // ── SA ID validation with Luhn check ────────────────────────
 function luhnCheckSaId(id: string): boolean {
@@ -81,6 +78,4 @@ export const priceSchema = z
 // ── Turnstile token ─────────────────────────────────────────
 
 /** Zod schema for a non-empty Cloudflare Turnstile CAPTCHA token. */
-export const turnstileTokenSchema = z
-  .string()
-  .min(1, "Complete the CAPTCHA");
+export const turnstileTokenSchema = z.string().min(1, "Complete the CAPTCHA");

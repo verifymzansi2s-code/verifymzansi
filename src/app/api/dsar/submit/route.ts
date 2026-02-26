@@ -25,35 +25,24 @@ export async function POST(request: NextRequest) {
     const parsed = dsarRequestSchema.safeParse(body);
 
     if (!parsed.success) {
-      return NextResponse.json(
-        { error: parsed.error.issues[0].message },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
     }
 
     const { type, name, email, idNumber, details } = parsed.data;
 
     // Validate ID number format if provided (must be 13 digits for SA ID)
     if (idNumber && !/^\d{13}$/.test(idNumber)) {
-      return NextResponse.json(
-        { error: "ID number must be exactly 13 digits" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "ID number must be exactly 13 digits" }, { status: 400 });
     }
 
     // Mask the ID number for safe persistence (show only last 4 digits)
-    const maskedId = idNumber
-      ? `*********${idNumber.slice(-4)}`
-      : undefined;
+    const maskedId = idNumber ? `*********${idNumber.slice(-4)}` : undefined;
 
     // ── Turnstile CAPTCHA verification ───────────────────
     if (process.env.TURNSTILE_SECRET_KEY) {
       const turnstileToken = body.turnstileToken;
       if (typeof turnstileToken !== "string") {
-        return NextResponse.json(
-          { error: "CAPTCHA verification required" },
-          { status: 400 }
-        );
+        return NextResponse.json({ error: "CAPTCHA verification required" }, { status: 400 });
       }
 
       const forwardedFor = request.headers.get("x-forwarded-for");
@@ -65,17 +54,11 @@ export async function POST(request: NextRequest) {
       });
 
       if (!captchaResult.success) {
-        return NextResponse.json(
-          { error: "CAPTCHA verification failed" },
-          { status: 400 }
-        );
+        return NextResponse.json({ error: "CAPTCHA verification failed" }, { status: 400 });
       }
     } else if (process.env.NODE_ENV === "production") {
       log.error("TURNSTILE_SECRET_KEY not configured in production");
-      return NextResponse.json(
-        { error: "CAPTCHA service unavailable" },
-        { status: 503 }
-      );
+      return NextResponse.json({ error: "CAPTCHA service unavailable" }, { status: 503 });
     }
 
     // ── Calculate due date (POPIA: 30 days) ──────────────────
@@ -92,11 +75,9 @@ export async function POST(request: NextRequest) {
         requester_email: email,
         requester_phone: "not_provided",
         identity_verified: false,
-        description: [
-          `Name: ${name}`,
-          maskedId ? `ID: ${maskedId}` : null,
-          details || null,
-        ].filter(Boolean).join(" | "),
+        description: [`Name: ${name}`, maskedId ? `ID: ${maskedId}` : null, details || null]
+          .filter(Boolean)
+          .join(" | "),
         status: "submitted",
         due_by: dueBy.toISOString(),
       })
@@ -105,10 +86,7 @@ export async function POST(request: NextRequest) {
 
     if (insertError) {
       log.error("Insert error", { error: insertError?.message });
-      return NextResponse.json(
-        { error: "Failed to submit request" },
-        { status: 500 }
-      );
+      return NextResponse.json({ error: "Failed to submit request" }, { status: 500 });
     }
 
     // ── Audit log ────────────────────────────────────────────
@@ -136,9 +114,6 @@ export async function POST(request: NextRequest) {
     });
   } catch (err) {
     log.error("Unexpected error", { error: err instanceof Error ? err.message : "unknown error" });
-    return NextResponse.json(
-      { error: "Failed to submit DSAR request" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Failed to submit DSAR request" }, { status: 500 });
   }
 }

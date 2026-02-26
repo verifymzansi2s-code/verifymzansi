@@ -21,10 +21,7 @@ describe("rate-limit", () => {
     });
 
     it("returns { limited: false } when external worker returns 200", async () => {
-      vi.stubGlobal(
-        "fetch",
-        vi.fn().mockResolvedValue({ status: 200, ok: true })
-      );
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ status: 200, ok: true }));
 
       const result = await checkRateLimit({ key: "+27821234567", action: "otp:send" });
       expect(result.limited).toBe(false);
@@ -73,10 +70,7 @@ describe("rate-limit", () => {
     });
 
     it("falls back to local rate limiter when fetch fails", async () => {
-      vi.stubGlobal(
-        "fetch",
-        vi.fn().mockRejectedValue(new Error("Network error"))
-      );
+      vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Network error")));
 
       // First request should pass (local fallback allows it)
       const result = await checkRateLimit({ key: "test-ip", action: "test" });
@@ -84,10 +78,7 @@ describe("rate-limit", () => {
     });
 
     it("local fallback limits after exceeding threshold", async () => {
-      vi.stubGlobal(
-        "fetch",
-        vi.fn().mockRejectedValue(new Error("Network error"))
-      );
+      vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Network error")));
 
       // Make 21 requests (local limit is 20)
       let lastResult: { limited: boolean; retryAfter?: number } = { limited: false };

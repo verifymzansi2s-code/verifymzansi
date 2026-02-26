@@ -31,9 +31,7 @@ describe("useMediaUpload", () => {
   });
 
   it("should validate file type", () => {
-    const { result } = renderHook(() =>
-      useMediaUpload({ allowedTypes: ["image/png"] })
-    );
+    const { result } = renderHook(() => useMediaUpload({ allowedTypes: ["image/png"] }));
     const jpgFile = new File(["data"], "photo.jpg", { type: "image/jpeg" });
     const error = result.current.validate(jpgFile);
     expect(error).toBeTruthy();

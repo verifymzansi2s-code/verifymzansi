@@ -39,37 +39,31 @@ describe("mapLegacyReportValues", () => {
   });
 
   it('maps "spam" and "other" reasons to "misleading_info"', () => {
-    expect(
-      mapLegacyReportValues({ reason: "spam", targetType: "listing" }).category
-    ).toBe("misleading_info");
-    expect(
-      mapLegacyReportValues({ reason: "other", targetType: "listing" }).category
-    ).toBe("misleading_info");
+    expect(mapLegacyReportValues({ reason: "spam", targetType: "listing" }).category).toBe(
+      "misleading_info"
+    );
+    expect(mapLegacyReportValues({ reason: "other", targetType: "listing" }).category).toBe(
+      "misleading_info"
+    );
   });
 
   it("passes through canonical reason values unchanged", () => {
+    expect(mapLegacyReportValues({ reason: "scam", targetType: "listing" }).category).toBe("scam");
+    expect(mapLegacyReportValues({ reason: "harassment", targetType: "listing" }).category).toBe(
+      "harassment"
+    );
+    expect(mapLegacyReportValues({ reason: "impersonation", targetType: "listing" }).category).toBe(
+      "impersonation"
+    );
     expect(
-      mapLegacyReportValues({ reason: "scam", targetType: "listing" }).category
-    ).toBe("scam");
-    expect(
-      mapLegacyReportValues({ reason: "harassment", targetType: "listing" })
-        .category
-    ).toBe("harassment");
-    expect(
-      mapLegacyReportValues({ reason: "impersonation", targetType: "listing" })
-        .category
-    ).toBe("impersonation");
-    expect(
-      mapLegacyReportValues({ reason: "prohibited_item", targetType: "listing" })
-        .category
+      mapLegacyReportValues({ reason: "prohibited_item", targetType: "listing" }).category
     ).toBe("prohibited_item");
   });
 
   it('defaults unknown reason to "misleading_info"', () => {
-    expect(
-      mapLegacyReportValues({ reason: "unknown_thing", targetType: "listing" })
-        .category
-    ).toBe("misleading_info");
+    expect(mapLegacyReportValues({ reason: "unknown_thing", targetType: "listing" }).category).toBe(
+      "misleading_info"
+    );
   });
 
   it('maps legacy "seller" targetType to "seller_profile"', () => {
@@ -89,43 +83,39 @@ describe("mapLegacyReportValues", () => {
   });
 
   it("passes through canonical targetType values unchanged", () => {
+    expect(mapLegacyReportValues({ reason: "scam", targetType: "listing" }).targetType).toBe(
+      "listing"
+    );
+    expect(mapLegacyReportValues({ reason: "scam", targetType: "seller_profile" }).targetType).toBe(
+      "seller_profile"
+    );
+    expect(mapLegacyReportValues({ reason: "scam", targetType: "storefront" }).targetType).toBe(
+      "storefront"
+    );
     expect(
-      mapLegacyReportValues({ reason: "scam", targetType: "listing" })
-        .targetType
-    ).toBe("listing");
-    expect(
-      mapLegacyReportValues({ reason: "scam", targetType: "seller_profile" })
-        .targetType
-    ).toBe("seller_profile");
-    expect(
-      mapLegacyReportValues({ reason: "scam", targetType: "storefront" })
-        .targetType
-    ).toBe("storefront");
-    expect(
-      mapLegacyReportValues({ reason: "scam", targetType: "business_profile" })
-        .targetType
+      mapLegacyReportValues({ reason: "scam", targetType: "business_profile" }).targetType
     ).toBe("business_profile");
   });
 
   it("resolves MarketplaceArea from canonical targetType", () => {
-    expect(
-      mapLegacyReportValues({ reason: "scam", targetType: "listing" }).area
-    ).toBe("MZANSI_MARKET");
-    expect(
-      mapLegacyReportValues({ reason: "scam", targetType: "seller" }).area
-    ).toBe("MZANSI_MARKET");
-    expect(
-      mapLegacyReportValues({ reason: "scam", targetType: "storefront" }).area
-    ).toBe("MALL_SHOPS");
-    expect(
-      mapLegacyReportValues({ reason: "scam", targetType: "business" }).area
-    ).toBe("BUSINESS_ADS");
+    expect(mapLegacyReportValues({ reason: "scam", targetType: "listing" }).area).toBe(
+      "MZANSI_MARKET"
+    );
+    expect(mapLegacyReportValues({ reason: "scam", targetType: "seller" }).area).toBe(
+      "MZANSI_MARKET"
+    );
+    expect(mapLegacyReportValues({ reason: "scam", targetType: "storefront" }).area).toBe(
+      "MALL_SHOPS"
+    );
+    expect(mapLegacyReportValues({ reason: "scam", targetType: "business" }).area).toBe(
+      "BUSINESS_ADS"
+    );
   });
 
   it('defaults unknown targetType area to "MZANSI_MARKET"', () => {
-    expect(
-      mapLegacyReportValues({ reason: "scam", targetType: "unknown" }).area
-    ).toBe("MZANSI_MARKET");
+    expect(mapLegacyReportValues({ reason: "scam", targetType: "unknown" }).area).toBe(
+      "MZANSI_MARKET"
+    );
   });
 });
 

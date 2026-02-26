@@ -22,17 +22,13 @@ export function createClient() {
     );
   }
 
-  _client = createBrowserClient(
-    url,
-    anonKey,
-    {
-      auth: {
-        persistSession: false,
-        autoRefreshToken: false,
-        detectSessionInUrl: false,
-      }
-    }
-  );
+  _client = createBrowserClient(url, anonKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+  });
 
   return _client;
 }

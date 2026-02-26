@@ -76,7 +76,9 @@ function createTestFile(content = "fake-image-content", type = "image/jpeg", nam
   return new File([content], name, { type });
 }
 
-function mockAuth(user: { id: string; email?: string; user_metadata?: Record<string, unknown> } | null) {
+function mockAuth(
+  user: { id: string; email?: string; user_metadata?: Record<string, unknown> } | null
+) {
   mockCreateClient.mockResolvedValue({
     auth: {
       getUser: vi.fn().mockResolvedValue({
@@ -160,7 +162,10 @@ describe("POST /api/verification/upload", () => {
     vi.clearAllMocks();
     mockCreateAdminClient.mockReturnValue({ from: mockFrom });
     vi.stubEnv("NODE_ENV", "development");
-    vi.stubEnv("ID_ENCRYPTION_KEY", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"); // secret-scan: allow
+    vi.stubEnv(
+      "ID_ENCRYPTION_KEY",
+      "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    ); // secret-scan: allow
   });
 
   it("returns 401 when user is not authenticated", async () => {
@@ -327,8 +332,11 @@ describe("POST /api/verification/upload", () => {
 
     mockUploadKycDocument.mockResolvedValue({ url: "u", key: "k" });
     mockProcessKycArtifact.mockResolvedValue({
-      sha256: "abc", riskScore: 0, riskLevel: "low",
-      providerRef: "ref", autoStatus: "needs_manual_review",
+      sha256: "abc",
+      riskScore: 0,
+      riskLevel: "low",
+      providerRef: "ref",
+      autoStatus: "needs_manual_review",
     });
     mockLogAuditEvent.mockResolvedValue(undefined);
 

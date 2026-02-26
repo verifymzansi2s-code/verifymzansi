@@ -36,11 +36,7 @@ interface ContentQueueTableProps {
   onDecisionComplete?: () => void;
 }
 
-export function ContentQueueTable({
-  items,
-  area,
-  onDecisionComplete,
-}: ContentQueueTableProps) {
+export function ContentQueueTable({ items, area, onDecisionComplete }: ContentQueueTableProps) {
   const [selectedItem, setSelectedItem] = useState<ContentItem | null>(null);
   const [decision, setDecision] = useState<"approve" | "reject" | null>(null);
   const [rejectReason, setRejectReason] = useState("");
@@ -57,7 +53,13 @@ export function ContentQueueTable({
   }
 
   function getItemName(item: ContentItem): string {
-    return item.title || item.business_name || item.name || item.mall_name || `Item ${item.id.slice(0, 8)}`;
+    return (
+      item.title ||
+      item.business_name ||
+      item.name ||
+      item.mall_name ||
+      `Item ${item.id.slice(0, 8)}`
+    );
   }
 
   function openReview(item: ContentItem, d: "approve" | "reject") {
@@ -120,9 +122,7 @@ export function ContentQueueTable({
               <div className="flex items-center gap-4">
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-sm font-medium truncate">
-                      {getItemName(item)}
-                    </span>
+                    <span className="text-sm font-medium truncate">{getItemName(item)}</span>
                     <Badge variant="outline" className="text-[10px]">
                       {item.status}
                     </Badge>

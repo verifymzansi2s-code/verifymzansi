@@ -10,12 +10,27 @@ vi.mock("@/components/ui/card", () => ({
     React.createElement("div", { className }, children),
 }));
 vi.mock("@/components/ui/badge", () => ({
-  Badge: ({ children, variant: _variant, ...props }: React.PropsWithChildren<Record<string, unknown>>) =>
+  Badge: ({
+    children,
+    variant: _variant,
+    ...props
+  }: React.PropsWithChildren<Record<string, unknown>>) =>
     React.createElement("span", props, children),
 }));
 vi.mock("@/components/ui/button", () => ({
-  Button: ({ children, onClick, variant: _variant, size: _size, asChild: _asChild, ...props }: React.PropsWithChildren<{ onClick?: () => void; variant?: string; size?: string; asChild?: boolean }>) =>
-    React.createElement("button", { onClick, ...props }, children),
+  Button: ({
+    children,
+    onClick,
+    variant: _variant,
+    size: _size,
+    asChild: _asChild,
+    ...props
+  }: React.PropsWithChildren<{
+    onClick?: () => void;
+    variant?: string;
+    size?: string;
+    asChild?: boolean;
+  }>) => React.createElement("button", { onClick, ...props }, children),
 }));
 vi.mock("@/components/ui/dialog", () => ({
   Dialog: ({ children, open }: React.PropsWithChildren<{ open: boolean }>) =>
@@ -24,8 +39,7 @@ vi.mock("@/components/ui/dialog", () => ({
     React.createElement("div", null, children),
   DialogHeader: ({ children }: React.PropsWithChildren) =>
     React.createElement("div", null, children),
-  DialogTitle: ({ children }: React.PropsWithChildren) =>
-    React.createElement("h2", null, children),
+  DialogTitle: ({ children }: React.PropsWithChildren) => React.createElement("h2", null, children),
   DialogDescription: ({ children }: React.PropsWithChildren) =>
     React.createElement("p", null, children),
   DialogFooter: ({ children }: React.PropsWithChildren) =>
@@ -132,7 +146,7 @@ describe("KycQueueTable", () => {
       React.createElement(KycQueueTable, {
         steps: mockSteps,
         evidenceDeskEnabled: true,
-      }),
+      })
     );
     const evidenceLinks = screen.getAllByTitle("View Evidence");
     expect(evidenceLinks.length).toBeGreaterThan(0);

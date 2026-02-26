@@ -25,7 +25,7 @@ import { createClient } from "@supabase/supabase-js";
 export const revalidate = 60;
 
 export default async function HomePage() {
-  // Use raw supabase-js client to avoid reading Next.js cookies(), 
+  // Use raw supabase-js client to avoid reading Next.js cookies(),
   // which would force the route to be dynamic and break ISR fetching.
   const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -33,32 +33,31 @@ export default async function HomePage() {
   );
 
   // Fetch data for Hero Banner showcases
-  const [
-    { data: premiumShops },
-    { data: topBusinesses },
-    { data: latestListings }
-  ] = await Promise.all([
-    supabase
-      .from("storefronts")
-      .select("id, mall_name, cover_photo, cover_video, location_city, description, storefront_posts(id, title, type, valid_until)")
-      .eq("status", "live")
-      .order("created_at", { ascending: false })
-      .limit(3),
-    supabase
-      .from("business_profiles")
-      .select("id, business_name, cover_photo, cover_video, about, service_areas")
-      .eq("status", "live")
-      .order("created_at", { ascending: false })
-      .limit(3),
-    supabase
-      .from("listings")
-      .select("id, title, description, price_cents, photos, videos, location_city, category")
-      .eq("status", "live")
-      .eq("area", "MZANSI_MARKET")
-      .order("featured", { ascending: false })
-      .order("created_at", { ascending: false })
-      .limit(3)
-  ]);
+  const [{ data: premiumShops }, { data: topBusinesses }, { data: latestListings }] =
+    await Promise.all([
+      supabase
+        .from("storefronts")
+        .select(
+          "id, mall_name, cover_photo, cover_video, location_city, description, storefront_posts(id, title, type, valid_until)"
+        )
+        .eq("status", "live")
+        .order("created_at", { ascending: false })
+        .limit(3),
+      supabase
+        .from("business_profiles")
+        .select("id, business_name, cover_photo, cover_video, about, service_areas")
+        .eq("status", "live")
+        .order("created_at", { ascending: false })
+        .limit(3),
+      supabase
+        .from("listings")
+        .select("id, title, description, price_cents, photos, videos, location_city, category")
+        .eq("status", "live")
+        .eq("area", "MZANSI_MARKET")
+        .order("featured", { ascending: false })
+        .order("created_at", { ascending: false })
+        .limit(3),
+    ]);
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -153,7 +152,6 @@ export default async function HomePage() {
           </div>
         </section>
 
-
         {/* ═══ Distinct Showcases ═══ */}
         <Suspense fallback={<MarketplacePreviewsSkeleton />}>
           <HomeMallShopsShowcase />
@@ -175,7 +173,6 @@ export default async function HomePage() {
 
           <div className="container-page relative z-10">
             <div className="bg-gradient-to-br from-warm-900/50 to-warm-950/80 backdrop-blur-xl border border-white/10 rounded-3xl p-6 sm:p-10 lg:p-16 text-center shadow-2xl overflow-hidden relative">
-
               {/* Card internal glows */}
               <div className="absolute -top-24 -right-24 w-64 h-64 bg-brand-gold-500/20 blur-[80px] rounded-full pointer-events-none"></div>
               <div className="absolute -bottom-24 -left-24 w-64 h-64 bg-brand-blue-500/20 blur-[80px] rounded-full pointer-events-none"></div>
@@ -190,11 +187,15 @@ export default async function HomePage() {
                 </div>
 
                 <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-white leading-[1.1] sm:leading-[1.1]">
-                  Ready to join Mzansi&apos;s most <span className="text-transparent bg-clip-text bg-gradient-to-r from-brand-green-400 to-brand-gold-400">trusted marketplace?</span>
+                  Ready to join Mzansi&apos;s most{" "}
+                  <span className="text-transparent bg-clip-text bg-gradient-to-r from-brand-green-400 to-brand-gold-400">
+                    trusted marketplace?
+                  </span>
                 </h1>
 
                 <p className="text-warm-200 text-lg sm:text-xl max-w-2xl mx-auto">
-                  Get verified in under 5 minutes. Start building trust with your buyers and access three distinct, connected spaces today.
+                  Get verified in under 5 minutes. Start building trust with your buyers and access
+                  three distinct, connected spaces today.
                 </p>
 
                 <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4">
@@ -214,14 +215,18 @@ export default async function HomePage() {
                     variant="outline"
                     className="w-full sm:w-auto h-14 px-8 text-lg border-white/20 bg-white/5 text-white hover:bg-white/10 hover:border-white/30 rounded-full font-semibold backdrop-blur-sm transition-all"
                   >
-                    <Link href="/pricing">
-                      View Plans
-                    </Link>
+                    <Link href="/pricing">View Plans</Link>
                   </Button>
                 </div>
 
                 <div className="pt-6 font-medium text-sm text-warm-400">
-                  Already have an account? <Link href="/login" className="text-white hover:text-brand-gold-400 transition-colors underline underline-offset-4">Sign in</Link>
+                  Already have an account?{" "}
+                  <Link
+                    href="/login"
+                    className="text-white hover:text-brand-gold-400 transition-colors underline underline-offset-4"
+                  >
+                    Sign in
+                  </Link>
                 </div>
               </div>
             </div>
@@ -233,4 +238,3 @@ export default async function HomePage() {
     </div>
   );
 }
-

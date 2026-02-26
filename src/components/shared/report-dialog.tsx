@@ -145,7 +145,8 @@ export function ReportDialog({
             <DialogHeader>
               <DialogTitle>Report {targetName || "Content"}</DialogTitle>
               <DialogDescription>
-                Help keep VerifyMzansi safe. Tell us what&apos;s wrong with this {targetType === "business_profile" ? "business" : targetType}.
+                Help keep VerifyMzansi safe. Tell us what&apos;s wrong with this{" "}
+                {targetType === "business_profile" ? "business" : targetType}.
               </DialogDescription>
             </DialogHeader>
             <form onSubmit={handleSubmit} className="space-y-4 pt-2">

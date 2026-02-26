@@ -115,10 +115,7 @@ export function validateBufferIntegrity(
 /**
  * Read the first N bytes of a File/Blob for magic byte detection.
  */
-async function readFileHeader(
-  file: File | Blob,
-  bytes: number
-): Promise<Uint8Array> {
+async function readFileHeader(file: File | Blob, bytes: number): Promise<Uint8Array> {
   const slice = file.slice(0, bytes);
   const arrayBuffer = await slice.arrayBuffer();
   return new Uint8Array(arrayBuffer);

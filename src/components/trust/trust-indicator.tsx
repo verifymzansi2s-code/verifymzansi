@@ -39,9 +39,7 @@ export function TrustIndicator({ level, className }: TrustIndicatorProps) {
   const Icon = ICONS[ICON_MAP[level]];
 
   return (
-    <span
-      className={cn("inline-flex items-center gap-1 text-sm", className)}
-    >
+    <span className={cn("inline-flex items-center gap-1 text-sm", className)}>
       <Icon className={cn("h-4 w-4", COLOR_MAP[level])} />
       <span className="text-muted-foreground">{LABELS[level]}</span>
     </span>

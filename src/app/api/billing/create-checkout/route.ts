@@ -41,10 +41,7 @@ export async function POST(request: NextRequest) {
     const parsed = checkoutSchema.safeParse(body);
 
     if (!parsed.success) {
-      return NextResponse.json(
-        { error: parsed.error.issues[0].message },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
     }
 
     const { planId } = parsed.data;
@@ -58,10 +55,7 @@ export async function POST(request: NextRequest) {
       .maybeSingle();
 
     if (!profile) {
-      return NextResponse.json(
-        { error: "Seller profile not found" },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: "Seller profile not found" }, { status: 404 });
     }
 
     // ── Fetch plan ───────────────────────────────────────────
@@ -73,10 +67,7 @@ export async function POST(request: NextRequest) {
       .maybeSingle();
 
     if (!plan) {
-      return NextResponse.json(
-        { error: "Plan not found or inactive" },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: "Plan not found or inactive" }, { status: 404 });
     }
 
     // ── Prevent Duplicate Active Entitlements ─────────────
@@ -91,7 +82,10 @@ export async function POST(request: NextRequest) {
 
     if (activeEntitlement) {
       return NextResponse.json(
-        { error: "You already have an active subscription for this area. Please cancel it before switching plans." },
+        {
+          error:
+            "You already have an active subscription for this area. Please cancel it before switching plans.",
+        },
         { status: 400 }
       );
     }
@@ -116,18 +110,13 @@ export async function POST(request: NextRequest) {
 
     if (paymentError || !payment) {
       log.error("Failed to create payment", { error: paymentError });
-      return NextResponse.json(
-        { error: "Failed to create payment" },
-        { status: 500 }
-      );
+      return NextResponse.json({ error: "Failed to create payment" }, { status: 500 });
     }
 
     // ── Build PayFast checkout URL ───────────────────────────
     const amountRands = plan.price_cents / 100;
     const appUrl = env("NEXT_PUBLIC_APP_URL") || "https://verifymzansi.co.za";
-    const notifyUrl =
-      env("PAYFAST_NOTIFY_URL") ||
-      `${appUrl}/api/webhooks/payfast`;
+    const notifyUrl = env("PAYFAST_NOTIFY_URL") || `${appUrl}/api/webhooks/payfast`;
 
     const checkoutUrl = buildPayFastCheckoutUrl({
       merchantId: env("PAYFAST_MERCHANT_ID"),
@@ -164,9 +153,6 @@ export async function POST(request: NextRequest) {
     });
   } catch (err) {
     log.error("Unexpected error", { error: err instanceof Error ? err.message : "Unknown error" });
-    return NextResponse.json(
-      { error: "Failed to create checkout session" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Failed to create checkout session" }, { status: 500 });
   }
 }

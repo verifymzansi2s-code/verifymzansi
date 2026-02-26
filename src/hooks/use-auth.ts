@@ -62,29 +62,29 @@ export function useAuth() {
     fetchUser();
 
     // Subscribe to auth state changes (session refresh, sign-out in other tabs, etc.)
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (event: AuthChangeEvent, session: Session | null) => {
-        if (session?.user) {
-          setUser({
-            id: session.user.id,
-            email: session.user.email || "",
-            displayName:
-              (session.user.user_metadata?.display_name as string) ||
-              session.user.email?.split("@")[0] ||
-              "User",
-            role: (session.user.app_metadata?.role as string) || "user",
-          });
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event: AuthChangeEvent, session: Session | null) => {
+      if (session?.user) {
+        setUser({
+          id: session.user.id,
+          email: session.user.email || "",
+          displayName:
+            (session.user.user_metadata?.display_name as string) ||
+            session.user.email?.split("@")[0] ||
+            "User",
+          role: (session.user.app_metadata?.role as string) || "user",
+        });
+      } else {
+        // If user was previously authenticated and session was lost, redirect to login
+        if (event === "SIGNED_OUT" && user) {
+          reset();
+          window.location.href = "/login";
         } else {
-          // If user was previously authenticated and session was lost, redirect to login
-          if (event === "SIGNED_OUT" && user) {
-            reset();
-            window.location.href = "/login";
-          } else {
-            reset();
-          }
+          reset();
         }
       }
-    );
+    });
 
     return () => {
       subscription.unsubscribe();

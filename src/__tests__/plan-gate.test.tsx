@@ -29,7 +29,17 @@ vi.mock("@/lib/constants/pricing", () => ({
       name: "Starter",
       priceCents: 10000,
       billingFrequency: "30_days",
-      features: { maxListings: 5, maxPhotos: 5, videoAllowed: true, maxVideos: 1, boostAllowed: false, featuredAllowed: false, urgentAllowed: false, coverVideoAllowed: false, maxPostsPerMonth: 5 },
+      features: {
+        maxListings: 5,
+        maxPhotos: 5,
+        videoAllowed: true,
+        maxVideos: 1,
+        boostAllowed: false,
+        featuredAllowed: false,
+        urgentAllowed: false,
+        coverVideoAllowed: false,
+        maxPostsPerMonth: 5,
+      },
     },
     {
       area: "MZANSI_MARKET",
@@ -37,7 +47,17 @@ vi.mock("@/lib/constants/pricing", () => ({
       name: "Pro",
       priceCents: 25000,
       billingFrequency: "30_days",
-      features: { maxListings: 20, maxPhotos: 10, videoAllowed: true, maxVideos: 3, boostAllowed: true, featuredAllowed: true, urgentAllowed: true, coverVideoAllowed: true, maxPostsPerMonth: 20 },
+      features: {
+        maxListings: 20,
+        maxPhotos: 10,
+        videoAllowed: true,
+        maxVideos: 3,
+        boostAllowed: true,
+        featuredAllowed: true,
+        urgentAllowed: true,
+        coverVideoAllowed: true,
+        maxPostsPerMonth: 20,
+      },
     },
   ],
   TRIAL_CONFIG: { durationDays: 14, tier: "starter", maxListings: 2 },
@@ -99,7 +119,13 @@ describe("PlanGate", () => {
                   order: vi.fn().mockReturnValue({
                     limit: vi.fn().mockReturnValue({
                       maybeSingle: vi.fn().mockResolvedValue({
-                        data: { tier: "starter", type: "subscription", status: "active", started_at: new Date().toISOString(), expires_at: null },
+                        data: {
+                          tier: "starter",
+                          type: "subscription",
+                          status: "active",
+                          started_at: new Date().toISOString(),
+                          expires_at: null,
+                        },
                         error: null,
                       }),
                     }),

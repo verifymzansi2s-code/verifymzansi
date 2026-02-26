@@ -28,7 +28,10 @@ export default function BillingLoading() {
       {/* Plans grid skeleton */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {Array.from({ length: 3 }).map((_, i) => (
-          <div key={i} className="rounded-xl border border-warm-200 dark:border-warm-700 p-6 space-y-4">
+          <div
+            key={i}
+            className="rounded-xl border border-warm-200 dark:border-warm-700 p-6 space-y-4"
+          >
             <Skeleton className="h-6 w-24" />
             <Skeleton className="h-10 w-32" />
             <div className="space-y-2">

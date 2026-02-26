@@ -51,7 +51,10 @@ export async function POST(request: NextRequest) {
 
     const rl = checkLocalRateLimit(user.id, "admin:feature-flags:toggle");
     if (rl.limited) {
-      return NextResponse.json({ error: "Too many requests" }, { status: 429, headers: { "Retry-After": String(rl.retryAfter ?? 60) } });
+      return NextResponse.json(
+        { error: "Too many requests" },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfter ?? 60) } }
+      );
     }
 
     const body = await parseJsonRequest(request);
@@ -112,18 +115,10 @@ export async function POST(request: NextRequest) {
     }
 
     // Neither format matched
-    const errors = [
-      ...canaryParsed.error.issues.map((i) => i.message),
-    ];
-    return NextResponse.json(
-      { error: errors[0] || "Invalid request body" },
-      { status: 400 }
-    );
+    const errors = [...canaryParsed.error.issues.map((i) => i.message)];
+    return NextResponse.json({ error: errors[0] || "Invalid request body" }, { status: 400 });
   } catch (err) {
     log.error("Toggle error", { error: err instanceof Error ? err.message : "unknown error" });
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

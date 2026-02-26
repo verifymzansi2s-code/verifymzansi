@@ -2,16 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import {
-  Menu,
-  X,
-  ShieldAlert,
-  LayoutDashboard,
-  Settings,
-  LogOut,
-  Sun,
-  Moon,
-} from "lucide-react";
+import { Menu, X, ShieldAlert, LayoutDashboard, Settings, LogOut, Sun, Moon } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -67,7 +58,11 @@ export function Header({
   return (
     <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
       <div className="container-page flex h-16 items-center justify-between">
-        <Link href="/" aria-label="VerifyMzansi — Home" className="relative flex items-center justify-center h-9 w-28 md:h-12 md:w-44 flex-shrink-0">
+        <Link
+          href="/"
+          aria-label="VerifyMzansi — Home"
+          className="relative flex items-center justify-center h-9 w-28 md:h-12 md:w-44 flex-shrink-0"
+        >
           {/* 
             South African Flag Colors Mask 
             Light mode uses a gradient with dark/visible flag colors.
@@ -78,15 +73,15 @@ export function Header({
           <div
             className="absolute inset-0 dark:hidden"
             style={{
-              background: 'linear-gradient(to right, #000000, #FFB81C, #007749, #001489, #E03C31)',
-              WebkitMaskImage: 'url(/images/logo-white.png)',
-              WebkitMaskSize: 'contain',
-              WebkitMaskRepeat: 'no-repeat',
-              WebkitMaskPosition: 'center',
-              maskImage: 'url(/images/logo-white.png)',
-              maskSize: 'contain',
-              maskRepeat: 'no-repeat',
-              maskPosition: 'center',
+              background: "linear-gradient(to right, #000000, #FFB81C, #007749, #001489, #E03C31)",
+              WebkitMaskImage: "url(/images/logo-white.png)",
+              WebkitMaskSize: "contain",
+              WebkitMaskRepeat: "no-repeat",
+              WebkitMaskPosition: "center",
+              maskImage: "url(/images/logo-white.png)",
+              maskSize: "contain",
+              maskRepeat: "no-repeat",
+              maskPosition: "center",
             }}
           />
 
@@ -94,15 +89,15 @@ export function Header({
           <div
             className="absolute inset-0 hidden dark:block"
             style={{
-              background: 'linear-gradient(to right, #FFFFFF, #FFB81C, #007749, #4ca6ff, #ff6b60)',
-              WebkitMaskImage: 'url(/images/logo-white.png)',
-              WebkitMaskSize: 'contain',
-              WebkitMaskRepeat: 'no-repeat',
-              WebkitMaskPosition: 'center',
-              maskImage: 'url(/images/logo-white.png)',
-              maskSize: 'contain',
-              maskRepeat: 'no-repeat',
-              maskPosition: 'center',
+              background: "linear-gradient(to right, #FFFFFF, #FFB81C, #007749, #4ca6ff, #ff6b60)",
+              WebkitMaskImage: "url(/images/logo-white.png)",
+              WebkitMaskSize: "contain",
+              WebkitMaskRepeat: "no-repeat",
+              WebkitMaskPosition: "center",
+              maskImage: "url(/images/logo-white.png)",
+              maskSize: "contain",
+              maskRepeat: "no-repeat",
+              maskPosition: "center",
             }}
           />
         </Link>
@@ -131,9 +126,7 @@ export function Header({
                 <TrustBadge level={trustLevelProp || auth.trustLevel} size="sm" />
               )}
               <Button asChild variant="trust-verified" size="sm">
-                <Link href="/post/create">
-                  + Post
-                </Link>
+                <Link href="/post/create">+ Post</Link>
               </Button>
 
               {/* User avatar dropdown */}
@@ -154,9 +147,7 @@ export function Header({
                         {finalDisplayName || "My Account"}
                       </p>
                       {email && (
-                        <p className="text-xs leading-none text-muted-foreground">
-                          {email}
-                        </p>
+                        <p className="text-xs leading-none text-muted-foreground">{email}</p>
                       )}
                     </div>
                   </DropdownMenuLabel>
@@ -199,15 +190,16 @@ export function Header({
             </>
           ) : (
             <>
-              <Button asChild variant="outline" className="border-brand-green border-2 hover:bg-brand-green/10" size="sm">
-                <Link href="/login">
-                  Sign In
-                </Link>
+              <Button
+                asChild
+                variant="outline"
+                className="border-brand-green border-2 hover:bg-brand-green/10"
+                size="sm"
+              >
+                <Link href="/login">Sign In</Link>
               </Button>
               <Button asChild variant="trust-verified" size="sm">
-                <Link href="/register">
-                  Register
-                </Link>
+                <Link href="/register">Register</Link>
               </Button>
             </>
           )}
@@ -221,17 +213,17 @@ export function Header({
           aria-expanded={mobileOpen}
           aria-controls="mobile-nav-menu"
         >
-          {mobileOpen ? (
-            <X className="h-5 w-5" />
-          ) : (
-            <Menu className="h-5 w-5" />
-          )}
+          {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
         </button>
       </div>
 
       {/* Mobile Menu */}
       {mobileOpen && (
-        <nav id="mobile-nav-menu" aria-label="Mobile navigation" className="md:hidden border-t bg-background animate-fade-in-up">
+        <nav
+          id="mobile-nav-menu"
+          aria-label="Mobile navigation"
+          className="md:hidden border-t bg-background animate-fade-in-up"
+        >
           <div className="container-page py-4 space-y-4">
             {/* Mobile marketplace tabs */}
             <div className="flex items-center gap-2 border-b pb-3">
@@ -249,7 +241,9 @@ export function Header({
                       </AvatarFallback>
                     </Avatar>
                     <div className="flex flex-col">
-                      <span className="text-sm font-semibold">{finalDisplayName || "My Account"}</span>
+                      <span className="text-sm font-semibold">
+                        {finalDisplayName || "My Account"}
+                      </span>
                       {email && <span className="text-xs text-muted-foreground">{email}</span>}
                     </div>
                   </div>

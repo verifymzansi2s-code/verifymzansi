@@ -1,11 +1,6 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import {
-  MapPin,
-  Calendar,
-  Eye,
-  ArrowLeft,
-} from "lucide-react";
+import { MapPin, Calendar, Eye, ArrowLeft } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -48,9 +43,7 @@ interface ListingDetailPageProps {
   params: Promise<{ id: string }>;
 }
 
-export async function generateMetadata({
-  params,
-}: ListingDetailPageProps): Promise<Metadata> {
+export async function generateMetadata({ params }: ListingDetailPageProps): Promise<Metadata> {
   const { id } = await params;
   const supabase = await createClient();
   const { data: listing } = await supabase
@@ -69,9 +62,7 @@ export async function generateMetadata({
   };
 }
 
-export default async function ListingDetailPage({
-  params,
-}: ListingDetailPageProps) {
+export default async function ListingDetailPage({ params }: ListingDetailPageProps) {
   const { id } = await params;
   const supabase = await createClient();
 
@@ -88,7 +79,9 @@ export default async function ListingDetailPage({
   // Fetch seller profile
   const { data: seller } = await supabase
     .from("seller_profiles")
-    .select("id, display_name, location_province, location_city, seller_verification_status, phone, masked_phone_public")
+    .select(
+      "id, display_name, location_province, location_city, seller_verification_status, phone, masked_phone_public"
+    )
     .eq("user_id", listing.seller_id)
     .single();
 
@@ -96,12 +89,14 @@ export default async function ListingDetailPage({
   supabase
     .from("listing_views")
     .insert({ target_id: listing.id, target_type: "listing" })
-    .then(() => { });
+    .then(() => {});
 
   // Fetch similar listings (same category, excluding current)
   const { data: similarListings } = await supabase
     .from("listings")
-    .select("id, title, price_cents, price_negotiable, photos, location_province, location_city, category, attributes, created_at, boost_until, featured, seller_id")
+    .select(
+      "id, title, price_cents, price_negotiable, photos, location_province, location_city, category, attributes, created_at, boost_until, featured, seller_id"
+    )
     .eq("status", "live")
     .eq("area", "MZANSI_MARKET")
     .eq("category", listing.category)
@@ -168,9 +163,7 @@ export default async function ListingDetailPage({
                     </p>
                   )}
                   {listing.price_negotiable && (
-                    <Badge className="bg-brand-green/10 text-brand-green text-xs">
-                      Negotiable
-                    </Badge>
+                    <Badge className="bg-brand-green/10 text-brand-green text-xs">Negotiable</Badge>
                   )}
                 </div>
                 <div className="flex items-center gap-3 text-sm text-muted-foreground">
@@ -245,9 +238,7 @@ export default async function ListingDetailPage({
                       {sellerInitial}
                     </div>
                     <div>
-                      <p className="font-semibold">
-                        {seller?.display_name || "Seller"}
-                      </p>
+                      <p className="font-semibold">{seller?.display_name || "Seller"}</p>
                       {trustLevel && <TrustBadge level={trustLevel} size="sm" />}
                     </div>
                   </div>
@@ -255,9 +246,7 @@ export default async function ListingDetailPage({
                   {seller?.location_city && (
                     <p className="text-sm text-muted-foreground flex items-center gap-1">
                       <MapPin className="h-3 w-3" />
-                      {[seller.location_city, seller.location_province]
-                        .filter(Boolean)
-                        .join(", ")}
+                      {[seller.location_city, seller.location_province].filter(Boolean).join(", ")}
                     </p>
                   )}
 
@@ -271,9 +260,7 @@ export default async function ListingDetailPage({
                         : null
                     }
                     sellerWhatsapp={
-                      listing.contact_methods?.includes("whatsapp")
-                        ? (seller?.phone ?? null)
-                        : null
+                      listing.contact_methods?.includes("whatsapp") ? (seller?.phone ?? null) : null
                     }
                   />
                 </CardContent>
@@ -298,7 +285,8 @@ export default async function ListingDetailPage({
                 {similarItems.map((item) => {
                   const itemSeller = similarSellers.get(item.seller_id);
                   const itemTrust = computeTrustLevel(
-                    (itemSeller?.seller_verification_status ?? null) as SellerVerificationStatus | null
+                    (itemSeller?.seller_verification_status ??
+                      null) as SellerVerificationStatus | null
                   );
                   return (
                     <ListingCard

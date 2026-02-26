@@ -25,17 +25,12 @@ export default function AuthError({
           </div>
         </div>
         <div className="space-y-2">
-          <h1 className="text-xl font-display font-bold">
-            Authentication Error
-          </h1>
+          <h1 className="text-xl font-display font-bold">Authentication Error</h1>
           <p className="text-muted-foreground">
-            Something went wrong with the authentication service. Please try
-            again.
+            Something went wrong with the authentication service. Please try again.
           </p>
           {error.digest && (
-            <p className="text-xs text-muted-foreground/60 font-mono">
-              Ref: {error.digest}
-            </p>
+            <p className="text-xs text-muted-foreground/60 font-mono">Ref: {error.digest}</p>
           )}
         </div>
         <div className="flex flex-col gap-3">

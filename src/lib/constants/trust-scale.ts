@@ -4,11 +4,7 @@
    Maps DB status + entitlement tier → visual treatment.
    ══════════════════════════════════════════════════════════════ */
 
-import type {
-  TrustLevel,
-  SellerVerificationStatus,
-  PlanTier,
-} from "@/types/enums";
+import type { TrustLevel, SellerVerificationStatus, PlanTier } from "@/types/enums";
 
 export interface TrustTier {
   level: TrustLevel;

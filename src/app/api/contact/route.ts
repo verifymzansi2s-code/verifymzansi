@@ -19,36 +19,24 @@ export async function POST(request: NextRequest) {
     const parsed = contactSellerSchema.safeParse(body);
 
     if (!parsed.success) {
-      return NextResponse.json(
-        { error: parsed.error.issues[0].message },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
     }
 
     // ── CAPTCHA verification ─────────────────────────────────
     if (process.env.TURNSTILE_SECRET_KEY) {
       const turnstileToken = body.turnstileToken;
       if (typeof turnstileToken !== "string") {
-        return NextResponse.json(
-          { error: "CAPTCHA verification required" },
-          { status: 400 }
-        );
+        return NextResponse.json({ error: "CAPTCHA verification required" }, { status: 400 });
       }
       const forwardedFor = request.headers.get("x-forwarded-for");
       const remoteIp = forwardedFor?.split(",")[0].trim() || undefined;
       const captchaResult = await verifyTurnstileToken({ token: turnstileToken, remoteIp });
       if (!captchaResult.success) {
-        return NextResponse.json(
-          { error: "CAPTCHA verification failed" },
-          { status: 400 }
-        );
+        return NextResponse.json({ error: "CAPTCHA verification failed" }, { status: 400 });
       }
     } else if (process.env.NODE_ENV === "production") {
       log.error("TURNSTILE_SECRET_KEY not configured in production");
-      return NextResponse.json(
-        { error: "CAPTCHA service unavailable" },
-        { status: 503 }
-      );
+      return NextResponse.json({ error: "CAPTCHA service unavailable" }, { status: 503 });
     }
 
     // Rate limit by IP (or user ID if authenticated)
@@ -77,10 +65,7 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (!listing) {
-      return NextResponse.json(
-        { error: "Listing not found" },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: "Listing not found" }, { status: 404 });
     }
 
     // Check seller verification status
@@ -106,10 +91,7 @@ export async function POST(request: NextRequest) {
 
     if (contactError) {
       log.error("Contact event insert error", { error: contactError.message });
-      return NextResponse.json(
-        { error: "Failed to send message" },
-        { status: 500 }
-      );
+      return NextResponse.json({ error: "Failed to send message" }, { status: 500 });
     }
 
     // Create leads row for buyer message content
@@ -134,9 +116,6 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ success: true });
   } catch {
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

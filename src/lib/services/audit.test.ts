@@ -45,9 +45,7 @@ describe("audit service", () => {
       action: "user_registered",
     });
 
-    expect(mockInsert).toHaveBeenCalledWith(
-      expect.objectContaining({ metadata: {} })
-    );
+    expect(mockInsert).toHaveBeenCalledWith(expect.objectContaining({ metadata: {} }));
   });
 
   it("does not throw when insert fails", async () => {

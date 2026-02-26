@@ -52,9 +52,7 @@ export interface KycEngineOutput {
  * Returns scoring data to be written to the verification_steps and
  * kyc_artifacts rows by the caller.
  */
-export async function processKycArtifact(
-  input: KycEngineInput
-): Promise<KycEngineOutput> {
+export async function processKycArtifact(input: KycEngineInput): Promise<KycEngineOutput> {
   const { artifactId, userId, stepType, fileBuffer, r2Key, idNumber, adminClient } = input;
   let signalScore = 0;
 
@@ -84,11 +82,10 @@ export async function processKycArtifact(
   }
 
   // ── 2. Velocity check (atomic, race-safe via DB advisory lock) ──
-  const { data: velocityOk, error: velocityErr } = await adminClient
-    .rpc("check_kyc_velocity", {
-      p_user_id: userId,
-      p_step_type: stepType,
-    });
+  const { data: velocityOk, error: velocityErr } = await adminClient.rpc("check_kyc_velocity", {
+    p_user_id: userId,
+    p_step_type: stepType,
+  });
 
   if (velocityErr) {
     log.error("Velocity check RPC failed", { error: velocityErr.message });
@@ -120,7 +117,9 @@ export async function processKycArtifact(
     const ZERO_KEY = "0".repeat(64);
     if (!hmacSecret || hmacSecret === ZERO_KEY) {
       if (process.env.NODE_ENV === "production") {
-        throw new Error("HMAC_SECRET is not configured — cannot process KYC artifacts in production");
+        throw new Error(
+          "HMAC_SECRET is not configured — cannot process KYC artifacts in production"
+        );
       }
       log.error("HMAC_SECRET not set or is placeholder — ID reuse detection disabled");
       // Add risk signal so the result reflects the degraded check
@@ -192,20 +191,18 @@ export async function processKycArtifact(
     }
 
     // Persist provider result
-    const { error: prError } = await adminClient
-      .from("kyc_provider_results")
-      .insert({
-        artifact_id: artifactId,
-        user_id: userId,
-        provider_name: provider.name,
-        face_match_score: providerResult.scores.faceMatchScore,
-        liveness_score: providerResult.scores.livenessScore,
-        doc_auth_score: providerResult.scores.docAuthScore,
-        ocr_payload: providerResult.scores.ocrPayload,
-        raw_response: providerResult.scores.rawResponse,
-        provider_status: providerResult.status,
-        provider_ref: providerRef ?? null,
-      });
+    const { error: prError } = await adminClient.from("kyc_provider_results").insert({
+      artifact_id: artifactId,
+      user_id: userId,
+      provider_name: provider.name,
+      face_match_score: providerResult.scores.faceMatchScore,
+      liveness_score: providerResult.scores.livenessScore,
+      doc_auth_score: providerResult.scores.docAuthScore,
+      ocr_payload: providerResult.scores.ocrPayload,
+      raw_response: providerResult.scores.rawResponse,
+      provider_status: providerResult.status,
+      provider_ref: providerRef ?? null,
+    });
 
     if (prError) {
       log.error("Failed to persist provider result", { error: prError.message });

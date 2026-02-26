@@ -11,7 +11,7 @@ const log = createLogger("SMS");
 const SmsParamsSchema = z.object({
   to: z.union([
     z.string().regex(/^\+27\d{9}$/, "Must be a valid SA phone number starting with +27"),
-    z.array(z.string().regex(/^\+27\d{9}$/))
+    z.array(z.string().regex(/^\+27\d{9}$/)),
   ]),
   message: z.string().min(1, "Message cannot be empty"),
 });
@@ -43,7 +43,7 @@ function getAfricasTalkingClient() {
 
 /**
  * Send SMS via Africa's Talking
- * 
+ *
  * @param params - SMS parameters (to, message)
  * @returns Result indicating success or failure
  */
@@ -69,7 +69,9 @@ export async function sendSms(params: SendSmsParams): Promise<SendSmsResult> {
       from: senderId, // Your registered sender ID (optional)
     });
 
-    log.info("Africa's Talking response received", { recipientCount: result.SMSMessageData?.Recipients?.length ?? 0 });
+    log.info("Africa's Talking response received", {
+      recipientCount: result.SMSMessageData?.Recipients?.length ?? 0,
+    });
 
     // Check if message was sent successfully
     if (result.SMSMessageData?.Recipients) {
@@ -97,7 +99,9 @@ export async function sendSms(params: SendSmsParams): Promise<SendSmsResult> {
       error: "No recipient data in response",
     };
   } catch (error) {
-    log.error("Africa's Talking error", { error: error instanceof Error ? error.message : "SMS sending failed" });
+    log.error("Africa's Talking error", {
+      error: error instanceof Error ? error.message : "SMS sending failed",
+    });
     return {
       success: false,
       error: error instanceof Error ? error.message : "SMS sending failed",
@@ -107,17 +111,14 @@ export async function sendSms(params: SendSmsParams): Promise<SendSmsResult> {
 
 /**
  * Send OTP via SMS
- * 
+ *
  * @param phone - South African phone number (with +27 prefix)
  * @param otp - 6-digit OTP code
  * @returns Result indicating success or failure
  */
 const OtpFormat = z.string().regex(/^\d{6}$/, "OTP must be exactly 6 digits");
 
-export async function sendOtpSms(
-  phone: string,
-  otp: string
-): Promise<SendSmsResult> {
+export async function sendOtpSms(phone: string, otp: string): Promise<SendSmsResult> {
   // Validate OTP format before embedding in SMS text
   OtpFormat.parse(otp);
 
@@ -131,15 +132,12 @@ export async function sendOtpSms(
 
 /**
  * Send notification SMS
- * 
+ *
  * @param phone - Phone number
  * @param message - Notification message
  * @returns Result indicating success or failure
  */
-export async function sendNotificationSms(
-  phone: string,
-  message: string
-): Promise<SendSmsResult> {
+export async function sendNotificationSms(phone: string, message: string): Promise<SendSmsResult> {
   return sendSms({
     to: phone,
     message: `VerifyMzansi: ${message}`,

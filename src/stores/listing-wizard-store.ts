@@ -25,13 +25,7 @@ interface ListingWizardState {
   reset: () => void;
 }
 
-const STEP_ORDER: WizardStep[] = [
-  "category",
-  "details",
-  "attributes",
-  "images",
-  "review",
-];
+const STEP_ORDER: WizardStep[] = ["category", "details", "attributes", "images", "review"];
 
 const MAX_WIZARD_IMAGES = 8;
 

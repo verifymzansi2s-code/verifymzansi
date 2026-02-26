@@ -1,13 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { NextRequest } from "next/server";
 
-const { mockCreateClient, mockCreateAdminClient, mockFrom, mockLogAuditEvent } =
-  vi.hoisted(() => ({
-    mockCreateClient: vi.fn(),
-    mockCreateAdminClient: vi.fn(),
-    mockFrom: vi.fn(),
-    mockLogAuditEvent: vi.fn(),
-  }));
+const { mockCreateClient, mockCreateAdminClient, mockFrom, mockLogAuditEvent } = vi.hoisted(() => ({
+  mockCreateClient: vi.fn(),
+  mockCreateAdminClient: vi.fn(),
+  mockFrom: vi.fn(),
+  mockLogAuditEvent: vi.fn(),
+}));
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: mockCreateClient }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: mockCreateAdminClient }));
@@ -58,11 +57,19 @@ function mockAuth(user: { id: string } | null) {
   });
 }
 
-function mockAdminDb(overrides: {
-  seller?: { id: string } | null;
-  business?: { id: string; business_name: string; status: string; seller_id: string; boost_until: string | null } | null;
-  paymentId?: string;
-} = {}) {
+function mockAdminDb(
+  overrides: {
+    seller?: { id: string } | null;
+    business?: {
+      id: string;
+      business_name: string;
+      status: string;
+      seller_id: string;
+      boost_until: string | null;
+    } | null;
+    paymentId?: string;
+  } = {}
+) {
   const { seller = { id: "s1" }, business = null, paymentId = "pay-1" } = overrides;
 
   const chainSelect = vi.fn().mockReturnThis();
@@ -85,7 +92,12 @@ function mockAdminDb(overrides: {
   });
 
   chainSelect.mockReturnValue({ eq: chainEq });
-  chainEq.mockReturnValue({ eq: chainEq, maybeSingle: chainMaybeSingle, select: chainSelect, single: chainSingle });
+  chainEq.mockReturnValue({
+    eq: chainEq,
+    maybeSingle: chainMaybeSingle,
+    select: chainSelect,
+    single: chainSingle,
+  });
   chainInsert.mockReturnValue({ select: () => ({ single: chainSingle }) });
   chainSingle.mockResolvedValue({ data: { id: paymentId }, error: null });
 

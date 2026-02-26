@@ -33,8 +33,7 @@ export default async function BusinessAdsPage() {
         ? (b.service_areas as Record<string, unknown>)
         : null;
     const city = areas && typeof areas.city === "string" ? areas.city : null;
-    const province =
-      areas && typeof areas.province === "string" ? areas.province : null;
+    const province = areas && typeof areas.province === "string" ? areas.province : null;
     const location = city && province ? `${city}, ${province}` : city || province || "South Africa";
 
     return {

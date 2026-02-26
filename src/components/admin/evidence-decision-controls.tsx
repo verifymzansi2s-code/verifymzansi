@@ -122,8 +122,8 @@ export function EvidenceDecisionControls({
         {isHighRisk && (
           <div className="rounded-md border border-amber-300/60 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
             ⚠️ This step has <strong>{step.risk_level}</strong> risk
-            {step.risk_score !== null && <> (score: {step.risk_score})</>}.
-            Approval requires an override reason.
+            {step.risk_score !== null && <> (score: {step.risk_score})</>}. Approval requires an
+            override reason.
           </div>
         )}
 
@@ -229,7 +229,13 @@ export function EvidenceDecisionControls({
           <Button
             onClick={handleSubmit}
             disabled={submitting}
-            variant={decision === "approved" ? "default" : decision === "rejected" ? "destructive" : "secondary"}
+            variant={
+              decision === "approved"
+                ? "default"
+                : decision === "rejected"
+                  ? "destructive"
+                  : "secondary"
+            }
             className="w-full gap-2"
           >
             {submitting ? (
@@ -237,7 +243,12 @@ export function EvidenceDecisionControls({
             ) : (
               <Gavel className="h-4 w-4" />
             )}
-            Confirm {decision === "approved" ? "Approval" : decision === "rejected" ? "Rejection" : "Resubmission Request"}
+            Confirm{" "}
+            {decision === "approved"
+              ? "Approval"
+              : decision === "rejected"
+                ? "Rejection"
+                : "Resubmission Request"}
           </Button>
         )}
       </CardContent>

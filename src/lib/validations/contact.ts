@@ -16,7 +16,14 @@ export const contactSellerSchema = z.object({
  * Requires a reason enum, a description, optional evidence URLs, and a Turnstile token.
  */
 export const reportSchema = z.object({
-  targetType: z.enum(["listing", "seller", "storefront", "business", "seller_profile", "business_profile"]),
+  targetType: z.enum([
+    "listing",
+    "seller",
+    "storefront",
+    "business",
+    "seller_profile",
+    "business_profile",
+  ]),
   targetId: z.string().uuid("Invalid target"),
   reason: z.enum([
     "scam",
@@ -31,10 +38,7 @@ export const reportSchema = z.object({
     .string()
     .min(10, "Please describe the issue in at least 10 characters")
     .max(2000, "Description cannot exceed 2000 characters"),
-  evidenceUrls: z
-    .array(z.string().url())
-    .max(5, "Maximum 5 evidence files")
-    .optional(),
+  evidenceUrls: z.array(z.string().url()).max(5, "Maximum 5 evidence files").optional(),
   turnstileToken: z.string().min(1, "Complete the CAPTCHA"),
 });
 

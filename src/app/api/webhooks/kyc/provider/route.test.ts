@@ -67,9 +67,7 @@ describe("POST /api/webhooks/kyc/provider", () => {
       return {};
     });
 
-    const res = await POST(
-      createMockRequest({ provider_ref: "unknown-ref", status: "approved" })
-    );
+    const res = await POST(createMockRequest({ provider_ref: "unknown-ref", status: "approved" }));
     expect(res.status).toBe(200);
     const data = await res.json();
     expect(data.acknowledged).toBe(true);
@@ -252,9 +250,7 @@ describe("POST /api/webhooks/kyc/provider", () => {
       return {};
     });
 
-    const res = await POST(
-      createMockRequest({ provider_ref: "ref-1", status: "rejected" })
-    );
+    const res = await POST(createMockRequest({ provider_ref: "ref-1", status: "rejected" }));
     expect(res.status).toBe(200);
 
     // 90 + 30 = 120, capped at 100 → critical
@@ -292,9 +288,7 @@ describe("POST /api/webhooks/kyc/provider", () => {
       return {};
     });
 
-    await POST(
-      createMockRequest({ provider_ref: "ref-1", status: "approved" })
-    );
+    await POST(createMockRequest({ provider_ref: "ref-1", status: "approved" }));
 
     expect(mockLogAuditEvent).toHaveBeenCalledWith(
       expect.objectContaining({

@@ -31,9 +31,7 @@ interface MallShopDetailPageProps {
   params: Promise<{ id: string }>;
 }
 
-export async function generateMetadata({
-  params,
-}: MallShopDetailPageProps): Promise<Metadata> {
+export async function generateMetadata({ params }: MallShopDetailPageProps): Promise<Metadata> {
   const { id } = await params;
   const supabase = await createClient();
   const { data: shop } = await supabase
@@ -52,9 +50,7 @@ export async function generateMetadata({
   };
 }
 
-export default async function MallShopDetailPage({
-  params,
-}: MallShopDetailPageProps) {
+export default async function MallShopDetailPage({ params }: MallShopDetailPageProps) {
   const { id } = await params;
   const supabase = await createClient();
 
@@ -75,9 +71,7 @@ export default async function MallShopDetailPage({
     .single();
 
   const trustLevel = seller
-    ? computeTrustLevel(
-      seller.seller_verification_status ?? "unverified"
-    )
+    ? computeTrustLevel(seller.seller_verification_status ?? "unverified")
     : null;
 
   const socialLinks = shop.social_links as Record<string, string> | null;
@@ -173,7 +167,6 @@ export default async function MallShopDetailPage({
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {/* Main Content */}
             <div className="lg:col-span-2 space-y-6">
-
               <Card>
                 <CardContent className="p-6 space-y-4">
                   <h2 className="font-display text-xl font-bold">About {shop.mall_name}</h2>
@@ -189,12 +182,19 @@ export default async function MallShopDetailPage({
                   <h3 className="font-display text-xl font-bold px-1">Photo Gallery</h3>
                   <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                     {shop.photos.map((photoUrl: string, idx: number) => (
-                      <div key={idx} className="aspect-square rounded-xl overflow-hidden bg-muted border shadow-sm">
+                      <div
+                        key={idx}
+                        className="aspect-square rounded-xl overflow-hidden bg-muted border shadow-sm"
+                      >
                         {photoUrl.match(/\.(mp4|webm)$/i) ? (
                           <video src={photoUrl} controls className="w-full h-full object-cover" />
                         ) : (
                           // eslint-disable-next-line @next/next/no-img-element
-                          <img src={photoUrl} alt={`Gallery image ${idx + 1}`} className="w-full h-full object-cover hover:scale-105 transition-transform duration-300" />
+                          <img
+                            src={photoUrl}
+                            alt={`Gallery image ${idx + 1}`}
+                            className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
+                          />
                         )}
                       </div>
                     ))}
@@ -214,7 +214,6 @@ export default async function MallShopDetailPage({
 
             {/* Sidebar */}
             <div className="space-y-6">
-
               {/* Contact Card */}
               <Card className="shadow-md border-t-4 border-t-brand-gold">
                 <CardContent className="p-6 space-y-5">
@@ -222,37 +221,62 @@ export default async function MallShopDetailPage({
 
                   <div className="space-y-3">
                     {shop.phone && (
-                      <a href={`tel:${shop.phone}`} className="flex items-center gap-3 p-3 rounded-lg bg-muted/50 hover:bg-muted transition-colors">
-                        <div className="bg-primary/10 p-2 rounded-full text-primary"><Phone className="h-5 w-5" /></div>
+                      <a
+                        href={`tel:${shop.phone}`}
+                        className="flex items-center gap-3 p-3 rounded-lg bg-muted/50 hover:bg-muted transition-colors"
+                      >
+                        <div className="bg-primary/10 p-2 rounded-full text-primary">
+                          <Phone className="h-5 w-5" />
+                        </div>
                         <div>
-                          <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Call</p>
+                          <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">
+                            Call
+                          </p>
                           <p className="font-medium">{shop.phone}</p>
                         </div>
                       </a>
                     )}
 
                     {shop.whatsapp && (
-                      <a href={`https://wa.me/${shop.whatsapp.replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 p-3 rounded-lg bg-green-50 hover:bg-green-100 transition-colors border border-green-100">
-                        <div className="bg-green-500 p-2 rounded-full text-white"><MessageCircle className="h-5 w-5" /></div>
+                      <a
+                        href={`https://wa.me/${shop.whatsapp.replace(/\D/g, "")}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-3 p-3 rounded-lg bg-green-50 hover:bg-green-100 transition-colors border border-green-100"
+                      >
+                        <div className="bg-green-500 p-2 rounded-full text-white">
+                          <MessageCircle className="h-5 w-5" />
+                        </div>
                         <div>
-                          <p className="text-xs text-green-700 font-medium uppercase tracking-wider">WhatsApp</p>
+                          <p className="text-xs text-green-700 font-medium uppercase tracking-wider">
+                            WhatsApp
+                          </p>
                           <p className="font-medium text-green-900">{shop.whatsapp}</p>
                         </div>
                       </a>
                     )}
 
                     {shop.email && (
-                      <a href={`mailto:${shop.email}`} className="flex items-center gap-3 p-3 rounded-lg bg-muted/50 hover:bg-muted transition-colors">
-                        <div className="bg-secondary p-2 rounded-full text-secondary-foreground"><Mail className="h-5 w-5" /></div>
+                      <a
+                        href={`mailto:${shop.email}`}
+                        className="flex items-center gap-3 p-3 rounded-lg bg-muted/50 hover:bg-muted transition-colors"
+                      >
+                        <div className="bg-secondary p-2 rounded-full text-secondary-foreground">
+                          <Mail className="h-5 w-5" />
+                        </div>
                         <div className="overflow-hidden">
-                          <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Email</p>
+                          <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">
+                            Email
+                          </p>
                           <p className="font-medium truncate">{shop.email}</p>
                         </div>
                       </a>
                     )}
 
                     {!shop.phone && !shop.whatsapp && !shop.email && (
-                      <a href={`mailto:support@verifymzansi.co.za?subject=Enquiry about ${encodeURIComponent(shop.mall_name)}&body=Hi, I found ${encodeURIComponent(shop.mall_name)} on VerifyMzansi and would like to get in touch.`}>
+                      <a
+                        href={`mailto:support@verifymzansi.co.za?subject=Enquiry about ${encodeURIComponent(shop.mall_name)}&body=Hi, I found ${encodeURIComponent(shop.mall_name)} on VerifyMzansi and would like to get in touch.`}
+                      >
                         <Button className="w-full gap-2" size="lg">
                           <MessageSquare className="h-4 w-4" />
                           Send Message via Platform
@@ -265,25 +289,51 @@ export default async function MallShopDetailPage({
                     <>
                       <Separator />
                       <div>
-                        <p className="text-sm font-medium text-muted-foreground mb-3">Connect Online</p>
+                        <p className="text-sm font-medium text-muted-foreground mb-3">
+                          Connect Online
+                        </p>
                         <div className="flex gap-2">
                           {socialLinks.facebook && (
-                            <a href={socialLinks.facebook} target="_blank" rel="noopener noreferrer" title="Facebook" className="p-2.5 rounded-full bg-[#1877F2]/10 text-[#1877F2] hover:bg-[#1877F2]/20 transition-colors">
+                            <a
+                              href={socialLinks.facebook}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title="Facebook"
+                              className="p-2.5 rounded-full bg-[#1877F2]/10 text-[#1877F2] hover:bg-[#1877F2]/20 transition-colors"
+                            >
                               <Facebook className="h-5 w-5 fill-current" />
                             </a>
                           )}
                           {socialLinks.instagram && (
-                            <a href={socialLinks.instagram} target="_blank" rel="noopener noreferrer" title="Instagram" className="p-2.5 rounded-full bg-[#E4405F]/10 text-[#E4405F] hover:bg-[#E4405F]/20 transition-colors">
+                            <a
+                              href={socialLinks.instagram}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title="Instagram"
+                              className="p-2.5 rounded-full bg-[#E4405F]/10 text-[#E4405F] hover:bg-[#E4405F]/20 transition-colors"
+                            >
                               <Instagram className="h-5 w-5" />
                             </a>
                           )}
                           {socialLinks.twitter && (
-                            <a href={socialLinks.twitter} target="_blank" rel="noopener noreferrer" title="Twitter" className="p-2.5 rounded-full bg-black/5 text-black hover:bg-black/10 transition-colors dark:bg-white/10 dark:text-white dark:hover:bg-white/20">
+                            <a
+                              href={socialLinks.twitter}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title="Twitter"
+                              className="p-2.5 rounded-full bg-black/5 text-black hover:bg-black/10 transition-colors dark:bg-white/10 dark:text-white dark:hover:bg-white/20"
+                            >
                               <Twitter className="h-5 w-5 fill-current" />
                             </a>
                           )}
                           {shop.website && (
-                            <a href={shop.website} target="_blank" rel="noopener noreferrer" title="Website" className="p-2.5 rounded-full bg-muted text-foreground hover:bg-muted/80 transition-colors">
+                            <a
+                              href={shop.website}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title="Website"
+                              className="p-2.5 rounded-full bg-muted text-foreground hover:bg-muted/80 transition-colors"
+                            >
                               <Globe className="h-5 w-5" />
                             </a>
                           )}
@@ -331,15 +381,15 @@ export default async function MallShopDetailPage({
               {/* Owner Info */}
               <Card>
                 <CardContent className="p-5 space-y-4">
-                  <h3 className="font-display font-semibold text-sm text-muted-foreground uppercase tracking-wider">Managed By</h3>
+                  <h3 className="font-display font-semibold text-sm text-muted-foreground uppercase tracking-wider">
+                    Managed By
+                  </h3>
                   <div className="flex items-center gap-3">
                     <div className="h-10 w-10 rounded-full bg-muted flex items-center justify-center">
                       <ShieldCheck className="h-5 w-5 text-muted-foreground" />
                     </div>
                     <div>
-                      <p className="font-medium">
-                        {seller?.display_name || "Verified Owner"}
-                      </p>
+                      <p className="font-medium">{seller?.display_name || "Verified Owner"}</p>
                       {trustLevel && <TrustBadge level={trustLevel} size="sm" />}
                     </div>
                   </div>

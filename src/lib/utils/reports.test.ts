@@ -38,10 +38,7 @@ describe("reports helpers", () => {
 
     expect(countOpenReports(reports)).toBe(2);
 
-    const filtered = filterReportsByStatus(
-      reports,
-      "open" satisfies ReportStatusFilter
-    );
+    const filtered = filterReportsByStatus(reports, "open" satisfies ReportStatusFilter);
     expect(filtered).toHaveLength(1);
     expect(filtered[0]?.status).toBe("open");
 
@@ -57,10 +54,7 @@ describe("reports helpers", () => {
   });
 
   it("does not inflate open counts for malformed statuses", () => {
-    const malformed = createReport(
-      "5",
-      "unexpected" as unknown as Report["status"]
-    );
+    const malformed = createReport("5", "unexpected" as unknown as Report["status"]);
 
     expect(() => countOpenReports([malformed])).not.toThrow();
     expect(() => splitReportsByResolution([malformed])).not.toThrow();

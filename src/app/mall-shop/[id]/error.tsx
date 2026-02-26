@@ -23,19 +23,14 @@ export default function MallShopError({
       <main className="flex-1 flex flex-col items-center justify-center gap-6 px-4 text-center">
         <AlertTriangle className="h-10 w-10 text-destructive" />
         <div className="space-y-2">
-          <h1 className="text-xl font-display font-bold">
-            Failed to load mall shop
-          </h1>
+          <h1 className="text-xl font-display font-bold">Failed to load mall shop</h1>
           <p className="text-muted-foreground max-w-md">
-            We couldn&apos;t load this shop. It may have been removed or
-            there was a temporary issue — please try again.
+            We couldn&apos;t load this shop. It may have been removed or there was a temporary issue
+            — please try again.
           </p>
         </div>
         <div className="flex gap-3">
-          <Button
-            variant="outline"
-            onClick={() => (window.location.href = "/mall-shops")}
-          >
+          <Button variant="outline" onClick={() => (window.location.href = "/mall-shops")}>
             Browse Mall Shops
           </Button>
           <Button onClick={() => reset()}>Retry</Button>

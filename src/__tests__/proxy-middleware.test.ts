@@ -18,10 +18,7 @@ import { proxy } from "@/proxy";
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
-function createMockRequest(
-  path: string,
-  options?: { hostname?: string }
-): NextRequest {
+function createMockRequest(path: string, options?: { hostname?: string }): NextRequest {
   const hostname = options?.hostname ?? "localhost";
   const url = `http://${hostname}:3000${path}`;
   return new NextRequest(url);

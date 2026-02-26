@@ -14,10 +14,7 @@ import { createLogger } from "@/lib/utils/logger";
 
 const log = createLogger("GpsVerification");
 import { parseJsonRequest } from "@/lib/utils/api";
-import {
-  GPS_ACCURACY_WARN_METERS,
-  GPS_ACCURACY_REJECT_METERS,
-} from "@/lib/constants/verification";
+import { GPS_ACCURACY_WARN_METERS, GPS_ACCURACY_REJECT_METERS } from "@/lib/constants/verification";
 import { getProvinceNames } from "@/lib/constants/sa-provinces";
 
 const gpsLocationSchema = z.object({
@@ -68,8 +65,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { latitude, longitude, accuracy, timestamp: _timestamp, province, city } =
-      parsed.data;
+    const { latitude, longitude, accuracy, timestamp: _timestamp, province, city } = parsed.data;
 
     // Validate province is a valid SA province
     const validProvinces = getProvinceNames();
@@ -84,7 +80,8 @@ export async function POST(request: NextRequest) {
     if (accuracy > GPS_ACCURACY_REJECT_METERS) {
       return NextResponse.json(
         {
-          error: "GPS accuracy is too poor for location verification. Please try again or upload proof of address.",
+          error:
+            "GPS accuracy is too poor for location verification. Please try again or upload proof of address.",
           accuracy,
           threshold: GPS_ACCURACY_REJECT_METERS,
         },
@@ -102,10 +99,7 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (!profile) {
-      return NextResponse.json(
-        { error: "Seller profile not found" },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: "Seller profile not found" }, { status: 404 });
     }
 
     // Reverse geocode
@@ -126,10 +120,7 @@ export async function POST(request: NextRequest) {
     }> = [];
 
     // Province mismatch
-    if (
-      geoResult.province &&
-      geoResult.province.toLowerCase() !== province.toLowerCase()
-    ) {
+    if (geoResult.province && geoResult.province.toLowerCase() !== province.toLowerCase()) {
       signals.push({
         signal_code: "gps_province_mismatch",
         severity: "warn",
@@ -162,13 +153,7 @@ export async function POST(request: NextRequest) {
     riskScore = Math.min(riskScore, 100);
 
     const riskLevel =
-      riskScore <= 25
-        ? "low"
-        : riskScore <= 50
-          ? "medium"
-          : riskScore <= 75
-            ? "high"
-            : "critical";
+      riskScore <= 25 ? "low" : riskScore <= 50 ? "medium" : riskScore <= 75 ? "high" : "critical";
 
     // Upsert verification step
     const { data: step, error: stepError } = await adminClient
@@ -195,10 +180,7 @@ export async function POST(request: NextRequest) {
 
     if (stepError || !step) {
       log.error("Failed to upsert step", { error: stepError?.message ?? "unknown" });
-      return NextResponse.json(
-        { error: "Failed to save location verification" },
-        { status: 500 }
-      );
+      return NextResponse.json({ error: "Failed to save location verification" }, { status: 500 });
     }
 
     // Write risk signals
@@ -215,15 +197,13 @@ export async function POST(request: NextRequest) {
     }
 
     // Update verification session
-    await adminClient
-      .from("verification_sessions")
-      .upsert(
-        {
-          user_id: user.id,
-          location_submitted_at: new Date().toISOString(),
-        },
-        { onConflict: "user_id" }
-      );
+    await adminClient.from("verification_sessions").upsert(
+      {
+        user_id: user.id,
+        location_submitted_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id" }
+    );
 
     // Update seller profile
     await adminClient
@@ -264,16 +244,12 @@ export async function POST(request: NextRequest) {
       confidence,
       gpsProvince: geoResult.province,
       gpsCity: geoResult.city,
-      gpsDeclaredMatch:
-        geoResult.province?.toLowerCase() === province.toLowerCase(),
+      gpsDeclaredMatch: geoResult.province?.toLowerCase() === province.toLowerCase(),
       riskScore,
       riskLevel,
     });
   } catch (err) {
     log.error("Unexpected error", { error: err instanceof Error ? err.message : "unknown error" });
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

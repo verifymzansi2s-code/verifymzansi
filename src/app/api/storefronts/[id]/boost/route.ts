@@ -16,120 +16,122 @@ const log = createLogger("BoostStorefront");
  *
  * Create a PayFast checkout session to boost a storefront.
  */
-export async function POST(
-    request: NextRequest,
-    { params }: { params: Promise<{ id: string }> }
-) {
-    try {
-        const { id: storefrontId } = await params;
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const { id: storefrontId } = await params;
 
-        // Validate UUID format
-        const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-        if (!UUID_RE.test(storefrontId)) {
-            return NextResponse.json({ error: "Invalid storefront ID" }, { status: 400 });
-        }
-
-        const supabase = await createClient();
-        const {
-            data: { user },
-        } = await supabase.auth.getUser();
-
-        if (!user) {
-            return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-        }
-
-        const admin = createAdminClient();
-
-        const { data: seller } = await admin
-            .from("seller_profiles")
-            .select("id")
-            .eq("user_id", user.id)
-            .maybeSingle();
-
-        if (!seller) {
-            return NextResponse.json({ error: "Seller profile not found" }, { status: 404 });
-        }
-
-        const { data: storefront } = await admin
-            .from("storefronts")
-            .select("id, mall_name, status, seller_id, boost_until")
-            .eq("id", storefrontId)
-            .maybeSingle();
-
-        if (!storefront) {
-            return NextResponse.json({ error: "Storefront not found" }, { status: 404 });
-        }
-
-        if (storefront.seller_id !== user.id) {
-            return NextResponse.json({ error: "You don't own this storefront" }, { status: 403 });
-        }
-
-        if (storefront.status !== "live") {
-            return NextResponse.json({ error: "Only live storefronts can be boosted" }, { status: 400 });
-        }
-
-        if (storefront.boost_until && new Date(storefront.boost_until) > new Date()) {
-            return NextResponse.json({ error: "This storefront is already boosted" }, { status: 400 });
-        }
-
-        const tier = await getActivePlanTierForArea(user.id, "MALL_SHOPS");
-        const boostCheck = canBoost(tier, "MALL_SHOPS");
-
-        if (!boostCheck.allowed) {
-            return NextResponse.json({ error: boostCheck.reason }, { status: 403 });
-        }
-
-        const amountRands = ADDON_PRICES.boost / 100;
-
-        const { data: payment, error: paymentError } = await admin
-            .from("payments")
-            .insert({
-                user_id: user.id,
-                area: "MALL_SHOPS",
-                amount_cents: ADDON_PRICES.boost,
-                status: "pending",
-                payfast_data: {
-                    type: "boost_storefront",
-                    storefront_id: storefrontId,
-                    boost_days: BOOST_DURATION_DAYS,
-                },
-            })
-            .select("id")
-            .single();
-
-        if (paymentError || !payment) {
-            log.error("Failed to create payment", { error: paymentError });
-            return NextResponse.json({ error: "Failed to create payment" }, { status: 500 });
-        }
-
-        const appUrl = env("NEXT_PUBLIC_APP_URL") || "https://verifymzansi.co.za";
-        const notifyUrl = env("PAYFAST_NOTIFY_URL") || `${appUrl}/api/webhooks/payfast`;
-
-        const checkoutUrl = buildPayFastCheckoutUrl({
-            merchantId: env("PAYFAST_MERCHANT_ID"),
-            merchantKey: env("PAYFAST_MERCHANT_KEY"),
-            returnUrl: `${appUrl}/dashboard/storefronts?boosted=${storefrontId}`,
-            cancelUrl: `${appUrl}/dashboard/storefronts`,
-            notifyUrl,
-            paymentId: payment.id,
-            amount: amountRands,
-            itemName: `Boost: ${storefront.mall_name}`.slice(0, 100),
-            itemDescription: `${BOOST_DURATION_DAYS}-day storefront boost`,
-            emailAddress: user.email || undefined,
-        });
-
-        await logAuditEvent({
-            actorId: user.id,
-            actorRole: "seller",
-            action: "listing_boosted",
-            targetType: "storefront",
-            targetId: storefrontId,
-            metadata: { paymentId: payment.id, amount: amountRands, boostDays: BOOST_DURATION_DAYS, status: "checkout_initiated" },
-        });
-
-        return NextResponse.json({ success: true, checkoutUrl, paymentId: payment.id });
-    } catch (err) {
-        log.error("Unexpected error", { error: err instanceof Error ? err.message : "Unknown error" });
-        return NextResponse.json({ error: "Failed to create boost checkout" }, { status: 500 });
+    // Validate UUID format
+    const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!UUID_RE.test(storefrontId)) {
+      return NextResponse.json({ error: "Invalid storefront ID" }, { status: 400 });
     }
+
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const admin = createAdminClient();
+
+    const { data: seller } = await admin
+      .from("seller_profiles")
+      .select("id")
+      .eq("user_id", user.id)
+      .maybeSingle();
+
+    if (!seller) {
+      return NextResponse.json({ error: "Seller profile not found" }, { status: 404 });
+    }
+
+    const { data: storefront } = await admin
+      .from("storefronts")
+      .select("id, mall_name, status, seller_id, boost_until")
+      .eq("id", storefrontId)
+      .maybeSingle();
+
+    if (!storefront) {
+      return NextResponse.json({ error: "Storefront not found" }, { status: 404 });
+    }
+
+    if (storefront.seller_id !== user.id) {
+      return NextResponse.json({ error: "You don't own this storefront" }, { status: 403 });
+    }
+
+    if (storefront.status !== "live") {
+      return NextResponse.json({ error: "Only live storefronts can be boosted" }, { status: 400 });
+    }
+
+    if (storefront.boost_until && new Date(storefront.boost_until) > new Date()) {
+      return NextResponse.json({ error: "This storefront is already boosted" }, { status: 400 });
+    }
+
+    const tier = await getActivePlanTierForArea(user.id, "MALL_SHOPS");
+    const boostCheck = canBoost(tier, "MALL_SHOPS");
+
+    if (!boostCheck.allowed) {
+      return NextResponse.json({ error: boostCheck.reason }, { status: 403 });
+    }
+
+    const amountRands = ADDON_PRICES.boost / 100;
+
+    const { data: payment, error: paymentError } = await admin
+      .from("payments")
+      .insert({
+        user_id: user.id,
+        area: "MALL_SHOPS",
+        amount_cents: ADDON_PRICES.boost,
+        status: "pending",
+        payfast_data: {
+          type: "boost_storefront",
+          storefront_id: storefrontId,
+          boost_days: BOOST_DURATION_DAYS,
+        },
+      })
+      .select("id")
+      .single();
+
+    if (paymentError || !payment) {
+      log.error("Failed to create payment", { error: paymentError });
+      return NextResponse.json({ error: "Failed to create payment" }, { status: 500 });
+    }
+
+    const appUrl = env("NEXT_PUBLIC_APP_URL") || "https://verifymzansi.co.za";
+    const notifyUrl = env("PAYFAST_NOTIFY_URL") || `${appUrl}/api/webhooks/payfast`;
+
+    const checkoutUrl = buildPayFastCheckoutUrl({
+      merchantId: env("PAYFAST_MERCHANT_ID"),
+      merchantKey: env("PAYFAST_MERCHANT_KEY"),
+      returnUrl: `${appUrl}/dashboard/storefronts?boosted=${storefrontId}`,
+      cancelUrl: `${appUrl}/dashboard/storefronts`,
+      notifyUrl,
+      paymentId: payment.id,
+      amount: amountRands,
+      itemName: `Boost: ${storefront.mall_name}`.slice(0, 100),
+      itemDescription: `${BOOST_DURATION_DAYS}-day storefront boost`,
+      emailAddress: user.email || undefined,
+    });
+
+    await logAuditEvent({
+      actorId: user.id,
+      actorRole: "seller",
+      action: "listing_boosted",
+      targetType: "storefront",
+      targetId: storefrontId,
+      metadata: {
+        paymentId: payment.id,
+        amount: amountRands,
+        boostDays: BOOST_DURATION_DAYS,
+        status: "checkout_initiated",
+      },
+    });
+
+    return NextResponse.json({ success: true, checkoutUrl, paymentId: payment.id });
+  } catch (err) {
+    log.error("Unexpected error", { error: err instanceof Error ? err.message : "Unknown error" });
+    return NextResponse.json({ error: "Failed to create boost checkout" }, { status: 500 });
+  }
 }

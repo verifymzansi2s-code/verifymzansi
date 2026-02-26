@@ -18,8 +18,10 @@ function featureList(plan: PlanDefinition): string[] {
   const f = plan.features;
   const items: string[] = [];
   if (f.maxListings !== undefined) items.push(`Up to ${f.maxListings} listings`);
-  if (f.maxStorefronts !== undefined) items.push(`${f.maxStorefronts} storefront${f.maxStorefronts === 1 ? "" : "s"}`);
-  if (f.maxProfiles !== undefined) items.push(`${f.maxProfiles} business profile${f.maxProfiles === 1 ? "" : "s"}`);
+  if (f.maxStorefronts !== undefined)
+    items.push(`${f.maxStorefronts} storefront${f.maxStorefronts === 1 ? "" : "s"}`);
+  if (f.maxProfiles !== undefined)
+    items.push(`${f.maxProfiles} business profile${f.maxProfiles === 1 ? "" : "s"}`);
   items.push(`${f.maxPhotos} photos per post`);
   items.push(`${f.maxPostsPerMonth} posts / 30 days`);
   if (f.videoAllowed) items.push("Video uploads");
@@ -32,15 +34,13 @@ function featureList(plan: PlanDefinition): string[] {
 
 function PlanGrid({ plans }: { plans: PlanDefinition[] }) {
   return (
-    <div className={`grid grid-cols-1 md:grid-cols-2 ${plans.length >= 4 ? "lg:grid-cols-4" : "lg:grid-cols-3"} gap-6`}>
+    <div
+      className={`grid grid-cols-1 md:grid-cols-2 ${plans.length >= 4 ? "lg:grid-cols-4" : "lg:grid-cols-3"} gap-6`}
+    >
       {plans.map((plan) => (
         <Card
           key={`${plan.area}-${plan.tier}`}
-          className={
-            plan.tier === "pro"
-              ? "border-brand-green shadow-lg relative"
-              : ""
-          }
+          className={plan.tier === "pro" ? "border-brand-green shadow-lg relative" : ""}
         >
           {plan.tier === "pro" && (
             <div className="absolute -top-3 left-1/2 -translate-x-1/2">
@@ -94,15 +94,9 @@ function PlanGrid({ plans }: { plans: PlanDefinition[] }) {
 }
 
 export default function PricingPage() {
-  const marketPlans = PLANS.filter(
-    (p: PlanDefinition) => p.area === "MZANSI_MARKET"
-  );
-  const mallPlans = PLANS.filter(
-    (p: PlanDefinition) => p.area === "MALL_SHOPS"
-  );
-  const bizPlans = PLANS.filter(
-    (p: PlanDefinition) => p.area === "BUSINESS_ADS"
-  );
+  const marketPlans = PLANS.filter((p: PlanDefinition) => p.area === "MZANSI_MARKET");
+  const mallPlans = PLANS.filter((p: PlanDefinition) => p.area === "MALL_SHOPS");
+  const bizPlans = PLANS.filter((p: PlanDefinition) => p.area === "BUSINESS_ADS");
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -120,9 +114,7 @@ export default function PricingPage() {
           <section className="space-y-6">
             <div className="flex items-center gap-2">
               <Badge className="bg-brand-green text-white">Mzansi Market</Badge>
-              <span className="text-sm text-muted-foreground">
-                Classified ads
-              </span>
+              <span className="text-sm text-muted-foreground">Classified ads</span>
             </div>
             <PlanGrid plans={marketPlans} />
           </section>
@@ -140,9 +132,7 @@ export default function PricingPage() {
           <section className="space-y-6">
             <div className="flex items-center gap-2">
               <Badge className="bg-sky-700 text-white">Business Ads</Badge>
-              <span className="text-sm text-muted-foreground">
-                Business profiles
-              </span>
+              <span className="text-sm text-muted-foreground">Business profiles</span>
             </div>
             <PlanGrid plans={bizPlans} />
           </section>
@@ -151,10 +141,7 @@ export default function PricingPage() {
           <div className="text-center py-8">
             <p className="text-muted-foreground">
               Have questions?{" "}
-              <a
-                href="mailto:hello@verifymzansi.co.za"
-                className="text-brand-green underline"
-              >
+              <a href="mailto:hello@verifymzansi.co.za" className="text-brand-green underline">
                 Contact us
               </a>
             </p>

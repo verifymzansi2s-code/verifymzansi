@@ -29,8 +29,7 @@ export function ReportsClient({ reports }: ReportsClientProps) {
   const [statusFilter, setStatusFilter] = useState<ReportStatusFilter>("all");
 
   const filtered = filterReportsByStatus(reports, statusFilter);
-  const { open: openReports, resolved: resolvedReports } =
-    splitReportsByResolution(filtered);
+  const { open: openReports, resolved: resolvedReports } = splitReportsByResolution(filtered);
 
   return (
     <div className="space-y-4">
@@ -61,10 +60,7 @@ export function ReportsClient({ reports }: ReportsClientProps) {
           <h3 className="text-sm font-medium text-muted-foreground mb-2">
             Open Reports ({openReports.length})
           </h3>
-          <FlaggingQueueTable
-            reports={openReports}
-            onActionComplete={() => router.refresh()}
-          />
+          <FlaggingQueueTable reports={openReports} onActionComplete={() => router.refresh()} />
         </div>
       )}
 
@@ -74,17 +70,12 @@ export function ReportsClient({ reports }: ReportsClientProps) {
           <h3 className="text-sm font-medium text-muted-foreground mb-2">
             Resolved / Dismissed ({resolvedReports.length})
           </h3>
-          <FlaggingQueueTable
-            reports={resolvedReports}
-            onActionComplete={() => router.refresh()}
-          />
+          <FlaggingQueueTable reports={resolvedReports} onActionComplete={() => router.refresh()} />
         </div>
       )}
 
       {filtered.length === 0 && (
-        <p className="text-center py-8 text-muted-foreground">
-          No reports match this filter.
-        </p>
+        <p className="text-center py-8 text-muted-foreground">No reports match this filter.</p>
       )}
     </div>
   );

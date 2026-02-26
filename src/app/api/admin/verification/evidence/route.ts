@@ -57,10 +57,7 @@ export async function GET(request: NextRequest) {
       .single();
 
     if (artifactErr || !artifact) {
-      return NextResponse.json(
-        { error: "Artifact not found" },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: "Artifact not found" }, { status: 404 });
     }
 
     // Validate IP hashing secret — required in production for privacy-compliant logging
@@ -72,9 +69,7 @@ export async function GET(request: NextRequest) {
 
     // Log evidence access
     const ipHash = hashIp(
-      request.headers.get("x-forwarded-for") ||
-        request.headers.get("x-real-ip") ||
-        "unknown",
+      request.headers.get("x-forwarded-for") || request.headers.get("x-real-ip") || "unknown",
       ipHashSecret
     );
 
@@ -89,18 +84,15 @@ export async function GET(request: NextRequest) {
     // Check for dev:// keys (development mode)
     if (artifact.r2_key.startsWith("dev://")) {
       // Return a placeholder in dev mode
-      return new NextResponse(
-        Buffer.from("Development mode — no real artifact stored"),
-        {
-          status: 200,
-          headers: {
-            "Content-Type": "text/plain",
-            "Cache-Control": "no-store, no-cache, must-revalidate",
-            "X-Content-Type-Options": "nosniff",
-            "Content-Disposition": "inline",
-          },
-        }
-      );
+      return new NextResponse(Buffer.from("Development mode — no real artifact stored"), {
+        status: 200,
+        headers: {
+          "Content-Type": "text/plain",
+          "Cache-Control": "no-store, no-cache, must-revalidate",
+          "X-Content-Type-Options": "nosniff",
+          "Content-Disposition": "inline",
+        },
+      });
     }
 
     // Download and decrypt the document
@@ -108,14 +100,13 @@ export async function GET(request: NextRequest) {
     try {
       decryptedBuffer = await downloadKycDocument(artifact.r2_key);
     } catch (downloadErr) {
-      log.error("Failed to download/decrypt artifact", { error: downloadErr instanceof Error ? downloadErr.message : "unknown error" });
-      return NextResponse.json(
-        { error: "Failed to retrieve artifact" },
-        { status: 500 }
-      );
+      log.error("Failed to download/decrypt artifact", {
+        error: downloadErr instanceof Error ? downloadErr.message : "unknown error",
+      });
+      return NextResponse.json({ error: "Failed to retrieve artifact" }, { status: 500 });
     }
 
-    // Determine content type — stored content_type may be 'application/octet-stream' 
+    // Determine content type — stored content_type may be 'application/octet-stream'
     // because we encrypt before upload. Use the original content_type from the artifact record.
     const contentType = artifact.content_type || "application/octet-stream";
 
@@ -132,10 +123,7 @@ export async function GET(request: NextRequest) {
     });
   } catch (err) {
     log.error("Unexpected error", { error: err instanceof Error ? err.message : "unknown error" });
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }
 
