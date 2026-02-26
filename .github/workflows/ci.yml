@@ -119,17 +119,31 @@ jobs:
 
   perf-baseline:
     runs-on: ubuntu-latest
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && secrets.STAGING_APP_URL != ''
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     needs: e2e-full-matrix
     steps:
+      - name: Check staging URL is configured
+        id: check-url
+        run: |
+          if [ -z "$STAGING_URL" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "STAGING_APP_URL not set, skipping perf baseline"
+          fi
+        env:
+          STAGING_URL: ${{ secrets.STAGING_APP_URL }}
       - uses: actions/checkout@v4
+        if: steps.check-url.outputs.skip != 'true'
       - uses: pnpm/action-setup@v4
+        if: steps.check-url.outputs.skip != 'true'
       - uses: actions/setup-node@v4
+        if: steps.check-url.outputs.skip != 'true'
         with:
           node-version: "25"
           cache: "pnpm"
       - run: pnpm install --frozen-lockfile
+        if: steps.check-url.outputs.skip != 'true'
       - name: Run performance baseline check
+        if: steps.check-url.outputs.skip != 'true'
         env:
           PERF_BASE_URL: ${{ secrets.STAGING_APP_URL }}
           PERF_REQUESTS: "80"
