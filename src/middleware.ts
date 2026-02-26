@@ -6,7 +6,7 @@ import { isModeratorOrAdmin } from "@/lib/auth/roles";
 
 /** Generate a per-request CSP nonce. */
 function generateNonce(): string {
-  return Buffer.from(crypto.randomUUID()).toString("base64");
+  return btoa(crypto.randomUUID());
 }
 
 /** Build a nonce-based Content-Security-Policy string. */
@@ -262,14 +262,17 @@ export async function routeRequest(request: NextRequest): Promise<NextResponse> 
   return response;
 }
 
-// ── Next.js proxy entry point ───────────────────────────────
+// ── Next.js middleware entry point ───────────────────────────
 
 /**
- * Main proxy function called by Next.js on every matched request.
+ * Edge middleware called by Next.js on every matched request.
  * Delegates to routeRequest() for auth/routing, then wraps
  * the response with security headers (CSP nonce, HSTS, etc.).
+ *
+ * NOTE: Using middleware (not proxy) for Cloudflare Pages Edge compatibility.
+ * Migrate to proxy.ts once @opennextjs/cloudflare adds support.
  */
-export async function proxy(request: NextRequest): Promise<NextResponse> {
+export async function middleware(request: NextRequest): Promise<NextResponse> {
   const routeResponse = await routeRequest(request);
   return withSecurityHeaders(request, routeResponse);
 }

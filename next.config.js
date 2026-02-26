@@ -36,7 +36,7 @@ const nextConfig = {
   },
   async headers() {
     // Security headers (CSP, X-Frame-Options, etc.) are now set per-request
-    // in src/proxy.ts with a nonce-based CSP. Only cache headers remain here.
+    // in src/middleware.ts with a nonce-based CSP. Only cache headers remain here.
     return [
       {
         source: "/api/:path*",
