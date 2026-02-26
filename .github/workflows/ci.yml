@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [master]
   pull_request:
-    branches: [main]
+    branches: [master]
   workflow_dispatch:
 
 jobs:
@@ -38,7 +38,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Coverage gate
         env:
-          STRICT_COVERAGE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'true' || 'false' }}
+          STRICT_COVERAGE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && 'true' || 'false' }}
         run: pnpm run test:coverage
       - run: pnpm run test:contract
       - run: pnpm run test:mutation
@@ -96,7 +96,7 @@ jobs:
 
   e2e-full-matrix:
     runs-on: ubuntu-latest
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
     needs: [unit-api-contract, db-rls]
     strategy:
       fail-fast: false
@@ -119,7 +119,7 @@ jobs:
 
   perf-baseline:
     runs-on: ubuntu-latest
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.STAGING_APP_URL != ''
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && secrets.STAGING_APP_URL != ''
     needs: e2e-full-matrix
     steps:
       - uses: actions/checkout@v4
