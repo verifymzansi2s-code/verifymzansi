@@ -20,6 +20,14 @@ pattern = "verifymzansi.com"
 zone_name = "verifymzansi.com"
 custom_domain = true
 
+# ────────────────────────────────────────────────────────────────────────────
+# Public Environment Variables (safe to commit — these are client-visible)
+#
+# ⚠️  NEXT_PUBLIC_* values are embedded in the browser bundle sent to every
+#     user, so they are NOT secret. The Supabase anon key is restricted by
+#     Row Level Security; the Turnstile site key is shown in page HTML.
+#     Real secrets go via `wrangler secret put` (see bottom of file).
+# ────────────────────────────────────────────────────────────────────────────
 [vars]
 ENVIRONMENT = "production"
 NEXT_PUBLIC_APP_URL = "https://verifymzansi.com"
