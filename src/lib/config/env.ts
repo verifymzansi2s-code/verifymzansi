@@ -248,6 +248,34 @@ export function validateEnv(): Env {
         "[ENV] WARNING: IP_HASH_SECRET is not set — IP addresses in audit logs will use a dev-only fallback hash. Set it for POPIA compliance."
       );
     }
+
+    // Verify server-side secrets are real values, not empty/placeholder fallbacks.
+    // On Cloudflare Workers these must be set via `wrangler secret put`.
+    const productionSecrets = [
+      ["SUPABASE_SERVICE_ROLE_KEY", result.data.SUPABASE_SERVICE_ROLE_KEY],
+      ["RESEND_API_KEY", result.data.RESEND_API_KEY],
+      ["AFRICASTALKING_API_KEY", result.data.AFRICASTALKING_API_KEY],
+      ["TURNSTILE_SECRET_KEY", result.data.TURNSTILE_SECRET_KEY],
+      ["KYC_ENCRYPTION_KEY", result.data.KYC_ENCRYPTION_KEY],
+      ["ID_ENCRYPTION_KEY", result.data.ID_ENCRYPTION_KEY],
+      ["HMAC_SECRET", result.data.HMAC_SECRET],
+    ] as const;
+
+    const missingSecrets = productionSecrets
+      .filter(([, val]) => !val || val === "cafebabe".repeat(8))
+      .map(([name]) => name);
+
+    if (missingSecrets.length > 0) {
+      console.error(
+        `[ENV] CRITICAL: ${missingSecrets.length} server-side secret(s) missing in production: ${missingSecrets.join(", ")}\n` +
+          "Set them with: pnpm wrangler secret put <NAME>\n" +
+          "See wrangler.toml comments for the full list."
+      );
+      throw new Error(
+        `Missing production secrets: ${missingSecrets.join(", ")}. ` +
+          "These must be set as encrypted Wrangler secrets, not as [vars] in wrangler.toml."
+      );
+    }
   }
 
   _cachedEnv = result.data;

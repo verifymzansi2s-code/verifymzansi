@@ -196,10 +196,55 @@ else
   pass "R2 bucket bindings are active in wrangler.toml"
 fi
 
+# ── 5b. Wrangler Secrets ─────────────────────────────────────────────────────
+header "5b/8  Wrangler Encrypted Secrets"
+
+info "Checking wrangler secret list for the main worker..."
+info "(These must be set via 'pnpm wrangler secret put <NAME>', NOT as [vars])"
+echo ""
+
+REQUIRED_SECRETS=(
+  "SUPABASE_SERVICE_ROLE_KEY"
+  "RESEND_API_KEY"
+  "AFRICASTALKING_API_KEY"
+  "AFRICASTALKING_USERNAME"
+  "PAYFAST_MERCHANT_ID"
+  "PAYFAST_MERCHANT_KEY"
+  "PAYFAST_PASSPHRASE"
+  "TURNSTILE_SECRET_KEY"
+  "KYC_ENCRYPTION_KEY"
+  "ID_ENCRYPTION_KEY"
+  "HMAC_SECRET"
+  "R2_ACCOUNT_ID"
+  "R2_ACCESS_KEY_ID"
+  "R2_SECRET_ACCESS_KEY"
+)
+
+SECRET_LIST=$(pnpm wrangler secret list 2>/dev/null || echo "")
+
+if [ -n "$SECRET_LIST" ]; then
+  for secret in "${REQUIRED_SECRETS[@]}"; do
+    if echo "$SECRET_LIST" | grep -q "$secret"; then
+      pass "$secret — bound as encrypted secret"
+    else
+      fail "$secret — NOT found in wrangler secrets. Run: pnpm wrangler secret put $secret"
+    fi
+  done
+else
+  warn "Could not retrieve wrangler secret list (not logged in, or no secrets set)"
+  info "After deploying, run: pnpm wrangler secret list"
+  info "Required secrets:"
+  for secret in "${REQUIRED_SECRETS[@]}"; do
+    info "  pnpm wrangler secret put $secret"
+  done
+fi
+
 # ── 6. Build ─────────────────────────────────────────────────────────────────
 header "6/8  Build"
 
 info "Building for Cloudflare..."
+info "Note: The Cloudflare Pages build command should be 'pnpm run build:cloudflare'"
+info "       (NOT 'pnpm run build && npx opennextjs-cloudflare build' which double-builds)"
 if pnpm run build:cloudflare; then
   pass "Cloudflare build succeeded"
 else

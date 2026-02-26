@@ -25,6 +25,7 @@ ENVIRONMENT = "production"
 NEXT_PUBLIC_APP_URL = "https://verifymzansi.com"
 NEXT_PUBLIC_SUPABASE_URL = "https://tnygdgormnofpgjknlhr.supabase.co"
 NEXT_PUBLIC_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRueWdkZ29ybW5vZnBnamtubGhyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzE0OTE3MTYsImV4cCI6MjA4NzA2NzcxNn0.HmPHCahnbYDoT0X8IbCsclCbhg3K2Mr0mlDa8RKFML0"
+NEXT_PUBLIC_TURNSTILE_SITE_KEY = "0x4AAAAAACio3rXKPmro4jAYN7aVHXTDZnQ"
 
 # ────────────────────────────────────────────────────────────────────────────
 # KV Namespace for OTP Rate Limiting
@@ -43,3 +44,25 @@ bucket_name = "verifymzansi-public"
 [[r2_buckets]]
 binding = "PRIVATE_BUCKET"
 bucket_name = "verifymzansi-private"
+
+# ────────────────────────────────────────────────────────────────────────────
+# Server-Side Secrets (set via `pnpm wrangler secret put <NAME>`)
+# NEVER add secret values to [vars] — they appear in build logs.
+# ────────────────────────────────────────────────────────────────────────────
+# Required secrets for this worker:
+#   pnpm wrangler secret put SUPABASE_SERVICE_ROLE_KEY
+#   pnpm wrangler secret put RESEND_API_KEY
+#   pnpm wrangler secret put AFRICASTALKING_API_KEY
+#   pnpm wrangler secret put AFRICASTALKING_USERNAME
+#   pnpm wrangler secret put PAYFAST_MERCHANT_ID
+#   pnpm wrangler secret put PAYFAST_MERCHANT_KEY
+#   pnpm wrangler secret put PAYFAST_PASSPHRASE
+#   pnpm wrangler secret put TURNSTILE_SECRET_KEY
+#   pnpm wrangler secret put KYC_ENCRYPTION_KEY
+#   pnpm wrangler secret put ID_ENCRYPTION_KEY
+#   pnpm wrangler secret put HMAC_SECRET
+#   pnpm wrangler secret put R2_ACCOUNT_ID
+#   pnpm wrangler secret put R2_ACCESS_KEY_ID
+#   pnpm wrangler secret put R2_SECRET_ACCESS_KEY
+#
+# Verify with: pnpm wrangler secret list
