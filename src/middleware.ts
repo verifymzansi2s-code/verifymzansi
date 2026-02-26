@@ -52,10 +52,7 @@ function applySecurityHeaders(response: NextResponse, csp: string): void {
  * Wrap a proxy result with CSP nonce + security headers.
  * Redirects and error responses are returned unchanged.
  */
-function withSecurityHeaders(
-  request: NextRequest,
-  proxyResponse: NextResponse,
-): NextResponse {
+function withSecurityHeaders(request: NextRequest, proxyResponse: NextResponse): NextResponse {
   // Redirects skip CSP / nonce headers but still get basic security headers.
   // Error responses also get basic security headers.
   if (proxyResponse.headers.has("location") || proxyResponse.status >= 400) {
@@ -86,21 +83,26 @@ function withSecurityHeaders(
   return response;
 }
 
-// ── Proxy (auth + routing guards) ───────────────────────────
+// ── Middleware (auth + routing guards) ───────────────────────
 
-export async function proxy(request: NextRequest) {
+export async function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const isApiRoute = pathname.startsWith("/api/");
 
   // If Supabase is not configured, deny protected and admin routes immediately
   // instead of failing open. Public/marketing pages can still render.
-  if (
-    !process.env.NEXT_PUBLIC_SUPABASE_URL ||
-    !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-  ) {
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
     const protectedPrefixes = [
-      "/dashboard", "/post", "/billing", "/verification", "/admin",
-      "/api/dashboard", "/api/post", "/api/billing", "/api/verification", "/api/admin"
+      "/dashboard",
+      "/post",
+      "/billing",
+      "/verification",
+      "/admin",
+      "/api/dashboard",
+      "/api/post",
+      "/api/billing",
+      "/api/verification",
+      "/api/admin",
     ];
     const isProtected = protectedPrefixes.some((p) => pathname.startsWith(p));
 
@@ -169,8 +171,14 @@ export async function proxy(request: NextRequest) {
 
   // ── Protected routes: require authentication ─────────────
   const protectedPrefixes = [
-    "/dashboard", "/post", "/billing", "/verification",
-    "/api/dashboard", "/api/post", "/api/billing", "/api/verification"
+    "/dashboard",
+    "/post",
+    "/billing",
+    "/verification",
+    "/api/dashboard",
+    "/api/post",
+    "/api/billing",
+    "/api/verification",
   ];
   const isProtectedRoute = protectedPrefixes.some((p) => pathname.startsWith(p));
 
@@ -194,7 +202,11 @@ export async function proxy(request: NextRequest) {
   }
 
   // ── Admin routes: require admin/moderator role ───────────
-  if ((pathname === "/admin" || pathname.startsWith("/admin/")) || pathname.startsWith("/api/admin/")) {
+  if (
+    pathname === "/admin" ||
+    pathname.startsWith("/admin/") ||
+    pathname.startsWith("/api/admin/")
+  ) {
     if (!user) {
       if (isApiRoute) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -211,8 +223,10 @@ export async function proxy(request: NextRequest) {
   }
 
   if (
-    pathname.startsWith("/post/create") || pathname.startsWith("/post/edit") ||
-    pathname.startsWith("/api/post/create") || pathname.startsWith("/api/post/edit")
+    pathname.startsWith("/post/create") ||
+    pathname.startsWith("/post/edit") ||
+    pathname.startsWith("/api/post/create") ||
+    pathname.startsWith("/api/post/edit")
   ) {
     if (user) {
       const { data: profile } = await supabase
@@ -241,7 +255,8 @@ export async function proxy(request: NextRequest) {
       }
 
       if (profile?.seller_verification_status !== "verified") {
-        if (isApiRoute) return NextResponse.json({ error: "Verification required" }, { status: 403 });
+        if (isApiRoute)
+          return NextResponse.json({ error: "Verification required" }, { status: 403 });
         return NextResponse.redirect(new URL("/verification", request.url));
       }
     }
@@ -251,7 +266,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|api/health|api/webhooks).*)",
-  ],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/health|api/webhooks).*)"],
 };
