@@ -3,7 +3,6 @@
 import { AlertTriangle } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { useRouter } from "next/navigation";
 import { useToast } from "@/hooks/use-toast";
 
 interface UrgentButtonProps {
@@ -14,7 +13,6 @@ interface UrgentButtonProps {
 
 export function UrgentButton({ listingId, isUrgent, canMarkUrgent }: UrgentButtonProps) {
   const [loading, setLoading] = useState(false);
-  const router = useRouter();
   const { toast } = useToast();
 
   if (isUrgent) {

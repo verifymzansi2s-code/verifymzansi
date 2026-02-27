@@ -3,7 +3,6 @@
 import { Zap } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { useRouter } from "next/navigation";
 import { useToast } from "@/hooks/use-toast";
 
 interface BoostButtonProps {
@@ -16,7 +15,6 @@ interface BoostButtonProps {
 
 export function BoostButton({ listingId, isBoosted, canBoost, boostApiPath }: BoostButtonProps) {
   const [loading, setLoading] = useState(false);
-  const router = useRouter();
   const { toast } = useToast();
 
   if (isBoosted) {

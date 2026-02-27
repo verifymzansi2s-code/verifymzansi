@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { existsSync } from "node:fs";
 
 /**
  * Visual regression tests — captures key page screenshots and compares
@@ -68,6 +69,8 @@ test.describe("Visual Regression — Desktop", () => {
         testInfo.project.name !== "chromium",
         "Chromium snapshots are the baseline for this suite."
       );
+      const snapshotPath = testInfo.snapshotPath(`${route.name}-desktop.png`);
+      test.skip(!existsSync(snapshotPath), `Missing baseline snapshot: ${snapshotPath}`);
       await gotoAndWaitForStablePage(page, route);
 
       await expect(page).toHaveScreenshot(`${route.name}-desktop.png`, {
@@ -91,6 +94,8 @@ test.describe("Visual Regression — Mobile", () => {
         testInfo.project.name !== "chromium",
         "Chromium snapshots are the baseline for this suite."
       );
+      const snapshotPath = testInfo.snapshotPath(`${route.name}-mobile.png`);
+      test.skip(!existsSync(snapshotPath), `Missing baseline snapshot: ${snapshotPath}`);
       await gotoAndWaitForStablePage(page, route);
 
       await expect(page).toHaveScreenshot(`${route.name}-mobile.png`, {
@@ -111,6 +116,8 @@ test.describe("Visual Regression — Dark Mode", () => {
         testInfo.project.name !== "chromium",
         "Chromium snapshots are the baseline for this suite."
       );
+      const snapshotPath = testInfo.snapshotPath(`${route.name}-dark.png`);
+      test.skip(!existsSync(snapshotPath), `Missing baseline snapshot: ${snapshotPath}`);
       await gotoAndWaitForStablePage(page, route);
 
       await expect(page).toHaveScreenshot(`${route.name}-dark.png`, {

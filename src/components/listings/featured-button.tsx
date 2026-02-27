@@ -3,7 +3,6 @@
 import { Star } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { useRouter } from "next/navigation";
 import { useToast } from "@/hooks/use-toast";
 
 interface FeaturedButtonProps {
@@ -14,7 +13,6 @@ interface FeaturedButtonProps {
 
 export function FeaturedButton({ listingId, isFeatured, canFeature }: FeaturedButtonProps) {
   const [loading, setLoading] = useState(false);
-  const router = useRouter();
   const { toast } = useToast();
 
   if (isFeatured) {

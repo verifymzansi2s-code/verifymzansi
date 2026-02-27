@@ -1,3 +1,4 @@
+/* eslint-disable no-console */
 import { loadEnvConfig } from "@next/env";
 import { createClient } from "@supabase/supabase-js";
 
@@ -44,10 +45,7 @@ export async function verifySupabaseSchema(
   options: VerifyOptions = {}
 ): Promise<SchemaVerificationResult> {
   const projectUrl = requireEnv("NEXT_PUBLIC_SUPABASE_URL", options.url);
-  const serviceRoleKey = requireEnv(
-    "SUPABASE_SERVICE_ROLE_KEY",
-    options.serviceRoleKey
-  );
+  const serviceRoleKey = requireEnv("SUPABASE_SERVICE_ROLE_KEY", options.serviceRoleKey);
   const tables = options.tables ?? REQUIRED_TABLES;
 
   const supabase = createClient(projectUrl, serviceRoleKey, {
@@ -71,7 +69,7 @@ export async function verifySupabaseSchema(
     .map((item) => item.table);
 
   const otherErrors = checks
-    .filter((item) => item.errorCode !== null && item.errorCode !== "PGRST205")
+    .filter((item) => !item.ok && item.errorCode !== "PGRST205")
     .map((item) => ({
       table: item.table,
       code: item.errorCode ?? "unknown",
@@ -87,9 +85,7 @@ export async function verifySupabaseSchema(
   };
 }
 
-export function printSchemaVerificationResult(
-  result: SchemaVerificationResult
-): void {
+export function printSchemaVerificationResult(result: SchemaVerificationResult): void {
   console.log("");
   console.log("Supabase schema verification");
   console.log(`Project: ${result.projectUrl}`);
@@ -115,9 +111,7 @@ export function printSchemaVerificationResult(
   console.log("");
   if (result.missingTables.length > 0) {
     console.log(
-      `Missing from PostgREST schema cache (PGRST205): ${result.missingTables.join(
-        ", "
-      )}`
+      `Missing from PostgREST schema cache (PGRST205): ${result.missingTables.join(", ")}`
     );
     console.log(
       "Apply migrations to the linked Supabase project and refresh PostgREST schema cache:"
