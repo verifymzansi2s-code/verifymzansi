@@ -300,6 +300,41 @@ describe("POST /api/webhooks/kyc/provider", () => {
     );
   });
 
+  it("returns 503 in production without secret and without test mode", async () => {
+    const origEnv = process.env.NODE_ENV;
+    const origPw = process.env.PLAYWRIGHT_TEST_MODE;
+    try {
+      // @ts-expect-error -- overriding readonly for test
+      process.env.NODE_ENV = "production";
+      delete process.env.KYC_WEBHOOK_SECRET;
+      delete process.env.PLAYWRIGHT_TEST_MODE;
+      const res = await POST(createMockRequest({ provider_ref: "ref-1", status: "approved" }));
+      expect(res.status).toBe(503);
+    } finally {
+      // @ts-expect-error -- restoring readonly
+      process.env.NODE_ENV = origEnv;
+      process.env.PLAYWRIGHT_TEST_MODE = origPw;
+    }
+  });
+
+  it("bypasses 503 in production when PLAYWRIGHT_TEST_MODE=1", async () => {
+    const origEnv = process.env.NODE_ENV;
+    const origPw = process.env.PLAYWRIGHT_TEST_MODE;
+    try {
+      // @ts-expect-error -- overriding readonly for test
+      process.env.NODE_ENV = "production";
+      delete process.env.KYC_WEBHOOK_SECRET;
+      process.env.PLAYWRIGHT_TEST_MODE = "1";
+      const res = await POST(createMockRequest({}));
+      // Should hit payload validation (400) instead of 503
+      expect(res.status).toBe(400);
+    } finally {
+      // @ts-expect-error -- restoring readonly
+      process.env.NODE_ENV = origEnv;
+      process.env.PLAYWRIGHT_TEST_MODE = origPw;
+    }
+  });
+
   it("sets auto_status to needs_manual_review for ambiguous result", async () => {
     const stepUpdateMock = vi.fn().mockReturnValue({
       eq: vi.fn().mockResolvedValue({ error: null }),

@@ -1,8 +1,8 @@
 "use client";
 
-import { Suspense, useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2, Eye, EyeOff } from "lucide-react";
@@ -16,33 +16,16 @@ import { useToast } from "@/hooks/use-toast";
 import { sanitizeReturnUrl } from "@/lib/utils/navigation";
 
 export default function LoginPage() {
-  return (
-    <Suspense
-      fallback={
-        <div className="space-y-6 animate-pulse">
-          <div className="h-8 bg-muted rounded w-2/3" />
-          <div className="h-10 bg-muted rounded" />
-          <div className="h-10 bg-muted rounded" />
-          <div className="h-10 bg-muted rounded" />
-        </div>
-      }
-    >
-      <LoginForm />
-    </Suspense>
-  );
-}
-
-function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [turnstileError, setTurnstileError] = useState(false);
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const returnUrl = searchParams.get("returnUrl") || "/";
   const { toast } = useToast();
 
-  // Surface auth errors from URL params (e.g. callback failure, auth unavailable)
+  // Read query params client-side to avoid useSearchParams + Suspense,
+  // ensuring the full form renders on first paint for Playwright assertions.
   useEffect(() => {
-    const error = searchParams.get("error");
+    const params = new URLSearchParams(window.location.search);
+    const error = params.get("error");
     if (error === "auth_callback_failed") {
       toast({
         title: "Authentication failed",
@@ -56,7 +39,7 @@ function LoginForm() {
         variant: "destructive",
       });
     }
-  }, [searchParams, toast]);
+  }, [toast]);
 
   // Turnstile widget load timeout — show error if it doesn't load in 10s
   useEffect(() => {
@@ -112,6 +95,7 @@ function LoginForm() {
 
       toast({ title: "Welcome back!", variant: "success" });
       router.refresh();
+      const returnUrl = new URLSearchParams(window.location.search).get("returnUrl") || "/";
       router.push(sanitizeReturnUrl(returnUrl));
     } catch {
       toast({

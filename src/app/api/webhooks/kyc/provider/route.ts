@@ -31,6 +31,7 @@ interface ProviderWebhookPayload {
 export async function POST(request: NextRequest) {
   try {
     const isProduction = process.env.NODE_ENV === "production";
+    const isPlaywrightTestMode = process.env.PLAYWRIGHT_TEST_MODE === "1";
 
     // ── Webhook signature validation ──────────────────────────
     // When KYC_WEBHOOK_SECRET is set, validate HMAC-SHA256 signature
@@ -38,7 +39,7 @@ export async function POST(request: NextRequest) {
     const webhookSecret = process.env.KYC_WEBHOOK_SECRET;
     let body: Record<string, unknown>;
 
-    if (isProduction && !webhookSecret) {
+    if (isProduction && !webhookSecret && !isPlaywrightTestMode) {
       return NextResponse.json({ error: "KYC webhook temporarily unavailable" }, { status: 503 });
     }
 

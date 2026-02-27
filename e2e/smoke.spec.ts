@@ -6,10 +6,16 @@ test.describe("Platform Smoke", () => {
     await expect(page).toHaveTitle(/VerifyMzansi/i);
 
     await page.goto("/login");
-    await expect(page.locator("input[type='email'], input[name='email']")).toBeVisible();
+    await expect(page.getByLabel(/email/i)).toBeVisible();
+    await expect(page.getByLabel(/password/i)).toBeVisible();
 
     await page.goto("/pricing");
-    await expect(page.getByText(/Starter|Growth|Pro/i).first()).toBeVisible();
+    await expect(
+      page
+        .locator("main")
+        .getByRole("heading", { name: /Starter|Growth|Pro/i })
+        .first()
+    ).toBeVisible();
   });
 
   test("@smoke protected pages redirect unauthenticated users", async ({ page }) => {
@@ -27,9 +33,7 @@ test.describe("Platform Smoke", () => {
     expect(payload.status).toBeTruthy();
   });
 
-  test("@smoke webhook endpoints handle malformed payloads without 5xx", async ({
-    request,
-  }) => {
+  test("@smoke webhook endpoints handle malformed payloads without 5xx", async ({ request }) => {
     const payfast = await request.post("/api/webhooks/payfast", {
       form: {
         m_payment_id: "smoke-1",

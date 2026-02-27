@@ -9,42 +9,56 @@ import { test, expect, type Page } from "@playwright/test";
  */
 
 const publicRoutes = [
-  { name: "homepage", path: "/", readySelector: "h1:has-text(\"Ready to join Mzansi's most trusted marketplace?\")" },
-  { name: "mzansi-market", path: "/mzansi-market", readySelector: "h1:has-text(\"Browse Listings\")" },
-  { name: "business-ads", path: "/business-ads", readySelector: "h1:has-text(\"Professional Directory\")" },
-  { name: "mall-shops", path: "/mall-shops", readySelector: "h1:has-text(\"Featured Malls\")" },
-  { name: "login", path: "/login", readySelector: "h1:has-text(\"Sign in to your account\")" },
-  { name: "register", path: "/register", readySelector: "h1:has-text(\"Create your seller account\")" },
-  { name: "pricing", path: "/pricing", readySelector: "h1:has-text(\"Pricing\")" },
-  { name: "contact", path: "/contact", readySelector: "h1:has-text(\"404\")" },
-  { name: "privacy", path: "/privacy", readySelector: "h1:has-text(\"Privacy Policy\")" },
-  { name: "terms", path: "/terms", readySelector: "h1:has-text(\"Terms of Service\")" },
+  {
+    name: "homepage",
+    path: "/",
+    readySelector: 'h1:has-text("Ready to join Mzansi\'s most trusted marketplace?")',
+  },
+  {
+    name: "mzansi-market",
+    path: "/mzansi-market",
+    readySelector: 'h1:has-text("Browse Listings")',
+  },
+  {
+    name: "business-ads",
+    path: "/business-ads",
+    readySelector: 'h1:has-text("Professional Directory")',
+  },
+  { name: "mall-shops", path: "/mall-shops", readySelector: 'h1:has-text("Featured Malls")' },
+  { name: "login", path: "/login", readySelector: 'h1:has-text("Sign in to your account")' },
+  {
+    name: "register",
+    path: "/register",
+    readySelector: 'h1:has-text("Create your seller account")',
+  },
+  { name: "pricing", path: "/pricing", readySelector: 'h1:has-text("Pricing")' },
+  { name: "contact", path: "/contact", readySelector: 'h1:has-text("404")' },
+  { name: "privacy", path: "/privacy", readySelector: 'h1:has-text("Privacy Policy")' },
+  { name: "terms", path: "/terms", readySelector: 'h1:has-text("Terms of Service")' },
 ] as const;
 
-async function gotoAndWaitForStablePage(
-  page: Page,
-  route: (typeof publicRoutes)[number]
-) {
+async function gotoAndWaitForStablePage(page: Page, route: (typeof publicRoutes)[number]) {
   await page.goto(route.path, { waitUntil: "networkidle" });
   await page.locator("main").first().waitFor({ state: "visible" });
   await page.locator(route.readySelector).first().waitFor({ state: "visible" });
   await page.evaluate(async () => {
+    // Wait for fonts to be ready
     if (document.fonts) {
       await document.fonts.ready;
     }
-  });
-  if (route.name === "login" && page.viewportSize()?.width === 390) {
-    const issueBadge = page.getByText("1 Issue");
-    if (!(await issueBadge.isVisible().catch(() => false))) {
-      await page.evaluate(() => {
-        console.error("[visual-regression] synthetic devtools issue marker");
-      });
+    // Pause all video elements and reset to frame 0 for deterministic captures
+    const videos = document.querySelectorAll("video");
+    for (const video of videos) {
+      video.pause();
+      video.currentTime = 0;
     }
-    await issueBadge.waitFor({ state: "visible", timeout: 2500 }).catch(() => {
-      // Keep run deterministic even if devtools badge state changes.
-    });
-  }
-  await page.waitForTimeout(700);
+    // Disable CSS animations/transitions for stable screenshots
+    const style = document.createElement("style");
+    style.textContent = `*, *::before, *::after { animation-duration: 0s !important; transition-duration: 0s !important; }`;
+    document.head.appendChild(style);
+  });
+  // Small settle wait after pausing media and disabling animations
+  await page.waitForTimeout(300);
 }
 
 test.describe("Visual Regression — Desktop", () => {
