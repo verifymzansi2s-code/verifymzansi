@@ -217,6 +217,12 @@ export const ADDON_PRICES = {
 /** How many days a single boost lasts */
 export const BOOST_DURATION_DAYS = 7;
 
+/** How many days a single featured add-on lasts */
+export const FEATURED_DURATION_DAYS = 7;
+
+/** How many days a single urgent add-on lasts */
+export const URGENT_DURATION_DAYS = 7;
+
 /* ── Pay-per-post (Mzansi Market only, cents) ────────────── */
 export const PAY_PER_POST = {
   "14_days": 2000,

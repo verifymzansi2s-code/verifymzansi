@@ -4,7 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { buildPayFastCheckoutUrl } from "@/lib/services/payfast";
 import { canFeatured } from "@/lib/services/entitlements";
 import { logAuditEvent } from "@/lib/services/audit";
-import { ADDON_PRICES, BOOST_DURATION_DAYS } from "@/lib/constants/pricing";
+import { ADDON_PRICES, FEATURED_DURATION_DAYS } from "@/lib/constants/pricing";
 import { createLogger } from "@/lib/utils/logger";
 import { env } from "@/lib/config/env";
 import { getActivePlanTierForArea } from "@/lib/services/plan-tier";
@@ -18,7 +18,7 @@ const log = createLogger("FeaturedCheckout");
  * Create a PayFast checkout session to feature a listing.
  * Requires authenticated user who owns the listing, on Pro plan.
  */
-export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export async function POST(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id: listingId } = await params;
 
@@ -84,7 +84,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }
 
     // ── Create pending payment record ────────────────────────
-    const featureDays = BOOST_DURATION_DAYS; // Same duration as boost
+    const featureDays = FEATURED_DURATION_DAYS;
     const amountRands = ADDON_PRICES.featured / 100;
 
     const { data: payment, error: paymentError } = await admin
@@ -131,6 +131,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       action: "listing_featured",
       targetType: "listing",
       targetId: listingId,
+      area: area.toLowerCase() as "mzansi_market" | "mall_shops" | "business_ads",
       metadata: {
         paymentId: payment.id,
         amount: amountRands,

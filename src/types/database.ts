@@ -208,6 +208,8 @@ export interface Listing {
   status_reason: string | null;
   entitlement_id: string | null;
   boost_until: string | null;
+  featured_until: string | null;
+  urgent_until: string | null;
   featured: boolean;
   urgent: boolean;
   published_at: string | null;

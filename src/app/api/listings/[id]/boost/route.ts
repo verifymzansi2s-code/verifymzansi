@@ -18,7 +18,7 @@ const log = createLogger("BoostCheckout");
  * Create a PayFast checkout session to boost a listing.
  * Requires authenticated user who owns the listing, on Growth or Pro plan.
  */
-export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export async function POST(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id: listingId } = await params;
 
@@ -109,7 +109,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }
 
     // ── Build PayFast checkout URL ───────────────────────────
-    const appUrl = env("NEXT_PUBLIC_APP_URL") || "https://verifymzansi.co.za";
+    const appUrl = env("NEXT_PUBLIC_APP_URL") || "https://verifymzansi.com";
     const notifyUrl = env("PAYFAST_NOTIFY_URL") || `${appUrl}/api/webhooks/payfast`;
 
     const checkoutUrl = buildPayFastCheckoutUrl({
@@ -132,6 +132,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       action: "listing_boosted",
       targetType: "listing",
       targetId: listingId,
+      area: area.toLowerCase() as "mzansi_market" | "mall_shops" | "business_ads",
       metadata: {
         paymentId: payment.id,
         amount: amountRands,
