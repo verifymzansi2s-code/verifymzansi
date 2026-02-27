@@ -40,6 +40,11 @@ vi.mock("@/lib/utils/logger", () => ({
   }),
 }));
 
+vi.mock("@/lib/utils/rate-limit", () => ({
+  checkRateLimit: vi.fn().mockResolvedValue({ limited: false }),
+  getClientIp: vi.fn().mockReturnValue("127.0.0.1"),
+}));
+
 function createMockRequest(body: Record<string, unknown>) {
   const json = JSON.stringify(body);
   return {

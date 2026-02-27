@@ -10,7 +10,7 @@ const baseFields = {
   negotiable: false,
   province: "gauteng",
   city: "Johannesburg",
-  images: ["https://example.com/image.jpg"],
+  images: ["https://media.verifymzansi.co.za/image.jpg"],
 };
 
 describe("listingSchema", () => {

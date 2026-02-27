@@ -81,15 +81,46 @@ describe("PayFast service", () => {
     });
 
     it("verifies a valid signature", () => {
-      // Build a signature-bearing data set
+      // Build a signature-bearing data set using PayFast ITN field names
       const data: Record<string, string> = {
-        merchant_id: "10000100",
-        amount: "100.00",
+        m_payment_id: "pay-001",
+        payment_status: "COMPLETE",
         item_name: "Test",
+        amount_gross: "100.00",
+        merchant_id: "10000100",
       };
 
-      const signStr = Object.keys(data)
-        .sort()
+      // Match the PF_ITN_ORDER used by verifyPayFastSignature:
+      // known fields in ITN order first, then extras
+      const PF_ITN_ORDER = [
+        "m_payment_id",
+        "pf_payment_id",
+        "payment_status",
+        "item_name",
+        "item_description",
+        "amount_gross",
+        "amount_fee",
+        "amount_net",
+        "custom_str1",
+        "custom_str2",
+        "custom_str3",
+        "custom_str4",
+        "custom_str5",
+        "custom_int1",
+        "custom_int2",
+        "custom_int3",
+        "custom_int4",
+        "custom_int5",
+        "name_first",
+        "name_last",
+        "email_address",
+        "merchant_id",
+      ];
+      const knownKeys = PF_ITN_ORDER.filter((key) => key in data);
+      const extraKeys = Object.keys(data).filter((key) => !PF_ITN_ORDER.includes(key));
+      const orderedKeys = [...knownKeys, ...extraKeys];
+
+      const signStr = orderedKeys
         .map((k) => `${k}=${encodeURIComponent(data[k].trim())}`)
         .join("&");
 
