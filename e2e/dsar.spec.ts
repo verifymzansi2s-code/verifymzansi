@@ -27,28 +27,24 @@ test.describe("DSAR (Data Subject Access Request)", () => {
       return;
     }
 
-    // Fill required fields so browser native validation doesn't block submission
-    const nameInput = page.locator("input#name, input[placeholder*='name']").first();
-    if (await nameInput.isVisible()) {
-      await nameInput.fill("Test User");
-    }
-    const emailInput = page.locator("input#email, input[type='email']").first();
-    if (await emailInput.isVisible()) {
-      await emailInput.fill("test@example.com");
+    // Wait for the form to be visible
+    const form = page.locator("form").first();
+    if (!(await form.isVisible().catch(() => false))) {
+      test.skip();
+      return;
     }
 
-    // Fill invalid SA ID and submit
-    const idInput = page.locator("input[name='idNumber'], input[placeholder*='ID']").first();
-    if (await idInput.isVisible()) {
-      await idInput.fill("0000000000000");
-      const submitBtn = page.locator("button[type='submit']").first();
-      if (await submitBtn.isVisible()) {
-        await submitBtn.click();
-        // Should show inline validation error for invalid ID (all-zeros has invalid DOB)
-        await expect(
-          page.locator("[role='alert'], .text-red, .text-destructive, [data-error]").first()
-        ).toBeVisible({ timeout: 5000 });
-      }
-    }
+    // Fill all required fields with valid data except the ID
+    await page.locator("#name").fill("Test User");
+    await page.locator("#email").fill("test@example.com");
+    await page.locator("#idNumber").fill("0000000000000");
+
+    // Submit the form
+    await page.locator("button[type='submit']").first().click();
+
+    // Should show inline validation error for invalid ID (all-zeros has invalid DOB)
+    await expect(
+      page.locator("[role='alert'], .text-red, .text-destructive, [data-error]").first()
+    ).toBeVisible({ timeout: 5000 });
   });
 });
