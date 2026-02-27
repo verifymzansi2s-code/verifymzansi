@@ -36,6 +36,20 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOi
 NEXT_PUBLIC_TURNSTILE_SITE_KEY = "0x4AAAAAACio3rXKPmro4jAYN7aVHXTDZnQ"
 
 # ────────────────────────────────────────────────────────────────────────────
+# Durable Objects (required by @opennextjs/cloudflare for ISR/caching)
+# ────────────────────────────────────────────────────────────────────────────
+[durable_objects]
+bindings = [
+  { name = "NEXT_CACHE_DO_QUEUE", class_name = "DOQueueHandler" },
+  { name = "NEXT_TAG_CACHE_DO_SHARDED", class_name = "DOShardedTagCache" },
+  { name = "NEXT_CACHE_PURGE_DO", class_name = "BucketCachePurge" },
+]
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["DOQueueHandler", "DOShardedTagCache", "BucketCachePurge"]
+
+# ────────────────────────────────────────────────────────────────────────────
 # KV Namespace for OTP Rate Limiting
 # ────────────────────────────────────────────────────────────────────────────
 [[kv_namespaces]]
