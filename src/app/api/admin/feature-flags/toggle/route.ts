@@ -114,9 +114,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: true, key, enabled });
     }
 
-    // Neither format matched
-    const errors = [...canaryParsed.error.issues.map((i) => i.message)];
-    return NextResponse.json({ error: errors[0] || "Invalid request body" }, { status: 400 });
+    // Neither format matched — include errors from both schemas
+    const canaryErrors = canaryParsed.error.issues.map((i) => i.message);
+    const legacyErrors = legacyParsed.error.issues.map((i) => i.message);
+    const allErrors = [...new Set([...canaryErrors, ...legacyErrors])];
+    return NextResponse.json({ error: allErrors[0] || "Invalid request body" }, { status: 400 });
   } catch (err) {
     log.error("Toggle error", { error: err instanceof Error ? err.message : "unknown error" });
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { createLogger } from "@/lib/utils/logger";
 import type {
   IKycProvider,
@@ -38,7 +39,7 @@ async function simulateKycVerification(
     return {
       status: "rejected",
       reason: "Missing ID document image",
-      providerReference: `sim_rej_${Date.now()}`,
+      providerReference: `sim_rej_${crypto.randomUUID()}`,
       scores: { ...NULL_SCORES, rawResponse: { reason: "missing_id_image" } },
     };
   }
@@ -50,7 +51,7 @@ async function simulateKycVerification(
     return {
       status: "rejected",
       reason: "ID number must be exactly 13 digits",
-      providerReference: `sim_rej_${Date.now()}`,
+      providerReference: `sim_rej_${crypto.randomUUID()}`,
       scores: {
         ...NULL_SCORES,
         rawResponse: { reason: "invalid_id_number_length" },
@@ -63,7 +64,7 @@ async function simulateKycVerification(
   return {
     status: "needs_manual_review",
     reason: "Automated KYC Provider Simulator: Routed to manual queue for human verification.",
-    providerReference: `sim_rev_${Date.now()}`,
+    providerReference: `sim_rev_${crypto.randomUUID()}`,
     scores: NULL_SCORES,
   };
 }

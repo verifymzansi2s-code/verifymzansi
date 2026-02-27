@@ -18,7 +18,11 @@ export function maskPhone(phone: string): string {
  */
 export function maskName(name: string): string {
   const parts = name.trim().split(/\s+/);
-  if (parts.length <= 1) return parts[0];
+  if (parts.length <= 1) {
+    // Single name: show first char only for privacy
+    const single = parts[0];
+    return single.length > 1 ? `${single[0]}***` : single;
+  }
   return `${parts[0]} ${parts[parts.length - 1][0]}.`;
 }
 

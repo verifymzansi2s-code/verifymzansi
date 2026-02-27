@@ -29,10 +29,15 @@ function cleanupExpiredBuckets(): void {
   if (now - _lastCleanup < CLEANUP_INTERVAL_MS) return;
   _lastCleanup = now;
 
+  // Collect keys first to avoid mutating Map during iteration
+  const expiredKeys: string[] = [];
   for (const [key, bucket] of LOCAL_BUCKETS) {
     if (bucket.expiresAt <= now) {
-      LOCAL_BUCKETS.delete(key);
+      expiredKeys.push(key);
     }
+  }
+  for (const key of expiredKeys) {
+    LOCAL_BUCKETS.delete(key);
   }
 }
 

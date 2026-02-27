@@ -72,6 +72,11 @@ function evaluateFlag(flag: FlagRow, flagKey: string, context?: FlagContext): bo
     case "percent": {
       const bucketId = context?.bucketKey || context?.userId;
       if (!bucketId) return false; // No identifier — deny
+      if (flag.rollout_percent == null) {
+        log.warn(
+          `Flag "${flagKey}" is in percent mode but rollout_percent is null — defaulting to 0`
+        );
+      }
       const percent = flag.rollout_percent ?? 0;
       return hashBucket(flagKey, bucketId) < percent;
     }

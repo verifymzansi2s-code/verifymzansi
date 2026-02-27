@@ -43,7 +43,7 @@ function createMockRequest() {
   });
 }
 
-/** Build a fluent Supabase select chain: .select().eq().is().order().limit().single() */
+/** Build a fluent Supabase select chain: .select().eq().is().order().limit().maybeSingle() */
 function mockSessionSelectChain(resolvedValue: { data: unknown; error: unknown }) {
   return {
     select: vi.fn().mockReturnValue({
@@ -51,7 +51,7 @@ function mockSessionSelectChain(resolvedValue: { data: unknown; error: unknown }
         is: vi.fn().mockReturnValue({
           order: vi.fn().mockReturnValue({
             limit: vi.fn().mockReturnValue({
-              single: vi.fn().mockResolvedValue(resolvedValue),
+              maybeSingle: vi.fn().mockResolvedValue(resolvedValue),
             }),
           }),
         }),

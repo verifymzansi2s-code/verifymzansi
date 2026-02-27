@@ -50,7 +50,7 @@ export async function POST(req: NextRequest) {
 
     const newStatus = decision === "approve" ? "in_progress" : "rejected";
 
-    const { error } = await admin
+    const { data: updated, error } = await admin
       .from("dsar_cases")
       .update({
         status: newStatus,
@@ -58,11 +58,19 @@ export async function POST(req: NextRequest) {
         ...(notes ? { response_summary: notes } : {}),
       })
       .eq("id", requestId)
-      .eq("status", "submitted"); // Only update submitted requests
+      .eq("status", "submitted") // Only update submitted requests (CAS guard)
+      .select("id");
 
     if (error) {
       log.error("DB error", { error: error.message });
       return NextResponse.json({ error: "Failed to update DSAR request" }, { status: 500 });
+    }
+
+    if (!updated || updated.length === 0) {
+      return NextResponse.json(
+        { error: "Request not found or already processed" },
+        { status: 409 }
+      );
     }
 
     await logAuditEvent({

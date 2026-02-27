@@ -252,6 +252,11 @@ export async function POST(request: NextRequest) {
       }
 
       // Log to audit
+      if (!existingPayment.user_id) {
+        log.warn("Payment has no user_id — audit trail may be incomplete", {
+          paymentId: mPaymentId,
+        });
+      }
       await logAuditEvent({
         actorId: existingPayment.user_id || "00000000-0000-0000-0000-000000000000",
         actorRole: "seller",

@@ -105,14 +105,8 @@ export async function POST(request: NextRequest) {
         errors.push(`"${file.name}": file content does not match declared type`);
         continue;
       }
-      if (
-        isVideo &&
-        detectedMime !== null &&
-        !VIDEO_TYPES.has(detectedMime) &&
-        detectedMime !== "video/mp4"
-      ) {
+      if (isVideo && detectedMime !== null && !VIDEO_TYPES.has(detectedMime)) {
         // If we detected a non-video type (e.g. image or PDF disguised as video), reject.
-        // video/mp4 covers both mp4 and quicktime (ftyp header).
         errors.push(`"${file.name}": file content does not match declared video type`);
         continue;
       }

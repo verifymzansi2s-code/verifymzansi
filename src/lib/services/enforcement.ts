@@ -189,12 +189,19 @@ export async function enforceAction(params: EnforceParams) {
 
   // If report was linked, resolve it
   if (params.reportId) {
-    await supabase
+    const { error: reportError } = await supabase
       .from("reports")
       .update({
         status: "resolved",
         resolved_at: new Date().toISOString(),
       })
       .eq("id", params.reportId);
+
+    if (reportError) {
+      log.warn("Failed to resolve linked report", {
+        reportId: params.reportId,
+        error: reportError.message,
+      });
+    }
   }
 }

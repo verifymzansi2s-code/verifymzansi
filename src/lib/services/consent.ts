@@ -73,10 +73,14 @@ export async function updateConsent(
 export async function getConsents(userId: string): Promise<Record<ConsentPurpose, boolean>> {
   const supabase = createAdminClient();
 
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("consent_records")
     .select("purpose, granted")
     .eq("user_id", userId);
+
+  if (error) {
+    log.error("Failed to fetch consent records", { error: error.message, userId });
+  }
 
   const defaults: Record<ConsentPurpose, boolean> = {
     marketing_email: false,

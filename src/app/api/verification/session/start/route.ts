@@ -45,7 +45,7 @@ export async function POST(_request: NextRequest) {
       .is("finalized_at", null)
       .order("created_at", { ascending: false })
       .limit(1)
-      .single();
+      .maybeSingle();
 
     let session = existingSession;
 

@@ -116,7 +116,7 @@ export async function GET(request: NextRequest) {
     // Log this evidence view
     await logAuditEvent({
       actorId: user.id,
-      actorRole: role as "seller" | "admin" | "moderator" | undefined,
+      actorRole: (["admin", "moderator"].includes(role) ? role : "admin") as "admin" | "moderator",
       action: "kyc_evidence_viewed",
       targetType: "verification_step",
       targetId: stepId || targetUserId,

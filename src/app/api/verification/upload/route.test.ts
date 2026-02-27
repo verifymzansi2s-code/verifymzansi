@@ -100,7 +100,9 @@ function setupDefaultAdminMocks() {
         }),
         update: vi.fn().mockReturnValue({
           eq: vi.fn().mockReturnValue({
-            in: vi.fn().mockResolvedValue({ error: null }),
+            in: vi.fn().mockReturnValue({
+              select: vi.fn().mockResolvedValue({ data: [], error: null }),
+            }),
           }),
         }),
       };
@@ -294,7 +296,9 @@ describe("POST /api/verification/upload", () => {
           upsert: upsertMock,
           update: vi.fn().mockReturnValue({
             eq: vi.fn().mockReturnValue({
-              in: vi.fn().mockResolvedValue({ error: null }),
+              in: vi.fn().mockReturnValue({
+                select: vi.fn().mockResolvedValue({ data: [], error: null }),
+              }),
             }),
           }),
         };

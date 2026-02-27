@@ -22,8 +22,8 @@ describe("maskName", () => {
     expect(maskName("Senzo Mthethwa")).toBe("Senzo M.");
   });
 
-  it("returns single name as-is", () => {
-    expect(maskName("Senzo")).toBe("Senzo");
+  it("masks single name for privacy", () => {
+    expect(maskName("Senzo")).toBe("S***");
   });
 
   it("handles three-part names", () => {

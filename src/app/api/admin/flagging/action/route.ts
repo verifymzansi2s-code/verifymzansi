@@ -66,25 +66,43 @@ export async function POST(request: Request) {
     let sellerId: string | null = null;
 
     if (report.target_type === "listing") {
-      const { data: listing } = await admin
+      const { data: listing, error: listingErr } = await admin
         .from("listings")
         .select("seller_id")
         .eq("id", report.target_id)
         .single();
+      if (listingErr) {
+        log.warn("Target listing not found", {
+          targetId: report.target_id,
+          error: listingErr.message,
+        });
+      }
       sellerId = listing?.seller_id || null;
     } else if (report.target_type === "storefront") {
-      const { data: store } = await admin
+      const { data: store, error: storeErr } = await admin
         .from("storefronts")
         .select("seller_id")
         .eq("id", report.target_id)
         .single();
+      if (storeErr) {
+        log.warn("Target storefront not found", {
+          targetId: report.target_id,
+          error: storeErr.message,
+        });
+      }
       sellerId = store?.seller_id || null;
     } else if (report.target_type === "business_profile") {
-      const { data: biz } = await admin
+      const { data: biz, error: bizErr } = await admin
         .from("business_profiles")
         .select("seller_id")
         .eq("id", report.target_id)
         .single();
+      if (bizErr) {
+        log.warn("Target business profile not found", {
+          targetId: report.target_id,
+          error: bizErr.message,
+        });
+      }
       sellerId = biz?.seller_id || null;
     }
 

@@ -305,15 +305,21 @@ export async function POST(request: NextRequest) {
       await admin
         .from("verification_sessions")
         .update({ finalized_at: new Date().toISOString() })
-        .eq("user_id", user.id);
+        .eq("user_id", user.id)
+        .is("finalized_at", null); // CAS guard: prevent double finalization
     }
 
     // ── Update seller verification status to pending_review ──
-    await admin
+    const { data: statusUpdated } = await admin
       .from("seller_profiles")
       .update({ seller_verification_status: "pending_review" })
       .eq("id", profile.id)
-      .in("seller_verification_status", ["incomplete"]);
+      .in("seller_verification_status", ["incomplete"])
+      .select("id");
+
+    if (statusUpdated?.length) {
+      log.info("Seller status promoted to pending_review", { profileId: profile.id });
+    }
 
     // ── Audit log ────────────────────────────────────────────
     await logAuditEvent({

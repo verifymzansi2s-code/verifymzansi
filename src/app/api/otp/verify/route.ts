@@ -141,7 +141,8 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json({ success: true, verified: true });
-  } catch {
+  } catch (err) {
+    log.error("Unexpected error", { error: err instanceof Error ? err.message : "unknown error" });
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

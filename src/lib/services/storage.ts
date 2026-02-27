@@ -32,11 +32,13 @@ interface UploadResult {
  */
 function assertSafeStorageKey(key: string): void {
   const decoded = decodeURIComponent(key);
+  // All checks applied consistently to the decoded key.
+  // The regex whitelist [\w\-/.] is the primary defense — it rejects
+  // backslashes, null bytes, and any non-alphanumeric/punctuation chars.
   if (
     decoded.includes("..") ||
     decoded.includes("\0") ||
-    key.includes("%00") ||
-    key.includes("\\") ||
+    decoded.includes("\\") ||
     !/^[\w\-/.]+$/.test(decoded)
   ) {
     throw new Error("Invalid storage key");

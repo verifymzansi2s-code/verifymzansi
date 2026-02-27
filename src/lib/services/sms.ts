@@ -77,6 +77,10 @@ export async function sendSms(params: SendSmsParams): Promise<SendSmsResult> {
     if (result.SMSMessageData?.Recipients) {
       const recipients = result.SMSMessageData.Recipients;
 
+      if (recipients.length === 0) {
+        return { success: false, error: "No recipients in SMS response" };
+      }
+
       // Check ALL recipients, not just the first one
       const failed = recipients.filter((r: { statusCode: number }) => r.statusCode !== 101);
       if (failed.length > 0) {

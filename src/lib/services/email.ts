@@ -259,7 +259,19 @@ export async function sendPaymentReceiptEmail(
                 <span style="color: #10b981;"><strong>✓ Active</strong></span>
               </div>
             </div>
-            ${invoiceUrl && /^https?:\/\//i.test(invoiceUrl) ? `<p style="text-align: center;"><a href="${escapeHtml(invoiceUrl)}" class="button">Download Invoice</a></p>` : ""}
+            ${
+              invoiceUrl &&
+              (() => {
+                try {
+                  const u = new URL(invoiceUrl);
+                  return u.protocol === "https:" || u.protocol === "http:";
+                } catch {
+                  return false;
+                }
+              })()
+                ? `<p style="text-align: center;"><a href="${escapeHtml(invoiceUrl)}" class="button">Download Invoice</a></p>`
+                : ""
+            }
             <p>Your subscription will renew automatically in 30 days.</p>
             <p>Best regards,<br>The VerifyMzansi Team</p>
           </div>
