@@ -132,7 +132,7 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
       action: "listing_boosted",
       targetType: "listing",
       targetId: listingId,
-      area: area.toLowerCase() as "mzansi_market" | "mall_shops" | "business_ads",
+      area: area as "MZANSI_MARKET" | "MALL_SHOPS" | "BUSINESS_ADS",
       metadata: {
         paymentId: payment.id,
         amount: amountRands,

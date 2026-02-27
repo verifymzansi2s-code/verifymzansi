@@ -337,7 +337,7 @@ describe.each([
     expect(passedParams.amount).toBe(expectedAmounts[name]);
   });
 
-  it("includes lowercase area in audit log", async () => {
+  it("includes uppercase area in audit log (matches DB enum)", async () => {
     setupHappyPath(addonField);
     mockCanFeatured.mockReturnValue({ allowed: true });
     mockCanBoost.mockReturnValue({ allowed: true });
@@ -348,8 +348,8 @@ describe.each([
     expect(mockLogAuditEvent).toHaveBeenCalledTimes(1);
     const auditEntry = mockLogAuditEvent.mock.calls[0][0];
 
-    // area must be lowercase for audit compliance
-    expect(auditEntry.area).toBe("mzansi_market");
+    // area must match the DB marketplace_area enum (uppercase)
+    expect(auditEntry.area).toBe("MZANSI_MARKET");
     expect(auditEntry.actorId).toBe(USER_ID);
     expect(auditEntry.targetId).toBe(VALID_UUID);
   });

@@ -58,7 +58,7 @@ interface AuditLogEntry {
   action: AuditAction;
   targetType?: string;
   targetId?: string;
-  area?: "mzansi_market" | "mall_shops" | "business_ads";
+  area?: "MZANSI_MARKET" | "MALL_SHOPS" | "BUSINESS_ADS";
   metadata?: Record<string, unknown>;
 }
 
