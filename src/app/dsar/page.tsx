@@ -143,7 +143,7 @@ export default function DsarPage() {
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <form onSubmit={handleSubmit} noValidate className="space-y-5">
+                  <form onSubmit={handleSubmit} className="space-y-5">
                     {/* Request Type */}
                     <div className="space-y-3">
                       <Label>Request Type</Label>
