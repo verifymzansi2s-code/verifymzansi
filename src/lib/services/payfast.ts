@@ -118,9 +118,40 @@ export function verifyPayFastSignature(data: Record<string, string>, passphrase?
   const params = { ...data };
   delete params.signature;
 
-  // Build signature string (sorted by key for consistency)
-  const signatureString = Object.keys(params)
-    .sort()
+  // Build signature string using PayFast's documented ITN parameter order.
+  // Per PayFast docs, the signature must use the order parameters are received,
+  // which follows their fixed submission order.
+  const PF_ITN_ORDER = [
+    "m_payment_id",
+    "pf_payment_id",
+    "payment_status",
+    "item_name",
+    "item_description",
+    "amount_gross",
+    "amount_fee",
+    "amount_net",
+    "custom_str1",
+    "custom_str2",
+    "custom_str3",
+    "custom_str4",
+    "custom_str5",
+    "custom_int1",
+    "custom_int2",
+    "custom_int3",
+    "custom_int4",
+    "custom_int5",
+    "name_first",
+    "name_last",
+    "email_address",
+    "merchant_id",
+  ];
+
+  // Use known order for standard fields, append any extras in received order
+  const knownKeys = PF_ITN_ORDER.filter((key) => key in params);
+  const extraKeys = Object.keys(params).filter((key) => !PF_ITN_ORDER.includes(key));
+  const orderedKeys = [...knownKeys, ...extraKeys];
+
+  const signatureString = orderedKeys
     .map((key) => `${key}=${encodeURIComponent(params[key].trim())}`)
     .join("&");
 

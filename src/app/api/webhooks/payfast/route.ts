@@ -88,26 +88,32 @@ export async function POST(request: NextRequest) {
     }
 
     if (paymentStatus === "COMPLETE") {
-      // Atomically mark payment as complete FIRST to prevent duplicate
-      // processing on PayFast ITN retries. The .neq("status", "complete")
-      // acts as a compare-and-swap guard — only the first request to claim
-      // the payment proceeds with entitlement/boost processing.
-      const existingMeta = (existingPayment.payfast_data as Record<string, unknown> | null) || {};
+      // Check if already completed — idempotency guard for concurrent retries.
+      if (
+        existingPayment.payfast_payment_id === pfPaymentId &&
+        existingPayment.status === "complete"
+      ) {
+        log.info("Duplicate ITN ignored (payment already complete)", { paymentId: mPaymentId });
+        return NextResponse.json({ success: true, duplicate: true });
+      }
 
-      const { data: updatedRows } = await supabase
+      // CAS guard: claim ownership for processing. If another concurrent
+      // request wins the race, this returns no rows and we bail.
+      const { data: claimedRows } = await supabase
         .from("payments")
         .update({
-          status: "complete",
+          status: "processing",
           payfast_payment_id: pfPaymentId,
-          payfast_data: { ...existingMeta, itn: data },
         })
         .eq("id", mPaymentId)
         .neq("status", "complete")
+        .neq("status", "processing")
         .select("id");
 
-      if (!updatedRows?.length) {
-        // Another concurrent request already completed this payment — safe to ignore
-        log.info("Duplicate ITN ignored (payment already complete)", { paymentId: mPaymentId });
+      if (!claimedRows?.length) {
+        log.info("Duplicate ITN ignored (payment already claimed/complete)", {
+          paymentId: mPaymentId,
+        });
         return NextResponse.json({ success: true, duplicate: true });
       }
 
@@ -151,7 +157,8 @@ export async function POST(request: NextRequest) {
       // ── Handle boost payment ─────────────────────────────
       const meta = existingPayment.payfast_data as Record<string, unknown> | null;
       if (meta?.type === "boost" && meta?.listing_id) {
-        const boostDays = (meta.boost_days as number) || 7;
+        const boostDays =
+          typeof meta.boost_days === "number" && meta.boost_days > 0 ? meta.boost_days : 7;
         const boostUntil = new Date(Date.now() + boostDays * 24 * 60 * 60 * 1000).toISOString();
 
         const { error: boostError } = await supabase
@@ -185,7 +192,8 @@ export async function POST(request: NextRequest) {
 
       // ── Handle business profile boost ─────────────────────
       if (meta?.type === "boost_business" && meta?.business_profile_id) {
-        const boostDays = (meta.boost_days as number) || 7;
+        const boostDays =
+          typeof meta.boost_days === "number" && meta.boost_days > 0 ? meta.boost_days : 7;
         const boostUntil = new Date(Date.now() + boostDays * 24 * 60 * 60 * 1000).toISOString();
 
         const { error: boostError } = await supabase
@@ -219,7 +227,8 @@ export async function POST(request: NextRequest) {
 
       // ── Handle storefront boost ───────────────────────────
       if (meta?.type === "boost_storefront" && meta?.storefront_id) {
-        const boostDays = (meta.boost_days as number) || 7;
+        const boostDays =
+          typeof meta.boost_days === "number" && meta.boost_days > 0 ? meta.boost_days : 7;
         const boostUntil = new Date(Date.now() + boostDays * 24 * 60 * 60 * 1000).toISOString();
 
         const { error: boostError } = await supabase
@@ -253,7 +262,8 @@ export async function POST(request: NextRequest) {
 
       // ── Handle listing featured add-on ──────────────────────
       if (meta?.type === "featured" && meta?.listing_id) {
-        const featureDays = (meta.feature_days as number) || 7;
+        const featureDays =
+          typeof meta.feature_days === "number" && meta.feature_days > 0 ? meta.feature_days : 7;
         const featuredUntil = new Date(
           Date.now() + featureDays * 24 * 60 * 60 * 1000
         ).toISOString();
@@ -289,7 +299,8 @@ export async function POST(request: NextRequest) {
 
       // ── Handle listing urgent add-on ───────────────────────
       if (meta?.type === "urgent" && meta?.listing_id) {
-        const urgentDays = (meta.urgent_days as number) || 7;
+        const urgentDays =
+          typeof meta.urgent_days === "number" && meta.urgent_days > 0 ? meta.urgent_days : 7;
         const urgentUntil = new Date(Date.now() + urgentDays * 24 * 60 * 60 * 1000).toISOString();
 
         const { error: urgentError } = await supabase
@@ -320,6 +331,16 @@ export async function POST(request: NextRequest) {
           urgentUntil,
         });
       }
+
+      // ── All processing succeeded — finalize payment status ──
+      const existingMeta = (existingPayment.payfast_data as Record<string, unknown> | null) || {};
+      await supabase
+        .from("payments")
+        .update({
+          status: "complete",
+          payfast_data: { ...existingMeta, itn: data },
+        })
+        .eq("id", mPaymentId);
 
       // Log to audit
       if (!existingPayment.user_id) {

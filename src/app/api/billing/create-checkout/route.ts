@@ -6,6 +6,7 @@ import { buildPayFastCheckoutUrl } from "@/lib/services/payfast";
 import { logAuditEvent } from "@/lib/services/audit";
 import { createLogger } from "@/lib/utils/logger";
 import { env } from "@/lib/config/env";
+import { checkRateLimit, getClientIp } from "@/lib/utils/rate-limit";
 import { z } from "zod";
 
 const log = createLogger("Checkout");
@@ -31,6 +32,16 @@ export async function POST(request: NextRequest) {
 
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    // ── Rate limit ──────────────────────────────────────────
+    const ip = getClientIp(request);
+    const rateCheck = await checkRateLimit({ key: ip, action: "billing:checkout" });
+    if (rateCheck.limited) {
+      return NextResponse.json(
+        { error: "Too many checkout attempts. Please try again later." },
+        { status: 429, headers: { "Retry-After": String(rateCheck.retryAfter ?? 60) } }
+      );
     }
 
     // ── Validate input ───────────────────────────────────────
@@ -135,7 +146,7 @@ export async function POST(request: NextRequest) {
     await logAuditEvent({
       actorId: user.id,
       actorRole: "seller",
-      action: "subscription_activated",
+      action: "checkout_initiated",
       targetType: "payment",
       targetId: payment.id,
       metadata: {

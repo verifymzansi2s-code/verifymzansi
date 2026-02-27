@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { parseJsonRequest } from "@/lib/utils/api";
 import { registerSchema } from "@/lib/validations/auth";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { verifyTurnstileToken } from "@/lib/utils/turnstile";
 import { checkRateLimit, getClientIp } from "@/lib/utils/rate-limit";
 import { createLogger } from "@/lib/utils/logger";
@@ -59,7 +60,7 @@ export async function POST(request: NextRequest) {
   }
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.signUp({
+  const { data: signUpData, error } = await supabase.auth.signUp({
     email: parsed.data.email,
     password: parsed.data.password,
     options: {
@@ -77,6 +78,39 @@ export async function POST(request: NextRequest) {
       { error: "Registration failed. Please try again or use a different email." },
       { status: 400 }
     );
+  }
+
+  // Detect existing-account case: Supabase returns a user with empty identities
+  // when the email already exists (to prevent enumeration).
+  const isExistingAccount =
+    signUpData?.user && (!signUpData.user.identities || signUpData.user.identities.length === 0);
+
+  if (isExistingAccount) {
+    // Return generic success to avoid leaking that the account already exists
+    return NextResponse.json({ success: true });
+  }
+
+  // Create seller profile so downstream flows (dashboard, billing, posting) work
+  if (signUpData?.user?.id) {
+    try {
+      const admin = createAdminClient();
+      await admin.from("seller_profiles").upsert(
+        {
+          user_id: signUpData.user.id,
+          display_name: parsed.data.displayName,
+          phone: parsed.data.phone,
+          seller_verification_status: "unverified",
+          account_status: "active",
+        },
+        { onConflict: "user_id" }
+      );
+    } catch (profileError) {
+      // Non-blocking: user can still confirm email; profile can be created later
+      log.warn("Failed to create seller profile on registration", {
+        userId: signUpData.user.id,
+        error: profileError instanceof Error ? profileError.message : "Unknown",
+      });
+    }
   }
 
   return NextResponse.json({ success: true });

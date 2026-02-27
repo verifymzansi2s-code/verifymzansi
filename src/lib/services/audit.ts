@@ -33,6 +33,7 @@ export type AuditAction =
   | "report_resolved"
   | "payment_completed"
   | "payment_failed"
+  | "checkout_initiated"
   | "subscription_activated"
   | "subscription_cancelled"
   | "account_suspended"

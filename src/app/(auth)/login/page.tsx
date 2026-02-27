@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState, useCallback } from "react";
+import { Suspense, useState, useCallback, useEffect } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -34,10 +34,37 @@ export default function LoginPage() {
 
 function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
+  const [turnstileError, setTurnstileError] = useState(false);
   const router = useRouter();
   const searchParams = useSearchParams();
   const returnUrl = searchParams.get("returnUrl") || "/";
   const { toast } = useToast();
+
+  // Surface auth errors from URL params (e.g. callback failure, auth unavailable)
+  useEffect(() => {
+    const error = searchParams.get("error");
+    if (error === "auth_callback_failed") {
+      toast({
+        title: "Authentication failed",
+        description: "Your sign-in link has expired or is invalid. Please try again.",
+        variant: "destructive",
+      });
+    } else if (error === "auth_unavailable") {
+      toast({
+        title: "Service temporarily unavailable",
+        description: "Authentication is currently unavailable. Please try again shortly.",
+        variant: "destructive",
+      });
+    }
+  }, [searchParams, toast]);
+
+  // Turnstile widget load timeout — show error if it doesn't load in 10s
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setTurnstileError(true);
+    }, 10000);
+    return () => clearTimeout(timer);
+  }, []);
 
   const {
     register,
@@ -55,6 +82,7 @@ function LoginForm() {
 
   const handleTurnstileSuccess = useCallback(
     (token: string) => {
+      setTurnstileError(false);
       setValue("turnstileToken", token, { shouldValidate: true });
     },
     [setValue]
@@ -83,8 +111,8 @@ function LoginForm() {
       }
 
       toast({ title: "Welcome back!", variant: "success" });
-      router.push(sanitizeReturnUrl(returnUrl));
       router.refresh();
+      router.push(sanitizeReturnUrl(returnUrl));
     } catch {
       toast({
         title: "Something went wrong",
@@ -147,6 +175,11 @@ function LoginForm() {
         <TurnstileWidget onSuccess={handleTurnstileSuccess} />
         {errors.turnstileToken && (
           <p className="text-xs text-destructive">{errors.turnstileToken.message}</p>
+        )}
+        {turnstileError && !errors.turnstileToken && (
+          <p className="text-xs text-destructive">
+            Security verification failed to load. Please refresh the page or check your network.
+          </p>
         )}
 
         <Button type="submit" className="w-full" variant="trust-verified" disabled={isSubmitting}>

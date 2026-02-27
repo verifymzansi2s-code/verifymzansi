@@ -156,7 +156,27 @@ export async function routeRequest(request: NextRequest): Promise<NextResponse> 
     const { data } = await supabase.auth.getUser();
     user = data.user;
   } catch {
-    // Auth check failed — treat as unauthenticated
+    // Auth check failed — deny access to protected routes to prevent
+    // unguarded access during Supabase outages.
+    const protectedPrefixes = [
+      "/dashboard",
+      "/post",
+      "/billing",
+      "/verification",
+      "/admin",
+      "/api/dashboard",
+      "/api/post",
+      "/api/billing",
+      "/api/verification",
+      "/api/admin",
+    ];
+    const isProtected = protectedPrefixes.some((p) => pathname.startsWith(p));
+    if (isProtected) {
+      if (isApiRoute) {
+        return NextResponse.json({ error: "Authentication service unavailable" }, { status: 503 });
+      }
+      return NextResponse.redirect(new URL("/login?error=auth_unavailable", request.url));
+    }
     return response;
   }
 
