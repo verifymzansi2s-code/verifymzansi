@@ -21,6 +21,15 @@ import { HomeBusinessAdsShowcase } from "@/components/home/home-business-ads-sho
 import { HomeMzansiMarketShowcase } from "@/components/home/home-mzansi-market-showcase";
 import { createClient } from "@supabase/supabase-js";
 
+function isValidHttpUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 /** Revalidate homepage data every 60 seconds (ISR) */
 export const revalidate = 60;
 
@@ -34,7 +43,7 @@ export default async function HomePage() {
   let topBusinesses = null;
   let latestListings = null;
 
-  if (url && anonKey) {
+  if (url && anonKey && isValidHttpUrl(url)) {
     const supabase = createClient(url, anonKey);
 
     // Fetch data for Hero Banner showcases

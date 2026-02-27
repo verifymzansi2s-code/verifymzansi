@@ -1,3 +1,4 @@
+/* eslint-disable no-console */
 import { loadEnvConfig } from "@next/env";
 import { createClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
@@ -12,8 +13,7 @@ import { verifySupabaseSchema } from "./check-supabase-schema";
 
 loadEnvConfig(process.cwd());
 
-const strictMode =
-  process.env.STRICT_DB_TESTS === "true" || process.env.CI === "true";
+const strictMode = process.env.STRICT_DB_TESTS === "true" || process.env.CI === "true";
 
 function skipOrFail(message: string): never | void {
   if (strictMode) {
@@ -30,6 +30,15 @@ function assert(condition: unknown, message: string): asserts condition {
 
 function mask(value: string): string {
   return `${value.slice(0, 10)}...`;
+}
+
+function isValidHttpUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
 }
 
 async function verifyPlansDataset(url: string, serviceRoleKey: string): Promise<void> {
@@ -102,10 +111,7 @@ async function verifyFeatureFlagRls(
   const { error: anonInsertErr } = await anon
     .from("feature_flags")
     .insert({ key: flagKey, enabled: false, description: "rls test" });
-  assert(
-    !!anonInsertErr,
-    "Anon insert into feature_flags should fail but succeeded"
-  );
+  assert(!!anonInsertErr, "Anon insert into feature_flags should fail but succeeded");
 
   const { error: serviceInsertErr } = await service
     .from("feature_flags")
@@ -119,7 +125,11 @@ async function verifyFeatureFlagRls(
   console.log("  [OK] Feature flag RLS checks passed");
 }
 
-async function verifyReportsRls(url: string, anonKey: string, serviceRoleKey: string): Promise<void> {
+async function verifyReportsRls(
+  url: string,
+  anonKey: string,
+  serviceRoleKey: string
+): Promise<void> {
   const anon = createClient(url, anonKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
@@ -179,6 +189,9 @@ async function main(): Promise<void> {
     return skipOrFail(
       "NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, and SUPABASE_SERVICE_ROLE_KEY are required"
     );
+  }
+  if (!isValidHttpUrl(url)) {
+    return skipOrFail("NEXT_PUBLIC_SUPABASE_URL must be a valid http(s) URL");
   }
 
   console.log("Running DB/RLS/seed-contract checks...");
