@@ -9,6 +9,7 @@ import {
   ArrowRight,
   ShieldCheck,
   Plus,
+  Megaphone,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -73,6 +74,15 @@ export default async function DashboardPage() {
     .select("*", { count: "exact", head: true })
     .eq("seller_id", user.id);
 
+  // Fetch active promotions count (boosted, featured, or urgent listings)
+  const now = new Date().toISOString();
+  const { count: activePromos } = await supabase
+    .from("listings")
+    .select("*", { count: "exact", head: true })
+    .eq("seller_id", user.id)
+    .eq("status", "live")
+    .or(`boost_until.gt.${now},featured_until.gt.${now},urgent_until.gt.${now}`);
+
   const trustLevel = computeTrustLevel(profile?.seller_verification_status ?? "incomplete");
 
   const verificationProgressSteps =
@@ -119,7 +129,7 @@ export default async function DashboardPage() {
       </Card>
 
       {/* Stats Grid */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
         <Card>
           <CardContent className="pt-6">
             <div className="flex items-center gap-3">
@@ -177,15 +187,38 @@ export default async function DashboardPage() {
             </div>
           </CardContent>
         </Card>
+
+        <Card>
+          <CardContent className="pt-6">
+            <div className="flex items-center gap-3">
+              <div className="inline-flex items-center justify-center w-10 h-10 rounded-lg bg-red-50 dark:bg-red-950 text-red-500">
+                <Megaphone className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="text-2xl font-bold font-display">{activePromos || 0}</p>
+                <p className="text-xs text-muted-foreground">Active Promos</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
       </div>
 
       {/* Quick Actions */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <Link href="/dashboard/listings">
           <Card className="hover:bg-muted/50 transition-colors cursor-pointer">
             <CardContent className="flex items-center gap-3 py-4">
               <Package className="h-5 w-5 text-muted-foreground" />
               <span className="text-sm font-medium">Manage Listings</span>
+              <ArrowRight className="h-4 w-4 ml-auto text-muted-foreground" />
+            </CardContent>
+          </Card>
+        </Link>
+        <Link href="/dashboard/promotions">
+          <Card className="hover:bg-muted/50 transition-colors cursor-pointer">
+            <CardContent className="flex items-center gap-3 py-4">
+              <Megaphone className="h-5 w-5 text-muted-foreground" />
+              <span className="text-sm font-medium">Manage Promotions</span>
               <ArrowRight className="h-4 w-4 ml-auto text-muted-foreground" />
             </CardContent>
           </Card>

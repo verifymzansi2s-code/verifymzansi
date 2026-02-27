@@ -205,7 +205,7 @@ export async function POST(request: NextRequest) {
         await logAuditEvent({
           actorId: existingPayment.user_id || "00000000-0000-0000-0000-000000000000",
           actorRole: "seller",
-          action: "listing_boosted",
+          action: "business_boosted",
           targetType: "business_profile",
           targetId: meta.business_profile_id as string,
           metadata: { paymentId: mPaymentId, boostDays, boostUntil },
@@ -239,7 +239,7 @@ export async function POST(request: NextRequest) {
         await logAuditEvent({
           actorId: existingPayment.user_id || "00000000-0000-0000-0000-000000000000",
           actorRole: "seller",
-          action: "listing_boosted",
+          action: "storefront_boosted",
           targetType: "storefront",
           targetId: meta.storefront_id as string,
           metadata: { paymentId: mPaymentId, boostDays, boostUntil },
@@ -248,6 +248,76 @@ export async function POST(request: NextRequest) {
         log.info("Storefront boosted", {
           storefrontId: meta.storefront_id,
           boostUntil,
+        });
+      }
+
+      // ── Handle listing featured add-on ──────────────────────
+      if (meta?.type === "featured" && meta?.listing_id) {
+        const featureDays = (meta.feature_days as number) || 7;
+        const featuredUntil = new Date(
+          Date.now() + featureDays * 24 * 60 * 60 * 1000
+        ).toISOString();
+
+        const { error: featuredError } = await supabase
+          .from("listings")
+          .update({ featured_until: featuredUntil })
+          .eq("id", meta.listing_id as string)
+          .eq("seller_id", existingPayment.user_id);
+
+        if (featuredError) {
+          log.error("Failed to feature listing", {
+            error: featuredError.message,
+            paymentId: mPaymentId,
+          });
+          return NextResponse.json({ error: "Featured update failed" }, { status: 500 });
+        }
+
+        await logAuditEvent({
+          actorId: existingPayment.user_id || "00000000-0000-0000-0000-000000000000",
+          actorRole: "seller",
+          action: "listing_featured",
+          targetType: "listing",
+          targetId: meta.listing_id as string,
+          metadata: { paymentId: mPaymentId, featureDays, featuredUntil },
+        });
+
+        log.info("Listing featured", {
+          listingId: meta.listing_id,
+          featuredUntil,
+        });
+      }
+
+      // ── Handle listing urgent add-on ───────────────────────
+      if (meta?.type === "urgent" && meta?.listing_id) {
+        const urgentDays = (meta.urgent_days as number) || 7;
+        const urgentUntil = new Date(Date.now() + urgentDays * 24 * 60 * 60 * 1000).toISOString();
+
+        const { error: urgentError } = await supabase
+          .from("listings")
+          .update({ urgent_until: urgentUntil })
+          .eq("id", meta.listing_id as string)
+          .eq("seller_id", existingPayment.user_id);
+
+        if (urgentError) {
+          log.error("Failed to mark listing urgent", {
+            error: urgentError.message,
+            paymentId: mPaymentId,
+          });
+          return NextResponse.json({ error: "Urgent update failed" }, { status: 500 });
+        }
+
+        await logAuditEvent({
+          actorId: existingPayment.user_id || "00000000-0000-0000-0000-000000000000",
+          actorRole: "seller",
+          action: "listing_urgent",
+          targetType: "listing",
+          targetId: meta.listing_id as string,
+          metadata: { paymentId: mPaymentId, urgentDays, urgentUntil },
+        });
+
+        log.info("Listing marked urgent", {
+          listingId: meta.listing_id,
+          urgentUntil,
         });
       }
 
@@ -267,6 +337,16 @@ export async function POST(request: NextRequest) {
       });
     } else if (paymentStatus === "CANCELLED") {
       await supabase.from("payments").update({ status: "failed" }).eq("id", mPaymentId);
+      log.info("Payment cancelled", { paymentId: mPaymentId, pfPaymentId });
+    } else if (paymentStatus === "FAILED") {
+      await supabase.from("payments").update({ status: "failed" }).eq("id", mPaymentId);
+      log.warn("Payment failed", { paymentId: mPaymentId, pfPaymentId });
+    } else if (paymentStatus === "PENDING") {
+      // Payment is still pending (e.g. EFT/e-wallet) — no DB change needed,
+      // the initial record was already created with status: 'pending'.
+      log.info("Payment pending", { paymentId: mPaymentId, pfPaymentId });
+    } else {
+      log.warn("Unknown PayFast payment status", { paymentStatus, paymentId: mPaymentId });
     }
 
     return NextResponse.json({ success: true });

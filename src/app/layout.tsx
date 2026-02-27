@@ -22,11 +22,11 @@ export const metadata: Metadata = {
   ],
   authors: [{ name: "VerifyMzansi" }],
   creator: "VerifyMzansi",
-  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://verifymzansi.co.za"),
+  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://verifymzansi.com"),
   openGraph: {
     type: "website",
     locale: "en_ZA",
-    url: "https://verifymzansi.co.za",
+    url: process.env.NEXT_PUBLIC_APP_URL || "https://verifymzansi.com",
     siteName: "VerifyMzansi",
     title: "VerifyMzansi — SA's Trusted Marketplace",
     description:

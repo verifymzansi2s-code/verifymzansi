@@ -11,6 +11,7 @@ import {
   CreditCard,
   Store,
   Briefcase,
+  Megaphone,
   Settings,
   LogOut,
 } from "lucide-react";
@@ -27,6 +28,7 @@ const NAV_ITEMS = [
   { href: "/dashboard/leads", icon: MessageSquare, label: "Leads" },
   { href: "/dashboard/storefronts", icon: Store, label: "Storefronts" },
   { href: "/dashboard/business-profiles", icon: Briefcase, label: "Business" },
+  { href: "/dashboard/promotions", icon: Megaphone, label: "Promotions" },
   { href: "/verification", icon: ShieldCheck, label: "Verification" },
   { href: "/billing", icon: CreditCard, label: "Billing" },
   { href: "/dashboard/settings", icon: Settings, label: "Settings" },

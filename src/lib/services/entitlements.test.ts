@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { getEntitlements, canCreateListing, canBoost, getPlan } from "./entitlements";
+import {
+  getEntitlements,
+  canCreateListing,
+  canBoost,
+  canFeatured,
+  canUrgent,
+  getPlan,
+} from "./entitlements";
 
 describe("entitlements service", () => {
   describe("getPlan", () => {
@@ -82,6 +89,42 @@ describe("entitlements service", () => {
 
     it("allows boost on pro plan", () => {
       const result = canBoost("pro", "MZANSI_MARKET");
+      expect(result.allowed).toBe(true);
+    });
+  });
+
+  describe("canFeatured", () => {
+    it("blocks featured on starter plan", () => {
+      const result = canFeatured("starter", "MZANSI_MARKET");
+      expect(result.allowed).toBe(false);
+      expect(result.reason).toContain("Upgrade");
+    });
+
+    it("blocks featured on growth plan", () => {
+      const result = canFeatured("growth", "MZANSI_MARKET");
+      expect(result.allowed).toBe(false);
+    });
+
+    it("allows featured on pro plan", () => {
+      const result = canFeatured("pro", "MZANSI_MARKET");
+      expect(result.allowed).toBe(true);
+    });
+  });
+
+  describe("canUrgent", () => {
+    it("blocks urgent on starter plan", () => {
+      const result = canUrgent("starter", "MZANSI_MARKET");
+      expect(result.allowed).toBe(false);
+      expect(result.reason).toContain("Upgrade");
+    });
+
+    it("blocks urgent on growth plan", () => {
+      const result = canUrgent("growth", "MZANSI_MARKET");
+      expect(result.allowed).toBe(false);
+    });
+
+    it("allows urgent on pro plan", () => {
+      const result = canUrgent("pro", "MZANSI_MARKET");
       expect(result.allowed).toBe(true);
     });
   });

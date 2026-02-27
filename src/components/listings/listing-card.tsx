@@ -27,6 +27,7 @@ interface ListingCardProps {
   viewCount?: number;
   boosted?: boolean;
   featured?: boolean;
+  urgent?: boolean;
 }
 
 function getSellerInitial(name?: string): string {
@@ -54,6 +55,7 @@ export const ListingCard = memo(function ListingCard({
   viewCount,
   boosted,
   featured,
+  urgent,
 }: ListingCardProps) {
   const videoRef = useVideoVisibility();
   const [isMuted, setIsMuted] = useState(true);
@@ -226,7 +228,12 @@ export const ListingCard = memo(function ListingCard({
             {boosted && (
               <Badge className="bg-brand-blue text-white text-[10px] shadow-sm">Boosted</Badge>
             )}
-            {listingIsNew && !featured && !boosted && (
+            {urgent && (
+              <Badge className="bg-red-500 text-white text-[10px] shadow-sm animate-pulse">
+                Urgent
+              </Badge>
+            )}
+            {listingIsNew && !featured && !boosted && !urgent && (
               <Badge className="bg-emerald-500 text-white text-[10px] shadow-sm">NEW</Badge>
             )}
             {condition && (

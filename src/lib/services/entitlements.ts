@@ -115,3 +115,43 @@ export function canBoost(
 
   return { allowed: true };
 }
+
+/**
+ * Check whether a seller's plan allows featuring listings.
+ * Only available on Pro plans.
+ */
+export function canFeatured(
+  tier: PlanTier,
+  area: MarketplaceArea
+): { allowed: boolean; reason?: string } {
+  const ent = getEntitlements(tier, area);
+
+  if (!ent.featuredAllowed) {
+    return {
+      allowed: false,
+      reason: "Featured is only available on the Pro plan. Upgrade to feature your listings.",
+    };
+  }
+
+  return { allowed: true };
+}
+
+/**
+ * Check whether a seller's plan allows marking listings as urgent.
+ * Only available on Pro plans.
+ */
+export function canUrgent(
+  tier: PlanTier,
+  area: MarketplaceArea
+): { allowed: boolean; reason?: string } {
+  const ent = getEntitlements(tier, area);
+
+  if (!ent.urgentAllowed) {
+    return {
+      allowed: false,
+      reason: "Urgent is only available on the Pro plan. Upgrade to mark listings as urgent.",
+    };
+  }
+
+  return { allowed: true };
+}

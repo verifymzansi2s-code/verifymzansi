@@ -31,11 +31,16 @@ Africa. It features:
 
 - **Three marketplace areas**: Mzansi Market (classifieds), Business Ads, and
   Mall Shops
+- **Advertising & Promotions**: The core platform purpose — sellers advertise
+  products, services, and events. Featured listings, urgent flags, boost
+  visibility, storefront posts, and business offers
+- **Promotions discovery**: Dedicated `/promotions` page aggregating all active
+  deals, featured listings, and business offers
 - **KYC verification**: ID validation, liveness checks, and location proof for
   trusted sellers
 - **POPIA-compliant**: End-to-end encryption for sensitive documents, data
   subject access requests (DSAR)
-- **Tiered subscriptions**: Free, Pro, and Business plans via PayFast
+- **Tiered subscriptions**: Starter, Growth, and Pro plans via PayFast (ZAR)
 - **Admin panel**: Content moderation, KYC review, feature flags, audit logs
 - **Mobile-first**: Responsive design optimized for South African mobile users
 
@@ -105,9 +110,9 @@ verifymzansi/
 ├── src/
 │   ├── app/                    # Next.js App Router pages & API routes
 │   │   ├── (auth)/             # Login, register, password reset
-│   │   ├── (marketplace)/      # Mzansi Market, Business Ads, Mall Shops
+│   │   ├── (marketplace)/      # Mzansi Market, Business Ads, Mall Shops, Promotions
 │   │   ├── admin/              # Admin panel (moderation, KYC review, flags)
-│   │   ├── dashboard/          # Seller dashboard (listings, leads, metrics)
+│   │   ├── dashboard/          # Seller dashboard (listings, promotions, leads, metrics)
 │   │   ├── api/                # 31 API routes
 │   │   └── ...                 # Billing, verification, safety, legal pages
 │   ├── components/             # React components
@@ -140,28 +145,28 @@ verifymzansi/
 
 Copy `cloudflare-env-vars.txt` to `.env.local` and populate with your values:
 
-| Variable                         | Required | Description                                   |
-| -------------------------------- | -------- | --------------------------------------------- |
-| `NEXT_PUBLIC_SUPABASE_URL`       | Yes      | Supabase project URL                          |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY`  | Yes      | Supabase publishable (anon) key               |
-| `SUPABASE_SERVICE_ROLE_KEY`      | Yes      | Supabase service role key (server-only)       |
-| `R2_ACCOUNT_ID`                  | Yes      | Cloudflare account ID                         |
-| `R2_ACCESS_KEY_ID`               | Yes      | R2 API access key                             |
-| `R2_SECRET_ACCESS_KEY`           | Yes      | R2 API secret key                             |
-| `KYC_ENCRYPTION_KEY`             | Yes      | 64-char hex key for KYC document encryption   |
-| `ID_ENCRYPTION_KEY`              | Yes      | 64-char hex key for ID number encryption      |
-| `HMAC_SECRET`                    | Yes      | 64-char hex key for dedup hashing             |
-| `AFRICASTALKING_API_KEY`         | Yes      | Africa's Talking API key for OTP              |
-| `AFRICASTALKING_USERNAME`        | Yes      | Africa's Talking username                     |
-| `PAYFAST_MERCHANT_ID`            | Yes      | PayFast merchant ID                           |
-| `PAYFAST_MERCHANT_KEY`           | Yes      | PayFast merchant key                          |
-| `RESEND_API_KEY`                 | Yes      | Resend email API key                          |
-| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Yes      | Cloudflare Turnstile site key (CAPTCHA)       |
-| `TURNSTILE_SECRET_KEY`           | Yes      | Cloudflare Turnstile secret key               |
-| `NEXT_PUBLIC_APP_URL`            | No       | App URL (defaults to `http://localhost:3000`) |
-| `ENABLE_DEV_PAYMENT_BYPASS`      | No       | ⚠️ Dev only — bypasses PayFast validation     |
-| `ENABLE_MOCK_PAYFAST`            | No       | ⚠️ Dev only — enables mock PayFast endpoint   |
-| `DEV_EXPOSE_OTP`                 | No       | ⚠️ Dev only — logs OTP codes to console       |
+| Variable                         | Required | Description                                      |
+| -------------------------------- | -------- | ------------------------------------------------ |
+| `NEXT_PUBLIC_SUPABASE_URL`       | Yes      | Supabase project URL                             |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY`  | Yes      | Supabase publishable (anon) key                  |
+| `SUPABASE_SERVICE_ROLE_KEY`      | Yes      | Supabase service role key (server-only)          |
+| `R2_ACCOUNT_ID`                  | Yes      | Cloudflare account ID                            |
+| `R2_ACCESS_KEY_ID`               | Yes      | R2 API access key                                |
+| `R2_SECRET_ACCESS_KEY`           | Yes      | R2 API secret key                                |
+| `KYC_ENCRYPTION_KEY`             | Yes      | 64-char hex key for KYC document encryption      |
+| `ID_ENCRYPTION_KEY`              | Yes      | 64-char hex key for ID number encryption         |
+| `HMAC_SECRET`                    | Yes      | 64-char hex key for dedup hashing                |
+| `AFRICASTALKING_API_KEY`         | Yes      | Africa's Talking API key for OTP                 |
+| `AFRICASTALKING_USERNAME`        | Yes      | Africa's Talking username                        |
+| `PAYFAST_MERCHANT_ID`            | Yes      | PayFast merchant ID                              |
+| `PAYFAST_MERCHANT_KEY`           | Yes      | PayFast merchant key                             |
+| `RESEND_API_KEY`                 | Yes      | Resend email API key                             |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Yes      | Cloudflare Turnstile site key (CAPTCHA)          |
+| `TURNSTILE_SECRET_KEY`           | Yes      | Cloudflare Turnstile secret key                  |
+| `NEXT_PUBLIC_APP_URL`            | No       | App URL (defaults to `https://verifymzansi.com`) |
+| `ENABLE_DEV_PAYMENT_BYPASS`      | No       | ⚠️ Dev only — bypasses PayFast validation        |
+| `ENABLE_MOCK_PAYFAST`            | No       | ⚠️ Dev only — enables mock PayFast endpoint      |
+| `DEV_EXPOSE_OTP`                 | No       | ⚠️ Dev only — logs OTP codes to console          |
 
 ## Scripts
 

@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { ShoppingBag, Store, Briefcase } from "lucide-react";
+import { ShoppingBag, Store, Briefcase, Megaphone } from "lucide-react";
 import type { MarketplaceArea } from "@/types/enums";
 
 interface AreaTab {
-  area: MarketplaceArea;
+  area: MarketplaceArea | "PROMOTIONS";
   label: string;
   slug: string;
   icon: React.ElementType;
@@ -39,6 +39,14 @@ const AREA_TABS: AreaTab[] = [
     icon: Briefcase,
     iconColor: "text-brand-blue",
     activeClass: "border-brand-blue text-brand-blue bg-brand-blue-50 dark:bg-brand-blue-950",
+  },
+  {
+    area: "PROMOTIONS",
+    label: "Promotions",
+    slug: "/promotions",
+    icon: Megaphone,
+    iconColor: "text-red-500",
+    activeClass: "border-red-500 text-red-600 bg-red-50 dark:bg-red-950",
   },
 ];
 

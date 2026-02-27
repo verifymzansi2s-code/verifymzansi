@@ -10,7 +10,13 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatZAR, formatRelativeTime } from "@/lib/utils/format";
 import { BoostButton } from "@/components/listings/boost-button";
-import { canBoost as checkCanBoost } from "@/lib/services/entitlements";
+import { FeaturedButton } from "@/components/listings/featured-button";
+import { UrgentButton } from "@/components/listings/urgent-button";
+import {
+  canBoost as checkCanBoost,
+  canFeatured as checkCanFeatured,
+  canUrgent as checkCanUrgent,
+} from "@/lib/services/entitlements";
 import { getActivePlanTierForArea } from "@/lib/services/plan-tier";
 import type { PlanTier, MarketplaceArea } from "@/types/enums";
 
@@ -40,6 +46,8 @@ export default async function ListingsPage() {
     photos?: string[];
     videos?: string[];
     boost_until?: string | null;
+    featured_until?: string | null;
+    urgent_until?: string | null;
   };
 
   let listings: BaseListing[] = [];
@@ -118,6 +126,8 @@ type BaseListing = {
   photos?: string[];
   videos?: string[];
   boost_until?: string | null;
+  featured_until?: string | null;
+  urgent_until?: string | null;
 };
 
 function ListingList({
@@ -191,6 +201,32 @@ function ListingList({
                   (() => {
                     const area = (listing.area || "MZANSI_MARKET") as MarketplaceArea;
                     return checkCanBoost(planTiers[area], area).allowed;
+                  })()
+                }
+              />
+              <FeaturedButton
+                listingId={listing.id}
+                isFeatured={
+                  listing.featured_until ? new Date(listing.featured_until) > new Date() : false
+                }
+                canFeature={
+                  (listing.status === "active" || listing.status === "live") &&
+                  (() => {
+                    const area = (listing.area || "MZANSI_MARKET") as MarketplaceArea;
+                    return checkCanFeatured(planTiers[area], area).allowed;
+                  })()
+                }
+              />
+              <UrgentButton
+                listingId={listing.id}
+                isUrgent={
+                  listing.urgent_until ? new Date(listing.urgent_until) > new Date() : false
+                }
+                canMarkUrgent={
+                  (listing.status === "active" || listing.status === "live") &&
+                  (() => {
+                    const area = (listing.area || "MZANSI_MARKET") as MarketplaceArea;
+                    return checkCanUrgent(planTiers[area], area).allowed;
                   })()
                 }
               />

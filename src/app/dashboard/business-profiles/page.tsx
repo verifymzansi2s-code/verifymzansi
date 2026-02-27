@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/layout/page-header";
 import { BoostButton } from "@/components/listings/boost-button";
+import { CreatePostButton } from "@/components/listings/create-post-button";
 import { canBoost as checkCanBoost } from "@/lib/services/entitlements";
 import { getActivePlanTierForArea } from "@/lib/services/plan-tier";
 
@@ -83,6 +84,11 @@ export default async function BusinessProfilesPage() {
                       biz.status === "live" && checkCanBoost(planTier, "BUSINESS_ADS").allowed
                     }
                     boostApiPath={`/api/business-ads/${biz.id}/boost`}
+                  />
+                  <CreatePostButton
+                    entityId={biz.id}
+                    entityType="business"
+                    isLive={biz.status === "live" || biz.status === "active"}
                   />
                   {biz.status === "live" && (
                     <Button asChild variant="outline" size="sm" className="gap-1">
