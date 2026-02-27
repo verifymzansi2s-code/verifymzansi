@@ -39,7 +39,7 @@ vi.mock("@/lib/utils/logger", () => ({
 vi.mock("@/lib/config/env", () => ({
   env: vi.fn((key: string) => {
     const envMap: Record<string, string> = {
-      PAYFAST_PASSPHRASE: "test-passphrase",
+      PAYFAST_PASSPHRASE: "test-passphrase", // secret-scan: allow
     };
     return envMap[key] ?? "";
   }),
@@ -54,10 +54,10 @@ type MockChainResult = {
 
 const mockUpdateFn = vi.fn();
 const mockUpsertFn = vi.fn();
-const mockSelectFn = vi.fn();
-const mockEqFn = vi.fn();
-const mockNeqFn = vi.fn();
-const mockMaybeSingleFn = vi.fn();
+const _mockSelectFn = vi.fn();
+const _mockEqFn = vi.fn();
+const _mockNeqFn = vi.fn();
+const _mockMaybeSingleFn = vi.fn();
 
 function createMockAdminClient(overrides: {
   paymentLookup?: MockChainResult;

@@ -23,7 +23,7 @@ vi.mock("@/lib/config/env", () => ({
       PAYFAST_MERCHANT_ID: "test-merchant-id",
       PAYFAST_MERCHANT_KEY: "test-merchant-key",
       PAYFAST_NOTIFY_URL: "https://verifymzansi.com/api/webhooks/payfast",
-      PAYFAST_PASSPHRASE: "test-passphrase",
+      PAYFAST_PASSPHRASE: "test-passphrase", // secret-scan: allow
       NODE_ENV: "development",
       PAYFAST_SANDBOX: "true",
     };
