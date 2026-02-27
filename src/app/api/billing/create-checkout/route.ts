@@ -125,13 +125,23 @@ export async function POST(request: NextRequest) {
     }
 
     // ── Build PayFast checkout URL ───────────────────────────
+    const merchantId = env("PAYFAST_MERCHANT_ID");
+    const merchantKey = env("PAYFAST_MERCHANT_KEY");
+    if (!merchantId || !merchantKey) {
+      log.error("PayFast credentials not configured");
+      return NextResponse.json(
+        { error: "Billing is not yet configured. Please try again later." },
+        { status: 503 }
+      );
+    }
+
     const amountRands = plan.price_cents / 100;
     const appUrl = env("NEXT_PUBLIC_APP_URL") || "https://verifymzansi.co.za";
     const notifyUrl = env("PAYFAST_NOTIFY_URL") || `${appUrl}/api/webhooks/payfast`;
 
     const checkoutUrl = buildPayFastCheckoutUrl({
-      merchantId: env("PAYFAST_MERCHANT_ID"),
-      merchantKey: env("PAYFAST_MERCHANT_KEY"),
+      merchantId,
+      merchantKey,
       returnUrl: `${appUrl}/billing/success?payment=${payment.id}`,
       cancelUrl: `${appUrl}/billing/cancel`,
       notifyUrl,

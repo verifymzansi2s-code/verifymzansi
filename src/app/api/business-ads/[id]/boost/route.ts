@@ -102,9 +102,18 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const appUrl = env("NEXT_PUBLIC_APP_URL") || "https://verifymzansi.co.za";
     const notifyUrl = env("PAYFAST_NOTIFY_URL") || `${appUrl}/api/webhooks/payfast`;
 
+    const merchantId = env("PAYFAST_MERCHANT_ID");
+    const merchantKey = env("PAYFAST_MERCHANT_KEY");
+    if (!merchantId || !merchantKey) {
+      return NextResponse.json(
+        { error: "Billing is not yet configured. Please try again later." },
+        { status: 503 }
+      );
+    }
+
     const checkoutUrl = buildPayFastCheckoutUrl({
-      merchantId: env("PAYFAST_MERCHANT_ID"),
-      merchantKey: env("PAYFAST_MERCHANT_KEY"),
+      merchantId,
+      merchantKey,
       returnUrl: `${appUrl}/dashboard/business-profiles?boosted=${profileId}`,
       cancelUrl: `${appUrl}/dashboard/business-profiles`,
       notifyUrl,
