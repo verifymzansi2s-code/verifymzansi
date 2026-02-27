@@ -60,7 +60,7 @@ export function BoostButton({ listingId, isBoosted, canBoost, boostApiPath }: Bo
       }
 
       if (data.checkoutUrl) {
-        router.push(data.checkoutUrl);
+        window.location.href = data.checkoutUrl;
       }
     } catch {
       toast({

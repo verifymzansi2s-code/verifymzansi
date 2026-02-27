@@ -57,7 +57,7 @@ export function UrgentButton({ listingId, isUrgent, canMarkUrgent }: UrgentButto
       }
 
       if (data.checkoutUrl) {
-        router.push(data.checkoutUrl);
+        window.location.href = data.checkoutUrl;
       }
     } catch {
       toast({

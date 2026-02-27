@@ -16,6 +16,30 @@ vi.mock("@/lib/services/audit", () => ({
   logAuditEvent: vi.fn(),
 }));
 
+vi.mock("@/lib/config/env", () => ({
+  env: vi.fn((key: string) => {
+    const envMap: Record<string, string> = {
+      NEXT_PUBLIC_APP_URL: "https://verifymzansi.com",
+      PAYFAST_MERCHANT_ID: "test-merchant-id",
+      PAYFAST_MERCHANT_KEY: "test-merchant-key",
+      PAYFAST_NOTIFY_URL: "https://verifymzansi.com/api/webhooks/payfast",
+      PAYFAST_PASSPHRASE: "test-passphrase",
+      NODE_ENV: "development",
+      PAYFAST_SANDBOX: "true",
+    };
+    return envMap[key] ?? "";
+  }),
+}));
+
+vi.mock("@/lib/utils/logger", () => ({
+  createLogger: () => ({
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+    debug: vi.fn(),
+  }),
+}));
+
 function createMockRequest(body: Record<string, unknown>) {
   const json = JSON.stringify(body);
   return {
@@ -95,5 +119,66 @@ describe("POST /api/billing/create-checkout", () => {
 
     expect(res.status).toBe(404);
     expect(data.error).toBe("Plan not found or inactive");
+  });
+
+  it("happy path: returns checkoutUrl and paymentId on success", async () => {
+    mockSupabase.auth.getUser.mockResolvedValue({
+      data: { user: { id: "user-1", email: "seller@test.com" } },
+    });
+
+    mockAdmin.from.mockImplementation((table: string) => {
+      if (table === "seller_profiles") {
+        return {
+          select: vi.fn().mockReturnThis(),
+          eq: vi.fn().mockReturnThis(),
+          maybeSingle: vi.fn().mockResolvedValue({
+            data: { id: "profile-1", display_name: "Test Seller" },
+          }),
+        };
+      }
+      if (table === "plans") {
+        return {
+          select: vi.fn().mockReturnThis(),
+          eq: vi.fn().mockReturnThis(),
+          maybeSingle: vi.fn().mockResolvedValue({
+            data: {
+              id: "550e8400-e29b-41d4-a716-446655440000",
+              name: "Mzansi Market Growth",
+              area: "MZANSI_MARKET",
+              tier: "growth",
+              price_cents: 25000,
+              active: true,
+            },
+          }),
+        };
+      }
+      if (table === "entitlements") {
+        return {
+          select: vi.fn().mockReturnThis(),
+          eq: vi.fn().mockReturnThis(),
+          maybeSingle: vi.fn().mockResolvedValue({ data: null }), // No active entitlement
+        };
+      }
+      if (table === "payments") {
+        return {
+          insert: vi.fn().mockReturnThis(),
+          select: vi.fn().mockReturnThis(),
+          single: vi.fn().mockResolvedValue({
+            data: { id: "pay-001" },
+            error: null,
+          }),
+        };
+      }
+    });
+
+    const req = createMockRequest({ planId: "550e8400-e29b-41d4-a716-446655440000" });
+    const res = await createCheckout(req);
+    const data = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(data.success).toBe(true);
+    expect(data.checkoutUrl).toBeDefined();
+    expect(data.checkoutUrl).toContain("merchant_id");
+    expect(data.paymentId).toBe("pay-001");
   });
 });
