@@ -53,6 +53,7 @@ export const metadata = {
     "Discover promoted listings, special deals, events and offers from verified sellers across South Africa.",
 };
 
+export const dynamic = "force-dynamic";
 export const revalidate = 60;
 
 export default async function PromotionsPage() {
