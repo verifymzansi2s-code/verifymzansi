@@ -76,13 +76,9 @@ const envSchema = z.object({
   OTP_RATE_LIMITER_URL: z.string().url().optional().or(z.literal("")),
   OTP_RATE_LIMITER_TIMEOUT_MS: z.coerce.number().positive().optional(),
 
-  // ── PayFast (required for billing) ────────────────────────
-  PAYFAST_MERCHANT_ID: z
-    .string()
-    .min(1, "PAYFAST_MERCHANT_ID is required — get it from PayFast dashboard"),
-  PAYFAST_MERCHANT_KEY: z
-    .string()
-    .min(1, "PAYFAST_MERCHANT_KEY is required — get it from PayFast dashboard"),
+  // ── PayFast (optional at startup — validated at request time in billing routes)
+  PAYFAST_MERCHANT_ID: z.string().optional(),
+  PAYFAST_MERCHANT_KEY: z.string().optional(),
   PAYFAST_PASSPHRASE: z.string().optional(),
   PAYFAST_SANDBOX: z.string().optional(),
   PAYFAST_NOTIFY_URL: z.string().url().optional(),
@@ -238,9 +234,15 @@ export function validateEnv(): Env {
         "[ENV] PAYFAST_SANDBOX is 'true' in production — this will route payments to the sandbox gateway. Set to 'false' or remove it."
       );
     }
-    if (!result.data.PAYFAST_PASSPHRASE) {
-      throw new Error(
-        "[ENV] PAYFAST_PASSPHRASE is required in production when sandbox is disabled."
+    if (result.data.PAYFAST_MERCHANT_ID && !result.data.PAYFAST_PASSPHRASE) {
+      console.warn(
+        "[ENV] WARNING: PAYFAST_PASSPHRASE is not set — billing will fail until PayFast secrets are configured."
+      );
+    }
+    if (!result.data.PAYFAST_MERCHANT_ID || !result.data.PAYFAST_MERCHANT_KEY) {
+      console.warn(
+        "[ENV] WARNING: PayFast credentials not configured — billing features will be unavailable. " +
+          "Set them with: pnpm wrangler secret put PAYFAST_MERCHANT_ID / PAYFAST_MERCHANT_KEY"
       );
     }
     if (!result.data.IP_HASH_SECRET) {
