@@ -1,12 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { NextRequest } from "next/server";
 
-const { mockCreateClient, mockCreateAdminClient, mockFrom, mockLogAuditEvent } = vi.hoisted(() => ({
+const { mockCreateClient, mockCreateAdminClient, mockLogAuditEvent } = vi.hoisted(() => ({
   mockCreateClient: vi.fn(),
   mockCreateAdminClient: vi.fn(),
-  mockFrom: vi.fn(),
   mockLogAuditEvent: vi.fn(),
 }));
+
+const mockCanBoost = vi.fn().mockReturnValue({ allowed: true });
+const mockBuildPayFastCheckoutUrl = vi.fn().mockReturnValue("https://payfast.co.za/checkout");
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: mockCreateClient }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: mockCreateAdminClient }));
@@ -26,16 +28,23 @@ vi.mock("@/lib/config/env", () => ({
   }),
 }));
 vi.mock("@/lib/services/payfast", () => ({
-  buildPayFastCheckoutUrl: vi.fn().mockReturnValue("https://payfast.co.za/checkout"),
+  buildPayFastCheckoutUrl: (...args: unknown[]) => mockBuildPayFastCheckoutUrl(...args),
 }));
 vi.mock("@/lib/services/entitlements", () => ({
-  canBoost: vi.fn().mockReturnValue({ allowed: true }),
+  canBoost: (...args: unknown[]) => mockCanBoost(...args),
 }));
 vi.mock("@/lib/services/plan-tier", () => ({
   getActivePlanTierForArea: vi.fn().mockResolvedValue("growth"),
 }));
+vi.mock("@/lib/constants/pricing", () => ({
+  ADDON_PRICES: { boost: 1500, featured: 2500, urgent: 1000 },
+  BOOST_DURATION_DAYS: 7,
+}));
 
 import { POST } from "@/app/api/business-ads/[id]/boost/route";
+
+const VALID_UUID = "00000000-0000-0000-0000-000000000001";
+const USER_ID = "user-0001";
 
 function createRequest(url: string): NextRequest {
   return {
@@ -57,60 +66,49 @@ function mockAuth(user: { id: string } | null) {
   });
 }
 
-function mockAdminDb(
-  overrides: {
-    seller?: { id: string } | null;
-    business?: {
-      id: string;
-      business_name: string;
-      status: string;
-      seller_id: string;
-      boost_until: string | null;
-    } | null;
-    paymentId?: string;
-  } = {}
-) {
-  const { seller = { id: "s1" }, business = null, paymentId = "pay-1" } = overrides;
-
-  const chainSelect = vi.fn().mockReturnThis();
-  const chainEq = vi.fn().mockReturnThis();
-  const chainMaybeSingle = vi.fn();
-  const chainInsert = vi.fn().mockReturnThis();
-  const chainSingle = vi.fn();
-
-  let callCount = 0;
-  mockFrom.mockImplementation(() => {
-    callCount++;
-    if (callCount === 1) {
-      // seller_profiles
-      chainMaybeSingle.mockResolvedValueOnce({ data: seller, error: null });
-    } else if (callCount === 2) {
-      // business_profiles
-      chainMaybeSingle.mockResolvedValueOnce({ data: business, error: null });
-    }
-    return { select: chainSelect, eq: chainEq, maybeSingle: chainMaybeSingle, insert: chainInsert };
+function mockAdmin(tableOverrides: Record<string, Record<string, unknown>> = {}) {
+  const makeChain = (table: string) => ({
+    select: vi.fn().mockReturnThis(),
+    eq: vi.fn().mockReturnThis(),
+    maybeSingle: vi.fn().mockResolvedValue({ data: null }),
+    single: vi.fn().mockResolvedValue({ data: { id: "payment-1" }, error: null }),
+    insert: vi.fn().mockReturnThis(),
+    ...(tableOverrides[table] || {}),
   });
-
-  chainSelect.mockReturnValue({ eq: chainEq });
-  chainEq.mockReturnValue({
-    eq: chainEq,
-    maybeSingle: chainMaybeSingle,
-    select: chainSelect,
-    single: chainSingle,
+  mockCreateAdminClient.mockReturnValue({
+    from: vi.fn((table: string) => makeChain(table)),
   });
-  chainInsert.mockReturnValue({ select: () => ({ single: chainSingle }) });
-  chainSingle.mockResolvedValue({ data: { id: paymentId }, error: null });
-
-  mockCreateAdminClient.mockReturnValue({ from: mockFrom });
 }
 
-const VALID_UUID = "00000000-0000-0000-0000-000000000001";
+function setupHappyPath() {
+  mockAuth({ id: USER_ID });
+  mockCanBoost.mockReturnValue({ allowed: true });
+  mockAdmin({
+    seller_profiles: {
+      maybeSingle: vi.fn().mockResolvedValue({ data: { id: "sp-1" } }),
+    },
+    business_profiles: {
+      maybeSingle: vi.fn().mockResolvedValue({
+        data: {
+          id: VALID_UUID,
+          business_name: "Test Business",
+          status: "live",
+          seller_id: USER_ID,
+          boost_until: null,
+        },
+      }),
+    },
+    payments: {
+      single: vi.fn().mockResolvedValue({ data: { id: "payment-1" }, error: null }),
+    },
+  });
+}
 
 describe("POST /api/business-ads/[id]/boost", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("rejects invalid UUID", async () => {
-    mockAuth({ id: "user-1" });
+    mockAuth({ id: USER_ID });
     const req = createRequest("http://localhost:3000/api/business-ads/not-a-uuid/boost");
     const res = await POST(req, { params: Promise.resolve({ id: "not-a-uuid" }) });
     expect(res.status).toBe(400);
@@ -123,13 +121,190 @@ describe("POST /api/business-ads/[id]/boost", () => {
     const req = createRequest(`http://localhost:3000/api/business-ads/${VALID_UUID}/boost`);
     const res = await POST(req, { params: Promise.resolve({ id: VALID_UUID }) });
     expect(res.status).toBe(401);
+    const body = await res.json();
+    expect(body.error).toBe("Unauthorized");
   });
 
   it("returns 404 when seller profile not found", async () => {
-    mockAuth({ id: "user-1" });
-    mockAdminDb({ seller: null });
+    mockAuth({ id: USER_ID });
+    mockAdmin({
+      seller_profiles: {
+        maybeSingle: vi.fn().mockResolvedValue({ data: null }),
+      },
+    });
     const req = createRequest(`http://localhost:3000/api/business-ads/${VALID_UUID}/boost`);
     const res = await POST(req, { params: Promise.resolve({ id: VALID_UUID }) });
     expect(res.status).toBe(404);
+    const body = await res.json();
+    expect(body.error).toBe("Seller profile not found");
+  });
+
+  it("returns 404 when business profile not found", async () => {
+    mockAuth({ id: USER_ID });
+    mockAdmin({
+      seller_profiles: {
+        maybeSingle: vi.fn().mockResolvedValue({ data: { id: "sp-1" } }),
+      },
+      business_profiles: {
+        maybeSingle: vi.fn().mockResolvedValue({ data: null }),
+      },
+    });
+    const req = createRequest(`http://localhost:3000/api/business-ads/${VALID_UUID}/boost`);
+    const res = await POST(req, { params: Promise.resolve({ id: VALID_UUID }) });
+    expect(res.status).toBe(404);
+    const body = await res.json();
+    expect(body.error).toBe("Business profile not found");
+  });
+
+  it("returns 403 when user does not own the profile", async () => {
+    mockAuth({ id: USER_ID });
+    mockAdmin({
+      seller_profiles: {
+        maybeSingle: vi.fn().mockResolvedValue({ data: { id: "sp-1" } }),
+      },
+      business_profiles: {
+        maybeSingle: vi.fn().mockResolvedValue({
+          data: {
+            id: VALID_UUID,
+            business_name: "Other Biz",
+            status: "live",
+            seller_id: "different-user",
+            boost_until: null,
+          },
+        }),
+      },
+    });
+    const req = createRequest(`http://localhost:3000/api/business-ads/${VALID_UUID}/boost`);
+    const res = await POST(req, { params: Promise.resolve({ id: VALID_UUID }) });
+    expect(res.status).toBe(403);
+    const body = await res.json();
+    expect(body.error).toContain("don't own");
+  });
+
+  it("returns 400 when profile is not live", async () => {
+    mockAuth({ id: USER_ID });
+    mockAdmin({
+      seller_profiles: {
+        maybeSingle: vi.fn().mockResolvedValue({ data: { id: "sp-1" } }),
+      },
+      business_profiles: {
+        maybeSingle: vi.fn().mockResolvedValue({
+          data: {
+            id: VALID_UUID,
+            business_name: "Draft Biz",
+            status: "draft",
+            seller_id: USER_ID,
+            boost_until: null,
+          },
+        }),
+      },
+    });
+    const req = createRequest(`http://localhost:3000/api/business-ads/${VALID_UUID}/boost`);
+    const res = await POST(req, { params: Promise.resolve({ id: VALID_UUID }) });
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error).toMatch(/only live/i);
+  });
+
+  it("returns 400 when profile is already boosted", async () => {
+    mockAuth({ id: USER_ID });
+    const futureDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+    mockAdmin({
+      seller_profiles: {
+        maybeSingle: vi.fn().mockResolvedValue({ data: { id: "sp-1" } }),
+      },
+      business_profiles: {
+        maybeSingle: vi.fn().mockResolvedValue({
+          data: {
+            id: VALID_UUID,
+            business_name: "Active Biz",
+            status: "live",
+            seller_id: USER_ID,
+            boost_until: futureDate,
+          },
+        }),
+      },
+    });
+    const req = createRequest(`http://localhost:3000/api/business-ads/${VALID_UUID}/boost`);
+    const res = await POST(req, { params: Promise.resolve({ id: VALID_UUID }) });
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error).toMatch(/already/i);
+  });
+
+  it("returns 403 when entitlement check fails", async () => {
+    setupHappyPath();
+    mockCanBoost.mockReturnValue({ allowed: false, reason: "Upgrade required" });
+    const req = createRequest(`http://localhost:3000/api/business-ads/${VALID_UUID}/boost`);
+    const res = await POST(req, { params: Promise.resolve({ id: VALID_UUID }) });
+    expect(res.status).toBe(403);
+    const body = await res.json();
+    expect(body.error).toBe("Upgrade required");
+  });
+
+  it("returns 500 when payment creation fails", async () => {
+    mockAuth({ id: USER_ID });
+    mockCanBoost.mockReturnValue({ allowed: true });
+    mockAdmin({
+      seller_profiles: {
+        maybeSingle: vi.fn().mockResolvedValue({ data: { id: "sp-1" } }),
+      },
+      business_profiles: {
+        maybeSingle: vi.fn().mockResolvedValue({
+          data: {
+            id: VALID_UUID,
+            business_name: "Test Biz",
+            status: "live",
+            seller_id: USER_ID,
+            boost_until: null,
+          },
+        }),
+      },
+      payments: {
+        single: vi.fn().mockResolvedValue({
+          data: null,
+          error: { message: "DB connection lost" },
+        }),
+      },
+    });
+    const req = createRequest(`http://localhost:3000/api/business-ads/${VALID_UUID}/boost`);
+    const res = await POST(req, { params: Promise.resolve({ id: VALID_UUID }) });
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toMatch(/payment/i);
+  });
+
+  it("happy path: returns checkout URL and payment ID", async () => {
+    setupHappyPath();
+    const req = createRequest(`http://localhost:3000/api/business-ads/${VALID_UUID}/boost`);
+    const res = await POST(req, { params: Promise.resolve({ id: VALID_UUID }) });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.success).toBe(true);
+    expect(body.checkoutUrl).toBe("https://payfast.co.za/checkout");
+    expect(body.paymentId).toBe("payment-1");
+  });
+
+  it("passes amount in ZAR (cents ÷ 100) to PayFast", async () => {
+    setupHappyPath();
+    const req = createRequest(`http://localhost:3000/api/business-ads/${VALID_UUID}/boost`);
+    await POST(req, { params: Promise.resolve({ id: VALID_UUID }) });
+
+    expect(mockBuildPayFastCheckoutUrl).toHaveBeenCalledTimes(1);
+    const passedParams = mockBuildPayFastCheckoutUrl.mock.calls[0][0];
+    expect(passedParams.amount).toBe(15); // 1500 / 100
+  });
+
+  it("logs audit event on successful checkout", async () => {
+    setupHappyPath();
+    const req = createRequest(`http://localhost:3000/api/business-ads/${VALID_UUID}/boost`);
+    await POST(req, { params: Promise.resolve({ id: VALID_UUID }) });
+
+    expect(mockLogAuditEvent).toHaveBeenCalledTimes(1);
+    const auditEntry = mockLogAuditEvent.mock.calls[0][0];
+    expect(auditEntry.actorId).toBe(USER_ID);
+    expect(auditEntry.targetId).toBe(VALID_UUID);
+    expect(auditEntry.targetType).toBe("business_profile");
   });
 });
+
