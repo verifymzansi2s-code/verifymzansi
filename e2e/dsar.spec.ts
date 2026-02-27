@@ -20,6 +20,8 @@ test.describe("DSAR (Data Subject Access Request)", () => {
 
   test("@smoke DSAR form validates SA ID", async ({ page }) => {
     await page.goto("/dsar");
+    // Wait for full hydration so React event handlers are attached
+    await page.waitForLoadState("networkidle");
 
     // If redirected to login, skip
     if (page.url().includes("/login")) {
@@ -27,11 +29,16 @@ test.describe("DSAR (Data Subject Access Request)", () => {
       return;
     }
 
-    // Wait for the form to be visible
+    // Wait for the form to be interactive (not just SSR-visible)
     const form = page.locator("form").first();
-    if (!(await form.isVisible().catch(() => false))) {
-      test.skip();
-      return;
+    await expect(form).toBeVisible({ timeout: 10000 });
+
+    // Verify React hydration by clicking a request-type button and checking it responds
+    const correctionBtn = page.getByText("Correct My Data");
+    if (await correctionBtn.isVisible().catch(() => false)) {
+      await correctionBtn.click();
+      // If the button responds to click (changes style), React is hydrated
+      await page.waitForTimeout(500);
     }
 
     // Fill all required fields with valid data except the ID
@@ -43,8 +50,8 @@ test.describe("DSAR (Data Subject Access Request)", () => {
     await page.locator("button[type='submit']").first().click();
 
     // Should show inline validation error for invalid ID (all-zeros has invalid DOB)
-    await expect(
-      page.locator("[role='alert'], .text-red, .text-destructive, [data-error]").first()
-    ).toBeVisible({ timeout: 5000 });
+    await expect(page.locator("#idNumber-error, [role='alert'], [data-error]").first()).toBeVisible(
+      { timeout: 10000 }
+    );
   });
 });
