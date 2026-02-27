@@ -4,20 +4,20 @@
       <stop offset="0%" stop-color="#007749"/>
       <stop offset="100%" stop-color="#005a36"/>
     </linearGradient>
+    <linearGradient id="3dGold" x1="0" y1="0" x2="100" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#D19E2B"/>
+      <stop offset="50%" stop-color="#754800"/>
+      <stop offset="50%" stop-color="#FFE066"/>
+      <stop offset="100%" stop-color="#B87300"/>
+    </linearGradient>
   </defs>
+  
   <rect width="180" height="180" rx="36" fill="url(#bg)"/>
-  <g transform="translate(25,25) scale(4.0625)">
-    <!-- Gold outer shield -->
-    <path d="M16 0.5L2 5.5v11c0 9 5.8 15.2 14 16.5 8.2-1.3 14-7.5 14-16.5v-11L16 0.5z" fill="#FFB81C"/>
-    <!-- Green inner shield -->
-    <path d="M16 2.5L4 7v10c0 8 5 13.5 12 14.8 7-1.3 12-6.8 12-14.8V7L16 2.5z" fill="#007749"/>
-    <!-- Red top-left -->
-    <path d="M5 7.5L16 2.5L16 16Z" fill="#E03C31" opacity="0.6"/>
-    <!-- Blue top-right -->
-    <path d="M27 7.5L16 2.5L16 16Z" fill="#001489" opacity="0.6"/>
-    <!-- Gold Y-band -->
-    <path d="M4 12L16 18L28 12" stroke="#FFB81C" stroke-width="2.5" fill="none"/>
-    <!-- White checkmark -->
-    <path d="M10.5 16l3.5 3.5L22 12" stroke="white" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  
+  <g transform="translate(35, 35) scale(1.1)">
+    <path d="M 50 13 L 15 9 C 15 49 28 77 50 92 C 72 77 85 49 85 9 Z" 
+          stroke="url(#3dGold)" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <path d="M 28 47 L 50 69 L 75 32" 
+          stroke="url(#3dGold)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
   </g>
 </svg>
