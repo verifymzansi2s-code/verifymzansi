@@ -15,7 +15,7 @@ const svgCode = `
     </linearGradient>
   </defs>
   
-  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <rect width="512" height="512" fill="url(#bg)"/>
   
   <g transform="translate(100, 100) scale(3.1)">
     <path d="M 50 13 L 15 9 C 15 49 28 77 50 92 C 72 77 85 49 85 9 Z" 
@@ -32,7 +32,7 @@ Promise.all([
   sharp(buffer).png().toFile('./public/icons/icon-512.png'),
   sharp(buffer).resize(192, 192).png().toFile('./public/icons/icon-192.png')
 ]).then(() => {
-  console.log('App icons successfully generated!');
+  console.log('App icons successfully regenerated without white corners!');
 }).catch(err => {
   console.error('Error generating icons:', err);
 });
