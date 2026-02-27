@@ -89,11 +89,13 @@ function createMockAdminClient(overrides: {
         }),
         update: vi.fn().mockImplementation((data: unknown) => {
           mockUpdateFn(table, data);
+          const neqChain: Record<string, unknown> = {
+            select: vi.fn().mockResolvedValue(updateResult),
+          };
+          neqChain.neq = vi.fn().mockReturnValue(neqChain);
           return {
             eq: vi.fn().mockReturnValue({
-              neq: vi.fn().mockReturnValue({
-                select: vi.fn().mockResolvedValue(updateResult),
-              }),
+              neq: vi.fn().mockReturnValue(neqChain),
               // For CANCELLED/FAILED — no .neq chain
             }),
           };
