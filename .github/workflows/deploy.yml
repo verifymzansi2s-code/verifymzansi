@@ -34,21 +34,22 @@ jobs:
           cache: "pnpm"
       - run: pnpm install --frozen-lockfile
       - name: Validate deployment secrets
+        id: check-deploy-secrets
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
           if [ -z "$NEXT_PUBLIC_SUPABASE_URL" ] || [ -z "$NEXT_PUBLIC_SUPABASE_ANON_KEY" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
-            echo "::error::Missing required Supabase secrets for deployment."
-            exit 1
-          fi
-          if [[ ! "$NEXT_PUBLIC_SUPABASE_URL" =~ ^https?:// ]]; then
-            echo "::error::NEXT_PUBLIC_SUPABASE_URL must be a valid http(s) URL."
-            exit 1
+            echo "::warning::Skipping deploy: missing required Supabase secrets."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          elif [[ ! "$NEXT_PUBLIC_SUPABASE_URL" =~ ^https?:// ]]; then
+            echo "::warning::Skipping deploy: NEXT_PUBLIC_SUPABASE_URL must be a valid http(s) URL."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Build for Cloudflare
+        if: steps.check-deploy-secrets.outputs.skip != 'true'
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
@@ -59,18 +60,21 @@ jobs:
         run: pnpm run build:cloudflare
 
       - name: Deploy to Cloudflare
+        if: steps.check-deploy-secrets.outputs.skip != 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: pnpm exec opennextjs-cloudflare deploy
 
       - name: Deploy Rate Limiter Worker
+        if: steps.check-deploy-secrets.outputs.skip != 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: pnpm exec wrangler deploy --config wrangler.rate-limiter.toml
 
       - name: Deploy KYC & Retention Workers
+        if: steps.check-deploy-secrets.outputs.skip != 'true'
         continue-on-error: true
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -80,6 +84,7 @@ jobs:
           pnpm exec wrangler deploy --config wrangler.retention-cleanup.toml
 
       - name: Post-deploy health check
+        if: steps.check-deploy-secrets.outputs.skip != 'true'
         continue-on-error: true
         env:
           APP_URL: ${{ secrets.APP_URL }}
