@@ -118,9 +118,7 @@
       "sharp",
       "unrs-resolver",
       "workerd"
-    ]
-  },
-  "pnpm": {
+    ],
     "overrides": {
       "fast-xml-parser": ">=5.3.8"
     }
