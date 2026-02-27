@@ -307,4 +307,3 @@ describe("POST /api/business-ads/[id]/boost", () => {
     expect(auditEntry.targetType).toBe("business_profile");
   });
 });
-

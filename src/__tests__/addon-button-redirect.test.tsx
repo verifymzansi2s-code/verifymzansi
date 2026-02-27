@@ -33,7 +33,8 @@ import { UrgentButton } from "@/components/listings/urgent-button";
 // ── Helpers ────────────────────────────────────────────────────
 
 const LISTING_ID = "00000000-0000-0000-0000-000000000001";
-const EXTERNAL_CHECKOUT_URL = "https://sandbox.payfast.co.za/eng/process?merchant_id=123&amount=25.00";
+const EXTERNAL_CHECKOUT_URL =
+  "https://sandbox.payfast.co.za/eng/process?merchant_id=123&amount=25.00";
 
 let originalLocationHref: string;
 
@@ -83,9 +84,7 @@ describe("FeaturedButton redirect", () => {
   it("uses window.location.href (not router.push) on successful checkout", async () => {
     mockFetchSuccess();
 
-    render(
-      <FeaturedButton listingId={LISTING_ID} isFeatured={false} canFeature={true} />
-    );
+    render(<FeaturedButton listingId={LISTING_ID} isFeatured={false} canFeature={true} />);
 
     const button = screen.getByTitle(/Feature this listing/i);
     fireEvent.click(button);
@@ -101,17 +100,13 @@ describe("FeaturedButton redirect", () => {
   it("shows toast on API error instead of redirecting", async () => {
     mockFetchError("Featured is only available on the Pro plan.");
 
-    render(
-      <FeaturedButton listingId={LISTING_ID} isFeatured={false} canFeature={true} />
-    );
+    render(<FeaturedButton listingId={LISTING_ID} isFeatured={false} canFeature={true} />);
 
     const button = screen.getByTitle(/Feature this listing/i);
     fireEvent.click(button);
 
     await waitFor(() => {
-      expect(mockToast).toHaveBeenCalledWith(
-        expect.objectContaining({ variant: "destructive" })
-      );
+      expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ variant: "destructive" }));
     });
 
     expect(mockRouterPush).not.toHaveBeenCalled();
@@ -124,9 +119,7 @@ describe("BoostButton redirect", () => {
   it("uses window.location.href (not router.push) on successful checkout", async () => {
     mockFetchSuccess();
 
-    render(
-      <BoostButton listingId={LISTING_ID} isBoosted={false} canBoost={true} />
-    );
+    render(<BoostButton listingId={LISTING_ID} isBoosted={false} canBoost={true} />);
 
     const button = screen.getByTitle(/Boost this listing/i);
     fireEvent.click(button);
@@ -142,17 +135,13 @@ describe("BoostButton redirect", () => {
   it("shows toast on API error instead of redirecting", async () => {
     mockFetchError("Boost is not available on your plan.");
 
-    render(
-      <BoostButton listingId={LISTING_ID} isBoosted={false} canBoost={true} />
-    );
+    render(<BoostButton listingId={LISTING_ID} isBoosted={false} canBoost={true} />);
 
     const button = screen.getByTitle(/Boost this listing/i);
     fireEvent.click(button);
 
     await waitFor(() => {
-      expect(mockToast).toHaveBeenCalledWith(
-        expect.objectContaining({ variant: "destructive" })
-      );
+      expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ variant: "destructive" }));
     });
 
     expect(mockRouterPush).not.toHaveBeenCalled();
@@ -165,9 +154,7 @@ describe("UrgentButton redirect", () => {
   it("uses window.location.href (not router.push) on successful checkout", async () => {
     mockFetchSuccess();
 
-    render(
-      <UrgentButton listingId={LISTING_ID} isUrgent={false} canMarkUrgent={true} />
-    );
+    render(<UrgentButton listingId={LISTING_ID} isUrgent={false} canMarkUrgent={true} />);
 
     const button = screen.getByTitle(/Mark as urgent/i);
     fireEvent.click(button);
@@ -183,17 +170,13 @@ describe("UrgentButton redirect", () => {
   it("shows toast on API error instead of redirecting", async () => {
     mockFetchError("Urgent is only available on the Pro plan.");
 
-    render(
-      <UrgentButton listingId={LISTING_ID} isUrgent={false} canMarkUrgent={true} />
-    );
+    render(<UrgentButton listingId={LISTING_ID} isUrgent={false} canMarkUrgent={true} />);
 
     const button = screen.getByTitle(/Mark as urgent/i);
     fireEvent.click(button);
 
     await waitFor(() => {
-      expect(mockToast).toHaveBeenCalledWith(
-        expect.objectContaining({ variant: "destructive" })
-      );
+      expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ variant: "destructive" }));
     });
 
     expect(mockRouterPush).not.toHaveBeenCalled();
