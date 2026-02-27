@@ -94,9 +94,17 @@ jobs:
           fi
           echo "Waiting for deployment to propagate..."
           sleep 30
-          STATUS=$(curl -sf "${APP_URL}/api/health" | jq -r '.status' || echo 'failed')
-          if [ "$STATUS" != "ok" ]; then
-            echo "::warning::Health check returned: $STATUS"
+          HTTP_CODE=$(curl -s -o /tmp/health_body.txt -w "%{http_code}" "${APP_URL}/api/health" 2>/dev/null) || HTTP_CODE="000"
+          BODY=$(cat /tmp/health_body.txt 2>/dev/null || echo "")
+          if [ "$HTTP_CODE" = "000" ]; then
+            echo "::warning::Health check failed: endpoint unreachable"
+          elif [ "$HTTP_CODE" != "200" ]; then
+            echo "::warning::Health check returned HTTP ${HTTP_CODE}: ${BODY:0:200}"
           else
-            echo "Health check passed."
+            STATUS=$(echo "$BODY" | jq -r '.status' 2>/dev/null) || STATUS=""
+            if [ "$STATUS" = "ok" ]; then
+              echo "Health check passed."
+            else
+              echo "::warning::Health check HTTP 200 but unexpected body: ${BODY:0:200}"
+            fi
           fi

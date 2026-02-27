@@ -183,15 +183,17 @@ jobs:
         run: ANALYZE=true pnpm run build
       - name: Check bundle size budget
         run: |
-          # Fail if first-load JS for any route exceeds 250 KB
+          # Warn if any individual JS chunk exceeds 250 KB
           BUDGET_KB=250
-          echo "Bundle size budget: ${BUDGET_KB}KB per route (first-load JS)"
-          # Parse .next/routes-manifest.json or build output
-          if [ -d ".next" ]; then
-            # Find the largest first-load JS chunk
-            LARGEST=$(find .next/static/chunks -name "*.js" -exec wc -c {} + 2>/dev/null | sort -rn | head -1 | awk '{print int($1/1024)}')
-            echo "Largest chunk: ${LARGEST}KB"
-            if [ "${LARGEST:-0}" -gt "$BUDGET_KB" ]; then
-              echo "::warning::Largest JS chunk (${LARGEST}KB) exceeds budget (${BUDGET_KB}KB)"
+          echo "Bundle size budget: ${BUDGET_KB}KB per chunk"
+          if [ -d ".next/static/chunks" ]; then
+            # Use find -printf to get size+name without wc (avoids broken-pipe from sort|head)
+            LARGEST=$(find .next/static/chunks -name "*.js" -printf '%s %f\n' 2>/dev/null | sort -rn | head -n1)
+            SIZE_BYTES=$(echo "$LARGEST" | awk '{print $1}')
+            FILE_NAME=$(echo "$LARGEST" | awk '{print $2}')
+            SIZE_KB=$(( ${SIZE_BYTES:-0} / 1024 ))
+            echo "Largest chunk: ${FILE_NAME} (${SIZE_KB}KB)"
+            if [ "${SIZE_KB}" -gt "$BUDGET_KB" ]; then
+              echo "::warning::Largest JS chunk ${FILE_NAME} (${SIZE_KB}KB) exceeds budget (${BUDGET_KB}KB)"
             fi
           fi

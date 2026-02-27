@@ -58,6 +58,7 @@ docs/
 *.log
 lint.json
 tmp-*
+/.codex-log-analysis/
 
 # ── Visual regression snapshots ──────────────────────────────
 e2e/visual-regression.spec.ts-snapshots/

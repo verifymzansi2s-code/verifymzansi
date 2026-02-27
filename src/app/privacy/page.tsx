@@ -182,10 +182,10 @@ export default function PrivacyPolicyPage() {
                   <div className="flex flex-col sm:flex-row gap-4">
                     <Link
                       href="/dsar"
-                      className="group hidden sm:flex items-center gap-2 px-4 py-2 rounded-lg bg-muted hover:bg-muted/80 transition-colors text-sm font-medium w-fit border"
+                      className="group hidden sm:flex items-center gap-2 px-4 py-2 rounded-lg bg-muted hover:bg-muted/80 transition-colors text-sm font-medium w-fit border text-foreground"
                     >
                       Submit Data Access Request
-                      <ArrowRight className="h-4 w-4 text-muted-foreground group-hover:translate-x-1 transition-transform" />
+                      <ArrowRight className="h-4 w-4 text-foreground/70 group-hover:translate-x-1 transition-transform" />
                     </Link>
 
                     <a

@@ -69,6 +69,17 @@ describe("DSAR request validation", () => {
     expect(result.success).toBe(false);
   });
 
+  it("should reject all-zeros ID (invalid DOB)", async () => {
+    const { dsarRequestSchema } = await import("@/lib/validations/verification");
+    const result = dsarRequestSchema.safeParse({
+      type: "access",
+      name: "Test User",
+      email: "test@example.com",
+      idNumber: "0000000000000",
+    });
+    expect(result.success).toBe(false);
+  });
+
   it("should accept all valid DSAR types", async () => {
     const { dsarRequestSchema } = await import("@/lib/validations/verification");
     for (const type of ["access", "correction", "deletion", "objection"]) {

@@ -255,6 +255,18 @@ describe("dsarRequestSchema", () => {
     expect(dsarRequestSchema.safeParse({ ...valid, idNumber: "123" }).success).toBe(false);
   });
 
+  it("rejects all-zeros ID (invalid DOB)", () => {
+    expect(dsarRequestSchema.safeParse({ ...valid, idNumber: "0000000000000" }).success).toBe(
+      false
+    );
+  });
+
+  it("rejects ID with impossible month (month=13)", () => {
+    expect(dsarRequestSchema.safeParse({ ...valid, idNumber: "8013015009087" }).success).toBe(
+      false
+    );
+  });
+
   it("accepts optional details", () => {
     expect(
       dsarRequestSchema.safeParse({

@@ -11,6 +11,7 @@ import { Footer } from "@/components/layout/footer";
 import { PageHeader } from "@/components/layout/page-header";
 import { useToast } from "@/hooks/use-toast";
 import { TurnstileWidget } from "@/components/ui/turnstile-widget";
+import { saIdSchema } from "@/lib/validations/shared";
 
 type RequestType = "access" | "correction" | "deletion" | "objection";
 
@@ -23,17 +24,30 @@ export default function DsarPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const { toast } = useToast();
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!name || !email || !idNumber) {
-      toast({
-        title: "Please fill in all required fields",
-        variant: "destructive",
-      });
+    const errors: Record<string, string> = {};
+
+    if (!name) errors.name = "Full name is required";
+    if (!email) errors.email = "Email address is required";
+
+    if (!idNumber) {
+      errors.idNumber = "SA ID number is required";
+    } else {
+      const idResult = saIdSchema.safeParse(idNumber);
+      if (!idResult.success) {
+        errors.idNumber = idResult.error.issues[0].message;
+      }
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
       return;
     }
+    setFieldErrors({});
 
     setIsSubmitting(true);
     try {
@@ -180,15 +194,33 @@ export default function DsarPage() {
                       <Label htmlFor="idNumber">SA ID Number *</Label>
                       <Input
                         id="idNumber"
+                        name="idNumber"
                         value={idNumber}
-                        onChange={(e) => setIdNumber(e.target.value)}
+                        onChange={(e) => {
+                          setIdNumber(e.target.value);
+                          if (fieldErrors.idNumber) {
+                            setFieldErrors((prev) => ({ ...prev, idNumber: "" }));
+                          }
+                        }}
                         placeholder="13-digit SA ID number"
                         maxLength={13}
                         required
+                        aria-invalid={!!fieldErrors.idNumber}
+                        aria-describedby={fieldErrors.idNumber ? "idNumber-error" : undefined}
                       />
                       <p className="text-xs text-muted-foreground">
                         Required for identity verification. Handled securely under POPIA.
                       </p>
+                      {fieldErrors.idNumber && (
+                        <p
+                          id="idNumber-error"
+                          role="alert"
+                          className="text-sm text-destructive"
+                          data-error="idNumber"
+                        >
+                          {fieldErrors.idNumber}
+                        </p>
+                      )}
                     </div>
 
                     <div className="space-y-2">

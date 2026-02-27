@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { validateSaIdFull } from "@/lib/utils/sa-id-validation";
 
 // ── Phone (SA) ──────────────────────────────────────────────
 
@@ -8,30 +9,25 @@ export const saPhoneSchema = z
   .min(10, "Phone number is required")
   .regex(/^(\+27|0)[6-8][0-9]{8}$/, "Enter a valid SA mobile number (e.g. 071 234 5678)");
 
-// ── SA ID validation with Luhn check ────────────────────────
-function luhnCheckSaId(id: string): boolean {
-  const digits = id.split("").map(Number);
-  let sum = 0;
-  for (let i = 0; i < 13; i++) {
-    let digit = digits[i];
-    if (i % 2 !== 0) {
-      digit *= 2;
-      if (digit > 9) digit -= 9;
-    }
-    sum += digit;
-  }
-  return sum % 10 === 0;
-}
+// ── SA ID validation (full: Luhn + DOB + structure) ─────────
 
 /**
  * Zod schema for a South African 13-digit ID number.
- * Validates length, digit-only content, and the Luhn check digit.
+ * Validates length, digit-only content, Luhn checksum, and embedded DOB.
  */
 export const saIdSchema = z
   .string()
   .length(13, "SA ID number must be 13 digits")
   .regex(/^\d{13}$/, "SA ID number must contain only digits")
-  .refine(luhnCheckSaId, "Invalid SA ID number (Luhn check failed)");
+  .superRefine((id, ctx) => {
+    const result = validateSaIdFull(id);
+    if (!result.valid) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: result.errors[0] || "Invalid SA ID number",
+      });
+    }
+  });
 
 // ── Email ───────────────────────────────────────────────────
 
