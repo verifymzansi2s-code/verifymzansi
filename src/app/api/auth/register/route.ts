@@ -10,7 +10,12 @@ import { createLogger } from "@/lib/utils/logger";
 const log = createLogger("Register");
 
 export async function POST(request: NextRequest) {
-  if (process.env.NODE_ENV === "production" && !process.env.TURNSTILE_SECRET_KEY) {
+  const isPlaywrightTestMode = process.env.PLAYWRIGHT_TEST_MODE === "1";
+  if (
+    process.env.NODE_ENV === "production" &&
+    !process.env.TURNSTILE_SECRET_KEY &&
+    !isPlaywrightTestMode
+  ) {
     return NextResponse.json({ error: "Registration temporarily unavailable" }, { status: 503 });
   }
 
