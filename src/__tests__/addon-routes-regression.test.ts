@@ -245,7 +245,7 @@ describe("Payment insert failure path", () => {
 describe("Audit log failure resilience", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("featured checkout still returns 500 (caught by outer try/catch) when audit throws", async () => {
+  it("featured checkout succeeds even when audit log throws (audit is non-fatal)", async () => {
     setupHappyPath("featured_until");
     setupEnvWithPayFast();
     mockLogAuditEvent.mockRejectedValueOnce(new Error("Audit service down"));
@@ -253,9 +253,37 @@ describe("Audit log failure resilience", () => {
     const req = createRequest();
     const res = await FeaturedPOST(req, { params: Promise.resolve({ id: UUID }) });
 
-    // The audit error propagates to the outer catch, resulting in 500.
-    // This is the CURRENT behavior — a hardening task would make audit non-fatal.
-    expect(res.status).toBe(500);
+    // Audit failure is caught internally — checkout still succeeds
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.success).toBe(true);
+    expect(body.checkoutUrl).toBeDefined();
+  });
+
+  it("boost checkout succeeds even when audit log throws", async () => {
+    setupHappyPath("boost_until");
+    setupEnvWithPayFast();
+    mockLogAuditEvent.mockRejectedValueOnce(new Error("Audit service down"));
+
+    const req = createRequest();
+    const res = await BoostPOST(req, { params: Promise.resolve({ id: UUID }) });
+
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.success).toBe(true);
+  });
+
+  it("urgent checkout succeeds even when audit log throws", async () => {
+    setupHappyPath("urgent_until");
+    setupEnvWithPayFast();
+    mockLogAuditEvent.mockRejectedValueOnce(new Error("Audit service down"));
+
+    const req = createRequest();
+    const res = await UrgentPOST(req, { params: Promise.resolve({ id: UUID }) });
+
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.success).toBe(true);
   });
 });
 
