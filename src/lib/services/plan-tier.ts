@@ -1,5 +1,8 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createLogger } from "@/lib/utils/logger";
 import type { MarketplaceArea, PlanTier } from "@/types/enums";
+
+const log = createLogger("PlanTier");
 
 type EntitlementTierRow = {
   tier: string | null;
@@ -31,6 +34,12 @@ export async function getActivePlanTierForArea(
       .limit(20);
 
     if (error || !data?.length) {
+      log.warn("No active entitlement found, falling back to default tier", {
+        userId,
+        area,
+        error: error?.message,
+        rowCount: data?.length ?? 0,
+      });
       return DEFAULT_TIER;
     }
 
@@ -46,9 +55,11 @@ export async function getActivePlanTierForArea(
 
     return (valid?.tier as PlanTier | undefined) ?? DEFAULT_TIER;
   } catch (err) {
-    if (process.env.NODE_ENV === "development") {
-      console.warn("[PlanTier] Failed to fetch plan tier, using default:", err);
-    }
+    log.error("Failed to fetch plan tier, using default", {
+      userId,
+      area,
+      error: err instanceof Error ? err.message : "Unknown error",
+    });
     return DEFAULT_TIER;
   }
 }
