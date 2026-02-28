@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { PromoVideoSlide } from "./promo-video-slide";
 
 // Map types to their appropriate icon and styling
 const ENTITY_CONFIG = {
@@ -281,12 +282,12 @@ export function HeroBanner({
 
     if (combined.length === 0) {
       combined.push({
-        type: "listing" as const,
-        id: "placeholder",
-        title: "Welcome to VerifyMzansi Showroom",
-        description: "Explore fully verified sellers, businesses, and mall shops directly.",
+        type: "promo" as const,
+        id: "promo-default",
+        title: "Welcome to VerifyMzansi",
+        description: "South Africa's trusted verification-first marketplace",
         location: "South Africa",
-        mediaUrl: "https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyrides.mp4",
+        mediaUrl: "__promo__",
         promotions: [],
         price: null,
       });
@@ -311,9 +312,11 @@ export function HeroBanner({
 
   useEffect(() => {
     if (slides.length <= 1) return;
-    const id = setInterval(() => nextRef.current(), 8000);
+    const isPromo = slides[current]?.type === "promo";
+    const interval = isPromo ? 20000 : 8000;
+    const id = setInterval(() => nextRef.current(), interval);
     return () => clearInterval(id);
-  }, [slides.length]);
+  }, [slides.length, current, slides]);
 
   const activeSlide = slides[current] || null;
 
@@ -336,70 +339,78 @@ export function HeroBanner({
               <div
                 className={`absolute inset-0 transition-opacity duration-700 ${fading ? "opacity-0" : "opacity-100"}`}
               >
-                <MediaRender
-                  src={activeSlide.mediaUrl}
-                  alt={activeSlide.title}
-                  className="w-full h-full object-cover"
-                />
+                {activeSlide.type === "promo" ? (
+                  <PromoVideoSlide />
+                ) : (
+                  <MediaRender
+                    src={activeSlide.mediaUrl}
+                    alt={activeSlide.title}
+                    className="w-full h-full object-cover"
+                  />
+                )}
               </div>
 
               {/* Desktop (sm+): subtle gradient for overlay readability */}
-              <div className="hidden sm:block absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-black/60 via-black/20 to-transparent pointer-events-none z-10" />
+              {activeSlide.type !== "promo" && (
+                <div className="hidden sm:block absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-black/60 via-black/20 to-transparent pointer-events-none z-10" />
+              )}
 
               {/* Desktop (sm+): glassmorphism info overlay */}
-              <div className="hidden sm:flex absolute inset-0 z-20 container-page items-end pb-6 lg:pb-8">
-                <div
-                  className={`max-w-lg lg:max-w-xl bg-black/35 backdrop-blur-xl rounded-2xl border border-white/15 p-5 lg:p-6 space-y-2.5 transition-all duration-700 transform ${fading ? "opacity-0 translate-y-6" : "opacity-100 translate-y-0"}`}
-                >
-                  {activeSlide.promotions && activeSlide.promotions.length > 0 && (
-                    <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-red-500/90 text-white text-xs font-bold animate-pulse">
-                      🔥 {activeSlide.promotions[0].title}
-                    </div>
-                  )}
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide ${ENTITY_CONFIG[activeSlide.type as keyof typeof ENTITY_CONFIG]?.badgeColor || "bg-gray-500 text-white"}`}
-                    >
-                      {(() => {
-                        const Icon =
-                          ENTITY_CONFIG[activeSlide.type as keyof typeof ENTITY_CONFIG]?.Icon ||
-                          Store;
-                        return <Icon className="h-3 w-3" />;
-                      })()}
-                      {ENTITY_CONFIG[activeSlide.type as keyof typeof ENTITY_CONFIG]?.badge}
-                    </span>
-                    {activeSlide.location && (
-                      <span className="flex items-center gap-1 text-white/80 text-xs">
-                        <MapPin className="h-3 w-3 text-brand-green-400" /> {activeSlide.location}
-                      </span>
-                    )}
-                    {activeSlide.price !== null && (
-                      <span className="text-brand-gold-400 text-sm font-bold">
-                        {formatPrice(activeSlide.price)}
-                      </span>
-                    )}
-                  </div>
-
-                  <h2 className="font-display text-2xl lg:text-3xl font-bold text-white leading-tight">
-                    {activeSlide.title}
-                  </h2>
-                  <p className="text-sm text-white/70 leading-snug line-clamp-2">
-                    {activeSlide.description}
-                  </p>
-
-                  <Link
-                    href={`${ENTITY_CONFIG[activeSlide.type as keyof typeof ENTITY_CONFIG]?.href}${activeSlide.id}`}
-                    className={cn(
-                      buttonVariants({ size: "sm" }),
-                      "h-10 px-5 text-sm bg-brand-green hover:bg-brand-green-600 text-white font-bold gap-2 rounded-full mt-1"
-                    )}
+              {activeSlide.type !== "promo" && (
+                <div className="hidden sm:flex absolute inset-0 z-20 container-page items-end pb-6 lg:pb-8">
+                  <div
+                    className={`max-w-lg lg:max-w-xl bg-black/35 backdrop-blur-xl rounded-2xl border border-white/15 p-5 lg:p-6 space-y-2.5 transition-all duration-700 transform ${fading ? "opacity-0 translate-y-6" : "opacity-100 translate-y-0"}`}
                   >
-                    {ENTITY_CONFIG[activeSlide.type as keyof typeof ENTITY_CONFIG]?.cta || "View"}
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </Link>
+                    {activeSlide.promotions && activeSlide.promotions.length > 0 && (
+                      <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-red-500/90 text-white text-xs font-bold animate-pulse">
+                        🔥 {activeSlide.promotions[0].title}
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide ${ENTITY_CONFIG[activeSlide.type as keyof typeof ENTITY_CONFIG]?.badgeColor || "bg-gray-500 text-white"}`}
+                      >
+                        {(() => {
+                          const Icon =
+                            ENTITY_CONFIG[activeSlide.type as keyof typeof ENTITY_CONFIG]?.Icon ||
+                            Store;
+                          return <Icon className="h-3 w-3" />;
+                        })()}
+                        {ENTITY_CONFIG[activeSlide.type as keyof typeof ENTITY_CONFIG]?.badge}
+                      </span>
+                      {activeSlide.location && (
+                        <span className="flex items-center gap-1 text-white/80 text-xs">
+                          <MapPin className="h-3 w-3 text-brand-green-400" /> {activeSlide.location}
+                        </span>
+                      )}
+                      {activeSlide.price !== null && (
+                        <span className="text-brand-gold-400 text-sm font-bold">
+                          {formatPrice(activeSlide.price)}
+                        </span>
+                      )}
+                    </div>
+
+                    <h2 className="font-display text-2xl lg:text-3xl font-bold text-white leading-tight">
+                      {activeSlide.title}
+                    </h2>
+                    <p className="text-sm text-white/70 leading-snug line-clamp-2">
+                      {activeSlide.description}
+                    </p>
+
+                    <Link
+                      href={`${ENTITY_CONFIG[activeSlide.type as keyof typeof ENTITY_CONFIG]?.href}${activeSlide.id}`}
+                      className={cn(
+                        buttonVariants({ size: "sm" }),
+                        "h-10 px-5 text-sm bg-brand-green hover:bg-brand-green-600 text-white font-bold gap-2 rounded-full mt-1"
+                      )}
+                    >
+                      {ENTITY_CONFIG[activeSlide.type as keyof typeof ENTITY_CONFIG]?.cta || "View"}
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </div>
                 </div>
-              </div>
+              )}
             </>
           )}
 
@@ -441,7 +452,7 @@ export function HeroBanner({
         </div>
 
         {/* === Mobile ONLY: clean info strip below the image === */}
-        {activeSlide && (
+        {activeSlide && activeSlide.type !== "promo" && (
           <div
             className={`sm:hidden bg-white dark:bg-warm-900 border-b border-warm-100 dark:border-warm-800 transition-opacity duration-500 ${fading ? "opacity-0" : "opacity-100"}`}
           >
