@@ -217,6 +217,13 @@ export function Header({
         </button>
       </div>
 
+      {/* Mobile Marketplace Tabs — always visible on mobile */}
+      <div className="md:hidden w-full border-t bg-background/95">
+        <div className="container-page flex items-center justify-around py-1.5">
+          <MarketplaceSwitcher />
+        </div>
+      </div>
+
       {/* Mobile Menu */}
       {mobileOpen && (
         <nav
@@ -225,11 +232,6 @@ export function Header({
           className="md:hidden border-t bg-background animate-fade-in-up"
         >
           <div className="container-page py-4 space-y-4">
-            {/* Mobile marketplace tabs */}
-            <div className="flex items-center gap-2 border-b pb-3">
-              <MarketplaceSwitcher />
-            </div>
-
             <div className="flex flex-col gap-2">
               {isAuthenticated ? (
                 <>

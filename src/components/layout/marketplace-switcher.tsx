@@ -54,7 +54,10 @@ export function MarketplaceSwitcher() {
   const pathname = usePathname();
 
   return (
-    <nav className="flex items-center gap-1" aria-label="Marketplace areas">
+    <nav
+      className="flex items-center gap-1 w-full justify-around md:justify-start md:w-auto"
+      aria-label="Marketplace areas"
+    >
       {AREA_TABS.map((tab) => {
         const isActive = pathname.startsWith(tab.slug);
         const Icon = tab.icon;
@@ -66,13 +69,13 @@ export function MarketplaceSwitcher() {
             aria-label={tab.label}
             aria-current={isActive ? "page" : undefined}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium transition-colors",
+              "inline-flex items-center gap-1.5 rounded-lg border px-2 py-1.5 md:px-3 md:py-2 text-sm font-medium transition-colors",
               isActive
                 ? tab.activeClass
                 : "border-transparent text-muted-foreground hover:text-foreground hover:bg-muted"
             )}
           >
-            <Icon className={cn("h-4 w-4 shrink-0", !isActive && tab.iconColor)} />
+            <Icon className={cn("h-5 w-5 md:h-4 md:w-4 shrink-0", !isActive && tab.iconColor)} />
             <span className="hidden lg:inline">{tab.label}</span>
           </Link>
         );
