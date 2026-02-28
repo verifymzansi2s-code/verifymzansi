@@ -92,7 +92,6 @@ export function useAuth() {
     };
     // `user` is intentionally excluded — including it would cause re-subscription
     // on every state change. The SIGNED_OUT redirect reads `user` from closure.
-     
   }, [fetchUser, supabase, setUser, reset]);
 
   const signOut = useCallback(async () => {
