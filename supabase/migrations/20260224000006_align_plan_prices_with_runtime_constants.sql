@@ -13,8 +13,7 @@ SET price_cents = CASE
   WHEN area = 'MALL_SHOPS' AND tier = 'growth' THEN 50000
   WHEN area = 'MALL_SHOPS' AND tier = 'pro' THEN 120000
   ELSE price_cents
-END,
-updated_at = NOW()
+END
 WHERE (area, tier) IN (
   ('MZANSI_MARKET', 'starter'),
   ('MZANSI_MARKET', 'growth'),
