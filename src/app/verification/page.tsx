@@ -372,7 +372,10 @@ export default function VerificationPage() {
         body: JSON.stringify({ phone }),
       });
       const payload = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(payload.error || "Failed to send OTP");
+      if (!res.ok) {
+        const detail = payload.detail ? ` (${payload.detail})` : "";
+        throw new Error((payload.error || "Failed to send OTP") + detail);
+      }
 
       const devOtp = typeof payload.devOtp === "string" ? payload.devOtp : null;
       if (devOtp && process.env.NODE_ENV === "development") {

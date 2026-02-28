@@ -4,22 +4,52 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { saPhoneSchema } from "@/lib/validations/shared";
 import { sendOtpSms } from "@/lib/services/sms";
-import crypto from "crypto";
-import { promisify } from "util";
 import { createLogger } from "@/lib/utils/logger";
 
 const log = createLogger("OTP");
-const pbkdf2 = promisify(crypto.pbkdf2);
 const OTP_EXPIRY_MS = 5 * 60 * 1000;
 const MAX_SENDS_PER_HOUR = 5;
 
+/** Convert a Uint8Array to hex string */
+function toHex(buf: Uint8Array): string {
+  return Array.from(buf)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+/** Generate a cryptographically secure 6-digit OTP using Web Crypto API */
+function generateOtp(): string {
+  const arr = new Uint32Array(1);
+  crypto.getRandomValues(arr);
+  // Map to 100000..999999 range
+  const otp = 100000 + (arr[0] % 900000);
+  return otp.toString();
+}
+
 /**
- * Hash OTP using PBKDF2 for secure storage (Async to avoid blocking event loop)
+ * Hash OTP using PBKDF2 via Web Crypto API (edge-compatible)
  */
 async function hashOtp(otp: string): Promise<string> {
-  const salt = crypto.randomBytes(16).toString("hex");
-  const hash = (await pbkdf2(otp, salt, 100000, 64, "sha512")).toString("hex");
-  return `${salt}:${hash}`;
+  const salt = new Uint8Array(16);
+  crypto.getRandomValues(salt);
+  const saltHex = toHex(salt);
+
+  const enc = new TextEncoder();
+  const keyMaterial = await crypto.subtle.importKey("raw", enc.encode(otp), "PBKDF2", false, [
+    "deriveBits",
+  ]);
+  const derivedBits = await crypto.subtle.deriveBits(
+    {
+      name: "PBKDF2",
+      salt: salt.buffer as ArrayBuffer,
+      iterations: 100000,
+      hash: "SHA-512",
+    },
+    keyMaterial,
+    512 // 64 bytes = 512 bits
+  );
+  const hashHex = toHex(new Uint8Array(derivedBits));
+  return `${saltHex}:${hashHex}`;
 }
 
 function normalizeSaPhone(phone: string): string {
@@ -134,8 +164,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Generate 6-digit OTP using cryptographically secure random
-    const otp = crypto.randomInt(100000, 1000000).toString();
+    // Generate 6-digit OTP using Web Crypto (edge-compatible)
+    const otp = generateOtp();
 
     // Hash OTP before storing
     const otpHash = await hashOtp(otp);
@@ -150,8 +180,16 @@ export async function POST(request: NextRequest) {
     });
 
     if (challengeError) {
-      log.error("Failed to store OTP challenge", { error: challengeError.message });
-      return NextResponse.json({ error: "Failed to generate OTP" }, { status: 500 });
+      log.error("Failed to store OTP challenge", {
+        error: challengeError.message,
+        code: challengeError.code,
+        details: challengeError.details,
+        hint: challengeError.hint,
+      });
+      return NextResponse.json(
+        { error: "Failed to generate OTP", detail: challengeError.message },
+        { status: 500 }
+      );
     }
 
     // Keep otp_logs as immutable audit trail.
@@ -166,11 +204,20 @@ export async function POST(request: NextRequest) {
     }
 
     // Send OTP via Africa's Talking SMS
-    const smsResult = await sendOtpSms(phone, otp);
+    let smsSucceeded = false;
+    try {
+      const smsResult = await sendOtpSms(phone, otp);
+      smsSucceeded = smsResult.success;
+      if (!smsResult.success) {
+        log.warn("SMS sending failed", { error: smsResult.error });
+      }
+    } catch (smsErr) {
+      log.warn("SMS service threw", {
+        error: smsErr instanceof Error ? smsErr.message : "unknown",
+      });
+    }
 
-    if (!smsResult.success) {
-      log.warn("SMS sending failed", { error: smsResult.error });
-
+    if (!smsSucceeded) {
       if (exposeDevOtp) {
         log.debug("Dev OTP fallback — check server logs", { phone });
         return NextResponse.json({
@@ -180,6 +227,8 @@ export async function POST(request: NextRequest) {
         });
       }
 
+      // OTP is stored in DB — log it server-side for manual recovery if SMS fails
+      log.warn("SMS failed but OTP stored. OTP can be checked via /api/otp/health", { phone });
       return NextResponse.json({ error: "Failed to send OTP. Please try again." }, { status: 502 });
     }
 
@@ -191,9 +240,11 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ success: true });
   } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown error";
     log.error("Unexpected error in OTP generation", {
-      error: err instanceof Error ? err.message : "Unknown error",
+      error: message,
+      stack: err instanceof Error ? err.stack : undefined,
     });
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return NextResponse.json({ error: "Internal server error", detail: message }, { status: 500 });
   }
 }

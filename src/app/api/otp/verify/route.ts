@@ -5,24 +5,59 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { otpVerifySchema } from "@/lib/validations/auth";
 import { createLogger } from "@/lib/utils/logger";
 import { checkRateLimit, getClientIp } from "@/lib/utils/rate-limit";
-import crypto from "crypto";
-import { promisify } from "util";
 
 const log = createLogger("OTPVerify");
 const MAX_VERIFY_ATTEMPTS = 5;
 const LOCKOUT_MS = 15 * 60 * 1000;
 
+/** Convert a hex string to Uint8Array */
+function fromHex(hex: string): Uint8Array {
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < hex.length; i += 2) {
+    bytes[i / 2] = parseInt(hex.substring(i, i + 2), 16);
+  }
+  return bytes;
+}
+
+/** Convert a Uint8Array to hex string */
+function toHex(buf: Uint8Array): string {
+  return Array.from(buf)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
 /**
- * Verify OTP against stored hash (async to avoid blocking the event loop)
+ * Verify OTP against stored hash using Web Crypto API (edge-compatible)
  */
 async function verifyOtp(otp: string, storedHash: string): Promise<boolean> {
   const [salt, hash] = storedHash.split(":");
   if (!salt || !hash) return false;
 
-  const otpHash = (await promisify(crypto.pbkdf2)(otp, salt, 100000, 64, "sha512")).toString("hex");
-  // Use timing-safe comparison to prevent timing side-channel attacks
-  if (hash.length !== otpHash.length) return false;
-  return crypto.timingSafeEqual(Buffer.from(hash, "hex"), Buffer.from(otpHash, "hex"));
+  const enc = new TextEncoder();
+  const keyMaterial = await crypto.subtle.importKey("raw", enc.encode(otp), "PBKDF2", false, [
+    "deriveBits",
+  ]);
+  const derivedBits = await crypto.subtle.deriveBits(
+    {
+      name: "PBKDF2",
+      salt: fromHex(salt).buffer as ArrayBuffer,
+      iterations: 100000,
+      hash: "SHA-512",
+    },
+    keyMaterial,
+    512
+  );
+  const otpHashHex = toHex(new Uint8Array(derivedBits));
+
+  // Timing-safe comparison
+  if (hash.length !== otpHashHex.length) return false;
+  const a = fromHex(hash);
+  const b = fromHex(otpHashHex);
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a[i] ^ b[i];
+  }
+  return diff === 0;
 }
 
 function normalizeSaPhone(phone: string): string {
