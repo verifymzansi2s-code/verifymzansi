@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { otpVerifySchema } from "@/lib/validations/auth";
 import { createLogger } from "@/lib/utils/logger";
+import { checkRateLimit, getClientIp } from "@/lib/utils/rate-limit";
 import crypto from "crypto";
 import { promisify } from "util";
 
@@ -30,6 +31,16 @@ function normalizeSaPhone(phone: string): string {
 
 export async function POST(request: NextRequest) {
   try {
+    // Rate limit by IP to prevent brute-force across multiple OTP challenges
+    const ip = getClientIp(request);
+    const rl = await checkRateLimit({ key: ip, action: "otp:verify" });
+    if (rl.limited) {
+      return NextResponse.json(
+        { error: "Too many attempts. Please try again later." },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfter ?? 60) } }
+      );
+    }
+
     const body = await parseJsonRequest(request);
     if (!body) {
       return NextResponse.json({ error: "Invalid JSON payload" }, { status: 400 });

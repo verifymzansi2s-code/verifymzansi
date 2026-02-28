@@ -74,7 +74,7 @@ export async function POST(req: NextRequest) {
     }
 
     await logAuditEvent({
-      action: "dsar_completed",
+      action: decision === "approve" ? "dsar_completed" : "dsar_rejected",
       actorId: user.id,
       actorRole: "admin",
       targetId: requestId,

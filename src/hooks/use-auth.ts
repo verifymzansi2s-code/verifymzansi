@@ -76,8 +76,9 @@ export function useAuth() {
           role: (session.user.app_metadata?.role as string) || "user",
         });
       } else {
-        // If user was previously authenticated and session was lost, redirect to login
-        if (event === "SIGNED_OUT" && user) {
+        // If user was previously authenticated and session was lost, redirect to login.
+        // Use getState() to read the latest store value instead of the stale closure.
+        if (event === "SIGNED_OUT" && useAuthStore.getState().user) {
           reset();
           window.location.href = "/login";
         } else {
@@ -91,7 +92,7 @@ export function useAuth() {
     };
     // `user` is intentionally excluded — including it would cause re-subscription
     // on every state change. The SIGNED_OUT redirect reads `user` from closure.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [fetchUser, supabase, setUser, reset]);
 
   const signOut = useCallback(async () => {

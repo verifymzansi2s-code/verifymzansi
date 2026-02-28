@@ -15,6 +15,7 @@ export type AuditAction =
   | "verification_submitted"
   | "verification_approved"
   | "verification_rejected"
+  | "verification_resubmission_requested"
   | "listing_created"
   | "listing_updated"
   | "listing_deleted"
@@ -41,6 +42,7 @@ export type AuditAction =
   | "account_unbanned"
   | "dsar_requested"
   | "dsar_completed"
+  | "dsar_rejected"
   | "consent_updated"
   | "moderation_action"
   | "kyc_evidence_viewed"
@@ -55,7 +57,7 @@ export type AuditAction =
 
 interface AuditLogEntry {
   actorId: string;
-  actorRole?: "seller" | "moderator" | "admin";
+  actorRole?: "seller" | "moderator" | "admin" | "system";
   action: AuditAction;
   targetType?: string;
   targetId?: string;
@@ -88,7 +90,7 @@ export async function logAuditEvent(entry: AuditLogEntry): Promise<void> {
 
     const { error } = await supabase.from("audit_logs").insert({
       actor_id: entry.actorId,
-      actor_role: entry.actorRole || "admin",
+      actor_role: entry.actorRole || "system",
       action: entry.action,
       target_type: entry.targetType || "unknown",
       target_id: entry.targetId || "00000000-0000-0000-0000-000000000000",

@@ -93,13 +93,24 @@ export async function POST(request: Request) {
       updateData.override_reason_code = overrideReasonCode;
     }
 
-    const { error: updateError } = await admin
+    // CAS guard: only update steps that are still in a reviewable state.
+    // Prevents two admins from overwriting each other's decisions.
+    const { data: updatedRows, error: updateError } = await admin
       .from("verification_steps")
       .update(updateData)
-      .eq("id", stepId);
+      .eq("id", stepId)
+      .in("status", ["pending", "needs_manual_review", "needs_resubmission"])
+      .select("id");
 
     if (updateError) {
       return NextResponse.json({ error: "Failed to update verification step" }, { status: 500 });
+    }
+
+    if (!updatedRows?.length) {
+      return NextResponse.json(
+        { error: "Step already reviewed or no longer in a reviewable state" },
+        { status: 409 }
+      );
     }
 
     // If approved, check if all 4 steps are now approved → update seller to verified
@@ -155,14 +166,17 @@ export async function POST(request: Request) {
     const auditAction =
       decision === "approved"
         ? "verification_approved"
-        : decision === "rejected"
-          ? "verification_rejected"
-          : "verification_rejected"; // needs_resubmission logs as rejection
+        : decision === "needs_resubmission"
+          ? "verification_resubmission_requested"
+          : "verification_rejected";
 
     await logAuditEvent({
       actorId: user.id,
       actorRole: adminRole,
-      action: auditAction as "verification_approved" | "verification_rejected",
+      action: auditAction as
+        | "verification_approved"
+        | "verification_rejected"
+        | "verification_resubmission_requested",
       targetType: "verification_step",
       targetId: stepId,
       metadata: {

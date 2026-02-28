@@ -152,7 +152,11 @@ describe("POST /api/admin/verification/decide", () => {
     const highRiskStep = { ...baseStep, risk_level: "high", risk_score: 65 };
 
     const updateMock = vi.fn().mockReturnValue({
-      eq: vi.fn().mockResolvedValue({ error: null }),
+      eq: vi.fn().mockReturnValue({
+        in: vi.fn().mockReturnValue({
+          select: vi.fn().mockResolvedValue({ data: [{ id: STEP_UUID }], error: null }),
+        }),
+      }),
     });
 
     mockFrom.mockImplementation((table: string) => {
@@ -202,7 +206,11 @@ describe("POST /api/admin/verification/decide", () => {
     mockAuth({ id: ADMIN_UUID, app_metadata: { role: "admin" } });
 
     const updateMock = vi.fn().mockReturnValue({
-      eq: vi.fn().mockResolvedValue({ error: null }),
+      eq: vi.fn().mockReturnValue({
+        in: vi.fn().mockReturnValue({
+          select: vi.fn().mockResolvedValue({ data: [{ id: STEP_UUID }], error: null }),
+        }),
+      }),
     });
 
     mockFrom.mockImplementation((table: string) => {
@@ -267,7 +275,11 @@ describe("POST /api/admin/verification/decide", () => {
     mockAuth({ id: ADMIN_UUID, app_metadata: { role: "admin" } });
 
     const updateMock = vi.fn().mockReturnValue({
-      eq: vi.fn().mockResolvedValue({ error: null }),
+      eq: vi.fn().mockReturnValue({
+        in: vi.fn().mockReturnValue({
+          select: vi.fn().mockResolvedValue({ data: [{ id: STEP_UUID }], error: null }),
+        }),
+      }),
     });
 
     mockFrom.mockImplementation((table: string) => {
@@ -301,7 +313,11 @@ describe("POST /api/admin/verification/decide", () => {
     mockAuth({ id: MOD_UUID, app_metadata: { role: "moderator" } });
 
     const updateMock = vi.fn().mockReturnValue({
-      eq: vi.fn().mockResolvedValue({ error: null }),
+      eq: vi.fn().mockReturnValue({
+        in: vi.fn().mockReturnValue({
+          select: vi.fn().mockResolvedValue({ data: [{ id: STEP_UUID }], error: null }),
+        }),
+      }),
     });
 
     mockFrom.mockImplementation((table: string) => {
@@ -332,7 +348,11 @@ describe("POST /api/admin/verification/decide", () => {
     mockAuth({ id: ADMIN_UUID, app_metadata: { role: "admin" } });
 
     const updateMock = vi.fn().mockReturnValue({
-      eq: vi.fn().mockResolvedValue({ error: null }),
+      eq: vi.fn().mockReturnValue({
+        in: vi.fn().mockReturnValue({
+          select: vi.fn().mockResolvedValue({ data: [{ id: STEP_UUID }], error: null }),
+        }),
+      }),
     });
 
     mockFrom.mockImplementation((table: string) => {
@@ -395,7 +415,11 @@ describe("POST /api/admin/verification/decide", () => {
     mockAuth({ id: ADMIN_UUID, app_metadata: { role: "admin" } });
 
     const updateMock = vi.fn().mockReturnValue({
-      eq: vi.fn().mockResolvedValue({ error: null }),
+      eq: vi.fn().mockReturnValue({
+        in: vi.fn().mockReturnValue({
+          select: vi.fn().mockResolvedValue({ data: [{ id: STEP_UUID }], error: null }),
+        }),
+      }),
     });
 
     mockFrom.mockImplementation((table: string) => {

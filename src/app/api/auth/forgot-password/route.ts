@@ -23,6 +23,17 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  // Rate limit password resets by IP to prevent email spam (before Turnstile
+  // to avoid triggering outbound Turnstile requests for spammy clients)
+  const ip = getClientIp(request) || "unknown";
+  const rl = await checkRateLimit({ key: ip, action: "auth:forgot-password" });
+  if (rl.limited) {
+    return NextResponse.json(
+      { error: "Too many requests. Please try again later." },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfter ?? 60) } }
+    );
+  }
+
   if (process.env.TURNSTILE_SECRET_KEY) {
     const captcha = await verifyTurnstileToken({
       token: parsed.data.turnstileToken,
@@ -35,16 +46,6 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
-  }
-
-  // Rate limit password resets by IP to prevent email spam
-  const ip = getClientIp(request) || "unknown";
-  const rl = await checkRateLimit({ key: ip, action: "auth:forgot-password" });
-  if (rl.limited) {
-    return NextResponse.json(
-      { error: "Too many requests. Please try again later." },
-      { status: 429, headers: { "Retry-After": String(rl.retryAfter ?? 60) } }
-    );
   }
 
   // Rate limit by email to prevent targeted email harassment from multiple IPs

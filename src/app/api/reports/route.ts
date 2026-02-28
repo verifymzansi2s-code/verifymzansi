@@ -90,12 +90,13 @@ export async function POST(request: NextRequest) {
       severity: "standard",
       description: parsed.data.description,
       screenshot_url: parsed.data.evidenceUrls?.[0] || null,
+      evidence_urls: parsed.data.evidenceUrls?.length ? parsed.data.evidenceUrls : null,
       status: "open",
     });
 
     if (error) {
       log.error("Report insert error", {
-        error: error instanceof Error ? error.message : "unknown error",
+        error: error?.message || "unknown error",
       });
       return NextResponse.json({ error: "Failed to submit report" }, { status: 500 });
     }

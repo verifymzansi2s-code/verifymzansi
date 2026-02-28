@@ -106,6 +106,15 @@ export async function POST(request: Request) {
       sellerId = biz?.seller_id || null;
     }
 
+    // Actions that target a seller require a valid sellerId
+    const sellerRequiredActions = ["warn", "suspend", "ban"];
+    if (sellerRequiredActions.includes(action) && !sellerId) {
+      return NextResponse.json(
+        { error: "Target content not found or has no associated seller" },
+        { status: 404 }
+      );
+    }
+
     // Execute action
     if (action === "warn" && sellerId) {
       const { error: rpcErr } = await admin.rpc("increment_strikes", { seller_id_input: sellerId });

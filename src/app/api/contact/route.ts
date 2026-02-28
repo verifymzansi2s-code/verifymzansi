@@ -54,11 +54,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Use admin client for inserts to bypass RLS on service-only tables
+    // Use admin client for lookups and inserts to bypass RLS on service-only tables
     const admin = createAdminClient();
 
-    // Get the listing's seller
-    const { data: listing } = await supabase
+    // Get the listing's seller (use admin client so unauthenticated users can still contact)
+    const { data: listing } = await admin
       .from("listings")
       .select("seller_id")
       .eq("id", parsed.data.listingId)

@@ -6,6 +6,22 @@ import { createLogger } from "@/lib/utils/logger";
 import { env } from "@/lib/config/env";
 
 const log = createLogger("PayFastWebhook");
+const SYSTEM_ACTOR_ID = "00000000-0000-0000-0000-000000000000";
+
+/** Roll back payment status to "pending" so PayFast retries can re-claim it. */
+async function rollbackPayment(
+  supabase: ReturnType<typeof createAdminClient>,
+  paymentId: string
+): Promise<void> {
+  const { error } = await supabase
+    .from("payments")
+    .update({ status: "pending" })
+    .eq("id", paymentId)
+    .eq("status", "processing");
+  if (error) {
+    log.error("Failed to roll back payment status", { paymentId, error: error.message });
+  }
+}
 
 /**
  * PayFast ITN (Instant Transaction Notification) webhook handler.
@@ -88,15 +104,6 @@ export async function POST(request: NextRequest) {
     }
 
     if (paymentStatus === "COMPLETE") {
-      // Check if already completed — idempotency guard for concurrent retries.
-      if (
-        existingPayment.payfast_payment_id === pfPaymentId &&
-        existingPayment.status === "complete"
-      ) {
-        log.info("Duplicate ITN ignored (payment already complete)", { paymentId: mPaymentId });
-        return NextResponse.json({ success: true, duplicate: true });
-      }
-
       // CAS guard: claim ownership for processing. If another concurrent
       // request wins the race, this returns no rows and we bail.
       const { data: claimedRows } = await supabase
@@ -149,6 +156,7 @@ export async function POST(request: NextRequest) {
               error: entitlementError.message,
               paymentId: mPaymentId,
             });
+            await rollbackPayment(supabase, mPaymentId);
             return NextResponse.json({ error: "Entitlement creation failed" }, { status: 500 });
           }
         }
@@ -172,11 +180,12 @@ export async function POST(request: NextRequest) {
             error: boostError.message,
             paymentId: mPaymentId,
           });
+          await rollbackPayment(supabase, mPaymentId);
           return NextResponse.json({ error: "Boost update failed" }, { status: 500 });
         }
 
         await logAuditEvent({
-          actorId: existingPayment.user_id || "00000000-0000-0000-0000-000000000000",
+          actorId: existingPayment.user_id || SYSTEM_ACTOR_ID,
           actorRole: "seller",
           action: "listing_boosted",
           targetType: "listing",
@@ -207,11 +216,12 @@ export async function POST(request: NextRequest) {
             error: boostError.message,
             paymentId: mPaymentId,
           });
+          await rollbackPayment(supabase, mPaymentId);
           return NextResponse.json({ error: "Boost update failed" }, { status: 500 });
         }
 
         await logAuditEvent({
-          actorId: existingPayment.user_id || "00000000-0000-0000-0000-000000000000",
+          actorId: existingPayment.user_id || SYSTEM_ACTOR_ID,
           actorRole: "seller",
           action: "business_boosted",
           targetType: "business_profile",
@@ -242,11 +252,12 @@ export async function POST(request: NextRequest) {
             error: boostError.message,
             paymentId: mPaymentId,
           });
+          await rollbackPayment(supabase, mPaymentId);
           return NextResponse.json({ error: "Boost update failed" }, { status: 500 });
         }
 
         await logAuditEvent({
-          actorId: existingPayment.user_id || "00000000-0000-0000-0000-000000000000",
+          actorId: existingPayment.user_id || SYSTEM_ACTOR_ID,
           actorRole: "seller",
           action: "storefront_boosted",
           targetType: "storefront",
@@ -279,11 +290,12 @@ export async function POST(request: NextRequest) {
             error: featuredError.message,
             paymentId: mPaymentId,
           });
+          await rollbackPayment(supabase, mPaymentId);
           return NextResponse.json({ error: "Featured update failed" }, { status: 500 });
         }
 
         await logAuditEvent({
-          actorId: existingPayment.user_id || "00000000-0000-0000-0000-000000000000",
+          actorId: existingPayment.user_id || SYSTEM_ACTOR_ID,
           actorRole: "seller",
           action: "listing_featured",
           targetType: "listing",
@@ -314,11 +326,12 @@ export async function POST(request: NextRequest) {
             error: urgentError.message,
             paymentId: mPaymentId,
           });
+          await rollbackPayment(supabase, mPaymentId);
           return NextResponse.json({ error: "Urgent update failed" }, { status: 500 });
         }
 
         await logAuditEvent({
-          actorId: existingPayment.user_id || "00000000-0000-0000-0000-000000000000",
+          actorId: existingPayment.user_id || SYSTEM_ACTOR_ID,
           actorRole: "seller",
           action: "listing_urgent",
           targetType: "listing",
@@ -349,7 +362,7 @@ export async function POST(request: NextRequest) {
         });
       }
       await logAuditEvent({
-        actorId: existingPayment.user_id || "00000000-0000-0000-0000-000000000000",
+        actorId: existingPayment.user_id || SYSTEM_ACTOR_ID,
         actorRole: "seller",
         action: "payment_completed",
         targetType: "payment",

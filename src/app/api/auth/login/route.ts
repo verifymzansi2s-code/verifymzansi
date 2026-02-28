@@ -5,14 +5,6 @@ import { createClient } from "@/lib/supabase/server";
 import { verifyTurnstileToken } from "@/lib/utils/turnstile";
 import { checkRateLimit, getClientIp } from "@/lib/utils/rate-limit";
 
-function getRemoteIp(request: NextRequest): string | undefined {
-  const cfIp = request.headers.get("cf-connecting-ip");
-  if (cfIp) return cfIp.trim();
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (!forwarded) return undefined;
-  return forwarded.split(",")[0]?.trim();
-}
-
 export async function POST(request: NextRequest) {
   if (process.env.NODE_ENV === "production" && !process.env.TURNSTILE_SECRET_KEY) {
     return NextResponse.json({ error: "Authentication temporarily unavailable" }, { status: 503 });
@@ -44,7 +36,7 @@ export async function POST(request: NextRequest) {
   if (process.env.TURNSTILE_SECRET_KEY) {
     const captcha = await verifyTurnstileToken({
       token: parsed.data.turnstileToken,
-      remoteIp: getRemoteIp(request),
+      remoteIp: getClientIp(request),
     });
 
     if (!captcha.success) {

@@ -93,11 +93,13 @@ function createMockAdminClient(overrides: {
             select: vi.fn().mockResolvedValue(updateResult),
           };
           neqChain.neq = vi.fn().mockReturnValue(neqChain);
+          const innerEqResult: Record<string, unknown> = {
+            neq: vi.fn().mockReturnValue(neqChain),
+            // For rollback: .eq("id",...).eq("status","processing")
+            eq: vi.fn().mockResolvedValue({ error: null }),
+          };
           return {
-            eq: vi.fn().mockReturnValue({
-              neq: vi.fn().mockReturnValue(neqChain),
-              // For CANCELLED/FAILED — no .neq chain
-            }),
+            eq: vi.fn().mockReturnValue(innerEqResult),
           };
         }),
       };
