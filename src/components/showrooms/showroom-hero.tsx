@@ -126,12 +126,34 @@ function ShowroomMediaRender({
           loop
           muted={isMuted}
           playsInline
+          preload="none"
           className={className.replace(
             "object-cover",
             "object-cover absolute inset-0 w-full h-full"
           )}
         />
-        <div className="absolute inset-0 z-10 hidden group-hover/video:flex flex-col justify-between p-3 bg-black/20">
+        <div className="absolute inset-0 z-10 flex sm:hidden flex-col justify-between p-3 bg-black/20">
+          <div className="flex justify-end w-full">
+            <button
+              onClick={toggleMute}
+              className="p-2 rounded-full bg-black/50 text-white hover:bg-black/70 backdrop-blur-sm transition-colors mt-8 mr-4"
+              aria-label={isMuted ? "Unmute" : "Mute"}
+            >
+              {isMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+            </button>
+          </div>
+          <div className="flex items-center justify-center flex-1">
+            <button
+              onClick={handleFullscreen}
+              className="flex h-12 w-12 items-center justify-center rounded-full bg-black/60 text-white shadow-lg backdrop-blur-sm transition-transform hover:scale-110 mb-8"
+              aria-label="Open fullscreen"
+            >
+              <Maximize2 className="h-5 w-5" />
+            </button>
+          </div>
+        </div>
+        {/* Desktop: show on hover */}
+        <div className="absolute inset-0 z-10 hidden sm:group-hover/video:flex flex-col justify-between p-3 bg-black/20">
           <div className="flex justify-end w-full">
             <button
               onClick={toggleMute}
@@ -167,6 +189,7 @@ function ShowroomMediaRender({
       className={className}
       width={800}
       height={600}
+      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 80vw, 800px"
     />
   );
 }

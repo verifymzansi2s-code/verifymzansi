@@ -121,6 +121,31 @@ export async function routeRequest(request: NextRequest): Promise<NextResponse> 
   }
 
   // ── Supabase client ───────────────────────────────────────
+
+  // Determine early whether this route needs authentication at all.
+  // Public routes (home, marketplace, terms, etc.) skip the Supabase
+  // getUser() call entirely — saving 100-300 ms on mobile networks.
+  const authRoutes = ["/login", "/register"];
+  const protectedPrefixesAll = [
+    "/dashboard",
+    "/post",
+    "/billing",
+    "/verification",
+    "/admin",
+    "/api/dashboard",
+    "/api/post",
+    "/api/billing",
+    "/api/verification",
+    "/api/admin",
+  ];
+  const needsAuth =
+    protectedPrefixesAll.some((p) => pathname.startsWith(p)) ||
+    authRoutes.some((r) => pathname === r || pathname.startsWith(r + "/"));
+
+  if (!needsAuth) {
+    return NextResponse.next();
+  }
+
   let response = NextResponse.next({
     request: { headers: request.headers },
   });
@@ -181,7 +206,6 @@ export async function routeRequest(request: NextRequest): Promise<NextResponse> 
   }
 
   // ── Auth routes: redirect logged-in (real) users away ────
-  const authRoutes = ["/login", "/register"];
   const isRealUser = user && user.is_anonymous !== true;
   if (isRealUser && authRoutes.some((r) => pathname === r || pathname.startsWith(r + "/"))) {
     return NextResponse.redirect(new URL("/dashboard", request.url));

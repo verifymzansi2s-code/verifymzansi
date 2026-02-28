@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ImagePlus, X, Film, FileWarning } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
@@ -42,22 +42,25 @@ export function MediaUpload({
 }: MediaUploadProps) {
   const [isDragOver, setIsDragOver] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  const [previews, setPreviews] = useState<PreviewItem[]>([]);
   const { toast } = useToast();
 
-  useEffect(() => {
-    const nextPreviews = files.map((file) => ({
-      file,
-      url: URL.createObjectURL(file),
-      isVideo: VIDEO_TYPES.includes(file.type),
-    }));
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setPreviews(nextPreviews);
+  // Derive previews from files — no setState-in-effect needed
+  const previews = useMemo<PreviewItem[]>(
+    () =>
+      files.map((file) => ({
+        file,
+        url: URL.createObjectURL(file),
+        isVideo: VIDEO_TYPES.includes(file.type),
+      })),
+    [files]
+  );
 
+  // Clean up blob URLs when previews change
+  useEffect(() => {
     return () => {
-      nextPreviews.forEach((p) => URL.revokeObjectURL(p.url));
+      previews.forEach((p) => URL.revokeObjectURL(p.url));
     };
-  }, [files]);
+  }, [previews]);
 
   const validateAndAdd = useCallback(
     (incoming: FileList | File[]) => {

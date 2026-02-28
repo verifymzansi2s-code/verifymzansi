@@ -13,8 +13,8 @@
 @layer base {
   /* ── Light Theme (default) ───────────────────────────────── */
   :root {
-    --font-display: "Plus Jakarta Sans", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
-    --font-body: "DM Sans", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    /* Font variables are injected by next/font in layout.tsx.
+       Fallbacks are defined in tailwind.config.ts fontFamily. */
 
     --background: 0 0% 100%;
     --foreground: 30 20% 12%;
@@ -96,7 +96,13 @@
       "calt" 1;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    scroll-behavior: smooth;
+  }
+
+  /* Only use smooth scrolling when the user hasn't opted for reduced motion */
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
   }
 
   body {
@@ -148,8 +154,24 @@
     @apply border-brand-green-400 shadow-trust-verified;
   }
   .trust-card-4 {
-    @apply shadow-trust-premium;
-    border-image: linear-gradient(135deg, #00833e, #ffb81c) 1;
+    @apply shadow-trust-premium border-transparent relative;
+  }
+  .trust-card-4::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: linear-gradient(135deg, #00833e, #ffb81c);
+    -webkit-mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    mask-composite: exclude;
+    pointer-events: none;
   }
 
   /* ── Trust Badge Base ────────────────────────────────────── */
