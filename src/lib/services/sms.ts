@@ -1,11 +1,14 @@
-import AfricasTalking from "africastalking";
 import { z } from "zod";
 import { createLogger } from "@/lib/utils/logger";
 
 const log = createLogger("SMS");
 
 /**
- * Africa's Talking SMS service for South African phone numbers
+ * Africa's Talking SMS service for South African phone numbers.
+ *
+ * Uses the REST API directly via fetch() for edge-runtime compatibility
+ * (the africastalking npm SDK depends on Node.js http/https modules which
+ * are unavailable in Cloudflare Workers / V8 isolates).
  */
 
 const SmsParamsSchema = z.object({
@@ -24,25 +27,22 @@ interface SendSmsResult {
   error?: string;
 }
 
-/**
- * Initialize Africa's Talking client
- */
-function getAfricasTalkingClient() {
-  const apiKey = process.env.AFRICASTALKING_API_KEY;
-  const username = process.env.AFRICASTALKING_USERNAME;
-
-  if (!apiKey || !username) {
-    throw new Error("Africa's Talking credentials not configured");
-  }
-
-  return AfricasTalking({
-    apiKey,
-    username,
-  });
+/** Africa's Talking REST API response shape */
+interface ATSmsResponse {
+  SMSMessageData: {
+    Message: string;
+    Recipients: Array<{
+      number: string;
+      status: string;
+      statusCode: number;
+      messageId: string;
+      cost: string;
+    }>;
+  };
 }
 
 /**
- * Send SMS via Africa's Talking
+ * Send SMS via Africa's Talking REST API (edge-compatible, no SDK required).
  *
  * @param params - SMS parameters (to, message)
  * @returns Result indicating success or failure
@@ -58,16 +58,52 @@ export async function sendSms(params: SendSmsParams): Promise<SendSmsResult> {
 
   try {
     const validatedParams = SmsParamsSchema.parse(params);
-    const client = getAfricasTalkingClient();
-    const sms = client.SMS;
+
+    const apiKey = process.env.AFRICASTALKING_API_KEY;
+    const username = process.env.AFRICASTALKING_USERNAME;
+
+    if (!apiKey || !username) {
+      throw new Error("Africa's Talking credentials not configured");
+    }
+
+    // Sandbox uses a different host
+    const isSandbox = username.toLowerCase() === "sandbox";
+    const baseUrl = isSandbox
+      ? "https://api.sandbox.africastalking.com"
+      : "https://api.africastalking.com";
+
+    const recipients = Array.isArray(validatedParams.to)
+      ? validatedParams.to
+      : [validatedParams.to];
 
     const senderId = process.env.AFRICASTALKING_SENDER_ID;
 
-    const result = await sms.send({
-      to: Array.isArray(validatedParams.to) ? validatedParams.to : [validatedParams.to],
-      message: validatedParams.message,
-      from: senderId, // Your registered sender ID (optional)
+    // Build URL-encoded form body
+    const formData = new URLSearchParams();
+    formData.set("username", username);
+    formData.set("to", recipients.join(","));
+    formData.set("message", validatedParams.message);
+    if (senderId) {
+      formData.set("from", senderId);
+    }
+
+    const response = await fetch(`${baseUrl}/version1/messaging`, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/x-www-form-urlencoded",
+        apiKey: apiKey,
+      },
+      body: formData.toString(),
     });
+
+    if (!response.ok) {
+      const text = await response.text().catch(() => "");
+      log.error("Africa's Talking HTTP error", { status: response.status, body: text });
+      return { success: false, error: `HTTP ${response.status}: ${text}` };
+    }
+
+    const result: ATSmsResponse = await response.json();
 
     log.info("Africa's Talking response received", {
       recipientCount: result.SMSMessageData?.Recipients?.length ?? 0,
@@ -75,26 +111,24 @@ export async function sendSms(params: SendSmsParams): Promise<SendSmsResult> {
 
     // Check if message was sent successfully
     if (result.SMSMessageData?.Recipients) {
-      const recipients = result.SMSMessageData.Recipients;
+      const atRecipients = result.SMSMessageData.Recipients;
 
-      if (recipients.length === 0) {
+      if (atRecipients.length === 0) {
         return { success: false, error: "No recipients in SMS response" };
       }
 
       // Check ALL recipients, not just the first one
-      const failed = recipients.filter((r: { statusCode: number }) => r.statusCode !== 101);
+      const failed = atRecipients.filter((r) => r.statusCode !== 101);
       if (failed.length > 0) {
-        const firstFailed = failed[0] as { status?: string };
         return {
           success: false,
-          error: firstFailed.status || `${failed.length} of ${recipients.length} recipients failed`,
+          error: failed[0].status || `${failed.length} of ${atRecipients.length} recipients failed`,
         };
       }
 
-      const firstRecipient = recipients[0] as { messageId?: string };
       return {
         success: true,
-        messageId: firstRecipient.messageId,
+        messageId: atRecipients[0].messageId,
       };
     }
 
