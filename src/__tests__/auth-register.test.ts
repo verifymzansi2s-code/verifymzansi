@@ -43,6 +43,7 @@ describe("POST /api/auth/register", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     delete process.env.TURNSTILE_SECRET_KEY;
+    delete process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
   });
 
   it("returns 400 for invalid JSON", async () => {
@@ -79,6 +80,7 @@ describe("POST /api/auth/register", () => {
 
   it("validates Turnstile when configured", async () => {
     process.env.TURNSTILE_SECRET_KEY = "secret";
+    process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY = "site-key";
     mockVerifyTurnstile.mockResolvedValue({ success: true });
     const mockSignUp = vi.fn().mockResolvedValue({ data: { user: { id: "u1" } }, error: null });
     mockCreateClient.mockResolvedValue({ auth: { signUp: mockSignUp } });
@@ -92,6 +94,7 @@ describe("POST /api/auth/register", () => {
 
   it("rejects failed Turnstile verification", async () => {
     process.env.TURNSTILE_SECRET_KEY = "secret";
+    process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY = "site-key";
     mockVerifyTurnstile.mockResolvedValue({ success: false, error: "Bot detected" });
 
     const res = await POST(createRequest(validBody));

@@ -19,6 +19,14 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Registration temporarily unavailable" }, { status: 503 });
   }
 
+  // Turnstile is only fully operational when BOTH the server secret key AND
+  // the client site key are configured.  When the site key is missing, the
+  // client widget cannot render a real challenge and falls back to a dev-bypass
+  // token that Cloudflare will always reject with "invalid-input-response".
+  const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+  const turnstileFullyConfigured =
+    !!process.env.TURNSTILE_SECRET_KEY && !!siteKey && siteKey !== "dummy_site_key";
+
   // Rate limit by client IP
   const ip = getClientIp(request);
   const rateCheck = await checkRateLimit({ key: ip, action: "auth:register" });
@@ -42,7 +50,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  if (process.env.TURNSTILE_SECRET_KEY) {
+  if (turnstileFullyConfigured) {
     const captcha = await verifyTurnstileToken({
       token: parsed.data.turnstileToken,
       remoteIp: getClientIp(request),
@@ -54,6 +62,10 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+  } else if (process.env.TURNSTILE_SECRET_KEY) {
+    log.warn(
+      "Turnstile secret key is set but NEXT_PUBLIC_TURNSTILE_SITE_KEY is missing — skipping CAPTCHA verification"
+    );
   }
 
   const supabase = await createClient();

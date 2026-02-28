@@ -4,6 +4,9 @@ import { loginSchema } from "@/lib/validations/auth";
 import { createClient } from "@/lib/supabase/server";
 import { verifyTurnstileToken } from "@/lib/utils/turnstile";
 import { checkRateLimit, getClientIp } from "@/lib/utils/rate-limit";
+import { createLogger } from "@/lib/utils/logger";
+
+const log = createLogger("Login");
 
 export async function POST(request: NextRequest) {
   const isPlaywrightTestMode = process.env.PLAYWRIGHT_TEST_MODE === "1";
@@ -14,6 +17,10 @@ export async function POST(request: NextRequest) {
   ) {
     return NextResponse.json({ error: "Authentication temporarily unavailable" }, { status: 503 });
   }
+
+  const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+  const turnstileFullyConfigured =
+    !!process.env.TURNSTILE_SECRET_KEY && !!siteKey && siteKey !== "dummy_site_key";
 
   // Rate limit by client IP
   const ip = getClientIp(request);
@@ -38,7 +45,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  if (process.env.TURNSTILE_SECRET_KEY) {
+  if (turnstileFullyConfigured) {
     const captcha = await verifyTurnstileToken({
       token: parsed.data.turnstileToken,
       remoteIp: getClientIp(request),
@@ -50,6 +57,10 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+  } else if (process.env.TURNSTILE_SECRET_KEY) {
+    log.warn(
+      "Turnstile secret key is set but NEXT_PUBLIC_TURNSTILE_SITE_KEY is missing — skipping CAPTCHA verification"
+    );
   }
 
   const supabase = await createClient();
