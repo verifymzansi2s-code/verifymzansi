@@ -71,8 +71,16 @@ test.use({ trace: "on" });
 // ============================================================
 // SECTION 1: Registration Flow
 // ============================================================
+const isPlaceholderSupabase =
+  !process.env.NEXT_PUBLIC_SUPABASE_URL ||
+  process.env.NEXT_PUBLIC_SUPABASE_URL.includes("placeholder");
+
 test.describe.serial("Registration Flow", () => {
   test("TC01 — Register happy path", async ({ page }) => {
+    test.skip(
+      isPlaceholderSupabase,
+      "Requires real Supabase — skipped with placeholder credentials"
+    );
     setupPageListeners(page);
     registeredEmail = freshEmail();
 
@@ -135,6 +143,10 @@ test.describe.serial("Registration Flow", () => {
 
   test("TC02 — Register duplicate email (anti-enumeration)", async ({ page }) => {
     setupPageListeners(page);
+    test.skip(
+      isPlaceholderSupabase,
+      "Requires real Supabase — skipped with placeholder credentials"
+    );
     test.skip(!registeredEmail, "TC01 must run first to set registeredEmail");
 
     await page.goto("/register");
@@ -534,6 +546,7 @@ test.describe("Turnstile Timeout", () => {
 
     await page.goto("/login");
 
+    test.slow(); // This test intentionally waits for a timeout
     // Wait 11 seconds WITHOUT clicking turnstile bypass
     await page.waitForTimeout(11000);
 

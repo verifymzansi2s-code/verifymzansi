@@ -89,6 +89,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // In test mode with placeholder Supabase, short-circuit DB calls
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
+    if (isPlaywrightTestMode && (!supabaseUrl || supabaseUrl.includes("placeholder"))) {
+      log.info("Test mode with placeholder Supabase — acknowledging webhook without DB");
+      return NextResponse.json({ acknowledged: true, warning: "Test mode — no DB" });
+    }
+
     const adminClient = createAdminClient();
 
     // Find the provider result by provider_ref

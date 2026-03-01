@@ -7,7 +7,7 @@ test.describe("Platform Smoke", () => {
 
     await page.goto("/login");
     await expect(page.getByLabel(/email/i)).toBeVisible();
-    await expect(page.getByLabel(/^password$/i)).toBeVisible();
+    await expect(page.locator('input[type="password"]')).toBeVisible();
 
     await page.goto("/pricing");
     await expect(

@@ -22,10 +22,9 @@ const publicPages = [
 
 test.describe("Accessibility (axe-core WCAG 2.1 AA)", () => {
   for (const page of publicPages) {
-    test(`${page.name} has no critical a11y violations`, async ({
-      page: pw,
-    }) => {
-      await pw.goto(page.path, { waitUntil: "networkidle" });
+    test(`${page.name} has no critical a11y violations`, async ({ page: pw }) => {
+      await pw.goto(page.path, { waitUntil: "domcontentloaded" });
+      await pw.locator("main").first().waitFor({ state: "visible" });
 
       const results = await new AxeBuilder({ page: pw })
         .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
@@ -33,13 +32,9 @@ test.describe("Accessibility (axe-core WCAG 2.1 AA)", () => {
 
       // Log violations for debugging
       if (results.violations.length > 0) {
-        console.log(
-          `${page.name}: ${results.violations.length} a11y violations`
-        );
+        console.warn(`${page.name}: ${results.violations.length} a11y violations`);
         for (const v of results.violations) {
-          console.log(
-            `  [${v.impact}] ${v.id}: ${v.description} (${v.nodes.length} instances)`
-          );
+          console.warn(`  [${v.impact}] ${v.id}: ${v.description} (${v.nodes.length} instances)`);
         }
       }
 
