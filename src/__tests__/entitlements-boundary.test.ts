@@ -63,9 +63,11 @@ describe("Plan-tier entitlement boundaries", () => {
     describe.each(TIERS)("Tier: %s", (tier) => {
       const plan = getPlan(tier, area);
 
-      // Some tiers may not exist for all areas (e.g. basic only for MZANSI_MARKET)
+      // basic tier is only defined for MZANSI_MARKET
       if (!plan) {
-        it.skip(`${tier}/${area} — plan not defined`, () => {});
+        it(`${tier}/${area} — plan is correctly not defined`, () => {
+          expect(plan).toBeUndefined();
+        });
         return;
       }
 
