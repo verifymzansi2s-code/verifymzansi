@@ -216,7 +216,7 @@ describe("buildPayFastCheckoutUrl", () => {
     vi.clearAllMocks();
     envMap.NODE_ENV = "test";
     envMap.PAYFAST_SANDBOX = "false";
-    envMap.PAYFAST_PASSPHRASE = "test-passphrase";
+    envMap.PAYFAST_PASSPHRASE = "test-passphrase"; // secret-scan: allow (test-only mock value)
   });
 
   it("builds a valid URL with required fields", () => {
