@@ -167,6 +167,25 @@ export default function CreateBusinessAdPage() {
         return;
       }
 
+      // Mark free post as used if no active paid entitlement
+      const { data: activeEnt } = await supabase
+        .from("entitlements")
+        .select("id")
+        .eq("user_id", user.id)
+        .eq("area", "BUSINESS_ADS")
+        .eq("status", "active")
+        .limit(1)
+        .maybeSingle();
+
+      if (!activeEnt) {
+        await supabase
+          .from("free_posts_used")
+          .upsert(
+            { user_id: user.id, area: "BUSINESS_ADS" as const },
+            { onConflict: "user_id,area" }
+          );
+      }
+
       toast({ title: "Business ad submitted for review!" });
       router.push("/dashboard/business-profiles");
     } catch (e: unknown) {

@@ -229,11 +229,25 @@ export const PAY_PER_POST = {
   "30_days": 3000,
 } as const;
 
-/* ── Trial Config ────────────────────────────────────────── */
+/* ── Trial Config (deprecated — use FREE_POST_CONFIG) ───── */
 export const TRIAL_CONFIG = {
-  durationDays: 14,
+  durationDays: 30,
   tier: "starter" as PlanTier,
-  maxListings: 2,
+  maxListings: 1,
+} as const;
+
+/* ── Free Post Config ────────────────────────────────────── */
+/**
+ * One-time free post per marketplace area.
+ * Each account gets exactly 1 free post in each area.
+ * Once used, the free option disappears permanently for that area.
+ */
+export const FREE_POST_CONFIG = {
+  durationDays: 30,
+  maxPhotos: 5,
+  maxVideos: 1,
+  videoAllowed: true,
+  maxAllowed: 1, // 1 post per area
 } as const;
 
 /**

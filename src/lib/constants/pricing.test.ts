@@ -4,6 +4,7 @@ import {
   ADDON_PRICES,
   PAY_PER_POST,
   TRIAL_CONFIG,
+  FREE_POST_CONFIG,
   getPlansForArea,
   getPlan,
   type PlanDefinition,
@@ -63,9 +64,17 @@ describe("pricing constants", () => {
   });
 
   it("defines trial config", () => {
-    expect(TRIAL_CONFIG.durationDays).toBe(14);
+    expect(TRIAL_CONFIG.durationDays).toBe(30);
     expect(TRIAL_CONFIG.tier).toBe("starter");
     expect(TRIAL_CONFIG.maxListings).toBeGreaterThan(0);
+  });
+
+  it("defines free post config", () => {
+    expect(FREE_POST_CONFIG.durationDays).toBe(30);
+    expect(FREE_POST_CONFIG.maxPhotos).toBe(5);
+    expect(FREE_POST_CONFIG.maxVideos).toBe(1);
+    expect(FREE_POST_CONFIG.videoAllowed).toBe(true);
+    expect(FREE_POST_CONFIG.maxAllowed).toBe(1);
   });
 });
 

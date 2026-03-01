@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
 import { PageHeader } from "@/components/layout/page-header";
-import { PLANS, TRIAL_CONFIG, type PlanDefinition } from "@/lib/constants/pricing";
+import { PLANS, FREE_POST_CONFIG, type PlanDefinition } from "@/lib/constants/pricing";
 
 export const metadata = {
   title: "Pricing | VerifyMzansi",
@@ -106,7 +106,7 @@ export default function PricingPage() {
         <div className="container-page py-10 space-y-12">
           <PageHeader
             title="Pricing"
-            description={`Start with a ${TRIAL_CONFIG.durationDays}-day free trial — no credit card required. Then choose the plan that fits your selling needs. All plans include verification and trust badges.`}
+            description={`Get 1 free post per area — ${FREE_POST_CONFIG.maxPhotos} photos, ${FREE_POST_CONFIG.maxVideos} video, visible for ${FREE_POST_CONFIG.durationDays} days. No credit card required. Then choose the plan that fits your selling needs. All plans include verification and trust badges.`}
             breadcrumbs={[{ label: "Pricing" }]}
           />
 

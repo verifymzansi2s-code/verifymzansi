@@ -218,6 +218,25 @@ export default function CreateMallShopPage() {
         return;
       }
 
+      // Mark free post as used if no active paid entitlement
+      const { data: activeEnt } = await supabase
+        .from("entitlements")
+        .select("id")
+        .eq("user_id", user.id)
+        .eq("area", "MALL_SHOPS")
+        .eq("status", "active")
+        .limit(1)
+        .maybeSingle();
+
+      if (!activeEnt) {
+        await supabase
+          .from("free_posts_used")
+          .upsert(
+            { user_id: user.id, area: "MALL_SHOPS" as const },
+            { onConflict: "user_id,area" }
+          );
+      }
+
       toast({ title: "Mall shop submitted for review!" });
       router.push("/dashboard/storefronts");
     } catch (e: unknown) {

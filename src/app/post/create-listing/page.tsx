@@ -239,6 +239,25 @@ export default function CreateListingPage() {
         return;
       }
 
+      // Mark free post as used if no active paid entitlement
+      const { data: activeEnt } = await supabase
+        .from("entitlements")
+        .select("id")
+        .eq("user_id", user.id)
+        .eq("area", "MZANSI_MARKET")
+        .eq("status", "active")
+        .limit(1)
+        .maybeSingle();
+
+      if (!activeEnt) {
+        await supabase
+          .from("free_posts_used")
+          .upsert(
+            { user_id: user.id, area: "MZANSI_MARKET" as const },
+            { onConflict: "user_id,area" }
+          );
+      }
+
       toast({ title: "Listing submitted for review!" });
       router.push("/dashboard/listings");
     } catch (err: unknown) {

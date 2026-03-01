@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { PLANS, TRIAL_CONFIG, type PlanDefinition } from "@/lib/constants/pricing";
+import { PLANS, FREE_POST_CONFIG, type PlanDefinition } from "@/lib/constants/pricing";
 import { SubscribeButton } from "@/components/billing/subscribe-button";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
@@ -34,7 +34,7 @@ export default function BillingPage() {
             </p>
           </div>
 
-          {/* Free Trial Banner - Simplified */}
+          {/* Free Post Banner */}
           <div className="max-w-4xl mx-auto">
             <Card className="border-brand-green/30 bg-gradient-to-br from-brand-green/10 via-background to-brand-green/5 overflow-hidden">
               <div className="flex flex-col sm:flex-row items-center justify-between p-6 sm:p-8 gap-6 text-center sm:text-left">
@@ -43,10 +43,11 @@ export default function BillingPage() {
                     <Gift className="w-3 h-3 mr-1 inline-block" /> New Sellers
                   </Badge>
                   <h2 className="font-display text-2xl sm:text-3xl font-bold">
-                    Start your {TRIAL_CONFIG.durationDays}-day free trial
+                    1 Free Post per area — {FREE_POST_CONFIG.durationDays} days
                   </h2>
                   <p className="text-muted-foreground text-lg">
-                    Full verification badge. No credit card required.
+                    {FREE_POST_CONFIG.maxPhotos} photos &bull; {FREE_POST_CONFIG.maxVideos} video
+                    &bull; Full verification badge. No credit card required.
                   </p>
                 </div>
                 <Button
@@ -55,7 +56,7 @@ export default function BillingPage() {
                   className="bg-brand-green hover:bg-brand-green/90 text-white font-semibold shadow-lg whitespace-nowrap"
                 >
                   <Link href="/register">
-                    Start Free Trial <ArrowRight className="ml-2 h-4 w-4" />
+                    Get Started Free <ArrowRight className="ml-2 h-4 w-4" />
                   </Link>
                 </Button>
               </div>

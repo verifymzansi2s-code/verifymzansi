@@ -7,7 +7,6 @@ import {
   AlertTriangle,
   ArrowRight,
   Loader2,
-  Clock,
   Sparkles,
   Check,
   X,
@@ -23,7 +22,12 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { createClient } from "@/lib/supabase/client";
 import { toast } from "@/hooks/use-toast";
-import { PLANS, TRIAL_CONFIG, type PlanDefinition } from "@/lib/constants/pricing";
+import {
+  PLANS,
+  TRIAL_CONFIG,
+  FREE_POST_CONFIG,
+  type PlanDefinition,
+} from "@/lib/constants/pricing";
 import { getEntitlements } from "@/lib/services/entitlements";
 import type { MarketplaceArea, PlanTier } from "@/types/enums";
 
@@ -36,6 +40,7 @@ interface PlanInfo {
   tier: PlanTier | "free";
   isTrial: boolean;
   trialDaysLeft: number;
+  freePostAvailable: boolean;
   currentCount: number;
   maxAllowed: number;
   maxPhotos: number;
@@ -259,17 +264,22 @@ export function PlanGate({ area, children }: PlanGateProps) {
           .maybeSingle();
 
         const tier = (entitlement?.tier as PlanTier) || null;
-        const createdAt = new Date(profile.created_at);
-        const now = new Date();
-        const daysSinceCreation = Math.floor(
-          (now.getTime() - createdAt.getTime()) / (1000 * 60 * 60 * 24)
-        );
 
-        // Check if on trial: either has a trial entitlement, or no entitlement but within trial window
-        const isTrialEntitlement = entitlement?.type === "trial";
-        const isWithinTrialWindow = !entitlement && daysSinceCreation < TRIAL_CONFIG.durationDays;
-        const isTrial = isTrialEntitlement || isWithinTrialWindow;
-        const trialDaysLeft = isTrial ? TRIAL_CONFIG.durationDays - daysSinceCreation : 0;
+        // Check if the user has already used their one-time free post for this area
+        const { data: freePostRow } = await supabase
+          .from("free_posts_used")
+          .select("id")
+          .eq("user_id", user.id)
+          .eq("area", area)
+          .maybeSingle();
+
+        const freePostUsed = !!freePostRow;
+        // Free post is available if no paid entitlement AND not yet used
+        const freePostAvailable = !entitlement && !freePostUsed;
+
+        // Legacy trial compat: treat free-post-available as "trial" for rendering
+        const isTrial = freePostAvailable;
+        const trialDaysLeft = freePostAvailable ? FREE_POST_CONFIG.durationDays : 0;
 
         // Count existing items for this area
         const table = AREA_COUNT_TABLES[area];
@@ -285,18 +295,31 @@ export function PlanGate({ area, children }: PlanGateProps) {
         const effectiveTier: PlanTier = tier || TRIAL_CONFIG.tier;
         const ent = getEntitlements(effectiveTier, area);
 
-        // For trial users, use trial-specific limits
-        const maxAllowed = isTrial ? TRIAL_CONFIG.maxListings : tier ? ent.maxAllowed : 0;
-        const maxPhotos = isTrial ? 3 : tier ? ent.maxPhotos : 3;
+        // For free-post users, use free-post-specific limits
+        const maxAllowed = freePostAvailable
+          ? FREE_POST_CONFIG.maxAllowed
+          : tier
+            ? ent.maxAllowed
+            : 0;
+        const maxPhotos = freePostAvailable
+          ? FREE_POST_CONFIG.maxPhotos
+          : tier
+            ? ent.maxPhotos
+            : FREE_POST_CONFIG.maxPhotos;
 
         setPlanInfo({
           tier: tier || "free",
           isTrial,
           trialDaysLeft,
+          freePostAvailable,
           currentCount,
           maxAllowed,
           maxPhotos,
-          videoAllowed: tier ? ent.videoAllowed : false,
+          videoAllowed: freePostAvailable
+            ? FREE_POST_CONFIG.videoAllowed
+            : tier
+              ? ent.videoAllowed
+              : false,
         });
       } catch {
         setError("failed");
@@ -443,9 +466,8 @@ export function PlanGate({ area, children }: PlanGateProps) {
             <h2 className="font-display text-xl font-bold">Choose Your Plan to Start Posting</h2>
           </div>
           <p className="text-white/80 text-sm max-w-xl">
-            Your free trial has ended. Select a plan below to continue posting on{" "}
-            {AREA_LABELS[area]}. Your plan determines how many photos, videos, and listings you can
-            use.
+            You&apos;ve used your free post for {AREA_LABELS[area]}. Select a plan below to continue
+            posting. Your plan determines how many photos, videos, and listings you can use.
           </p>
         </div>
 
@@ -494,7 +516,7 @@ export function PlanGate({ area, children }: PlanGateProps) {
                   </strong>{" "}
                   {AREA_ITEM_LABELS[area]} on your{" "}
                   <Badge variant="outline" className="capitalize mx-1 text-xs">
-                    {planInfo.isTrial ? "Free Trial" : planInfo.tier}
+                    {planInfo.isTrial ? "Free Post" : planInfo.tier}
                   </Badge>{" "}
                   plan. Upgrade to post more and unlock premium features.
                 </p>
@@ -599,15 +621,15 @@ function PlanPickerWithTrial({
   if (showForm) {
     return (
       <div className="space-y-4">
-        {/* Trial status bar */}
+        {/* Free post status bar */}
         <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/50 px-4 py-3">
           <Badge className={AREA_COLORS[area]}>{AREA_LABELS[area]}</Badge>
 
           <div className="flex items-center gap-1.5 text-sm">
-            <Clock className="h-3.5 w-3.5 text-amber-500" />
+            <Sparkles className="h-3.5 w-3.5 text-amber-500" />
             <span className="text-amber-600 dark:text-amber-400 font-medium">
-              Free Trial — {planInfo.trialDaysLeft} day
-              {planInfo.trialDaysLeft !== 1 ? "s" : ""} left
+              Free Post — {FREE_POST_CONFIG.durationDays} days • {FREE_POST_CONFIG.maxPhotos} photos
+              • {FREE_POST_CONFIG.maxVideos} video
             </span>
           </div>
 
@@ -615,6 +637,9 @@ function PlanPickerWithTrial({
             <span className="flex items-center gap-1">
               <Camera className="h-3.5 w-3.5" />
               {planInfo.maxPhotos} photos
+            </span>
+            <span className="flex items-center gap-1 text-brand-green">
+              <Video className="h-3.5 w-3.5" />1 video
             </span>
             <span>
               {planInfo.currentCount}/{planInfo.maxAllowed} {AREA_ITEM_LABELS[area]} used
@@ -629,7 +654,7 @@ function PlanPickerWithTrial({
 
   return (
     <div className="space-y-8">
-      {/* Header + Free Trial Combined */}
+      {/* Header + Free Post Combined */}
       {planInfo.isTrial ? (
         <div className="bg-gradient-to-r from-brand-green to-emerald-600 rounded-xl p-6 text-white shadow-lg relative overflow-hidden">
           <div className="absolute top-0 right-0 p-4 opacity-10 pointer-events-none">
@@ -647,17 +672,16 @@ function PlanPickerWithTrial({
                     variant="outline"
                     className="text-xs font-normal border-white/30 text-white bg-white/10"
                   >
-                    Recommended
+                    One-Time Offer
                   </Badge>
                   <p className="font-medium text-amber-200">
-                    Free Trial Included — {planInfo.trialDaysLeft} day
-                    {planInfo.trialDaysLeft !== 1 ? "s" : ""} remaining
+                    1 Free Post Included — {FREE_POST_CONFIG.durationDays} days visibility
                   </p>
                 </div>
                 <p className="text-white/80 text-sm max-w-xl">
-                  Start posting for free. {planInfo.maxPhotos} photos per post •{" "}
-                  {planInfo.maxAllowed - planInfo.currentCount} {AREA_ITEM_LABELS[area]} remaining •
-                  No video uploads
+                  Post once for free. {FREE_POST_CONFIG.maxPhotos} photos •{" "}
+                  {FREE_POST_CONFIG.maxVideos} video • {FREE_POST_CONFIG.durationDays} days • This
+                  offer can only be used once per area
                 </p>
               </div>
             </div>
@@ -666,7 +690,7 @@ function PlanPickerWithTrial({
               onClick={() => setShowForm(true)}
             >
               <ArrowRight className="h-4 w-4" />
-              Continue with Free Trial
+              Use Your Free Post
             </Button>
           </div>
         </div>
@@ -746,8 +770,16 @@ export function usePlanMaxPhotos(area: MarketplaceArea): number {
           const ent = getEntitlements(tier, area);
           setMaxPhotos(ent.maxPhotos);
         } else {
-          // Trial or free — 3 photos
-          setMaxPhotos(3);
+          // Check if free post is still available
+          const { data: freePostRow } = await supabase
+            .from("free_posts_used")
+            .select("id")
+            .eq("user_id", user.id)
+            .eq("area", area)
+            .maybeSingle();
+
+          // Free post available → 5 photos, otherwise default 5
+          setMaxPhotos(freePostRow ? FREE_POST_CONFIG.maxPhotos : FREE_POST_CONFIG.maxPhotos);
         }
       } catch {
         // Keep default
@@ -791,8 +823,16 @@ export function usePlanVideoAllowed(area: MarketplaceArea): boolean {
           const ent = getEntitlements(tier, area);
           setVideoAllowed(ent.videoAllowed);
         } else {
-          // Trial or free — no video
-          setVideoAllowed(false);
+          // Check if free post is still available (not yet used)
+          const { data: freePostRow } = await supabase
+            .from("free_posts_used")
+            .select("id")
+            .eq("user_id", user.id)
+            .eq("area", area)
+            .maybeSingle();
+
+          // Free post includes video; if already used → no video without a plan
+          setVideoAllowed(!freePostRow);
         }
       } catch {
         // Keep default

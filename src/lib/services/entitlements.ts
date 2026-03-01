@@ -20,10 +20,10 @@ export interface Entitlements {
 }
 
 const FREE_ENTITLEMENTS: Entitlements = {
-  maxAllowed: 2,
-  maxPhotos: 3,
-  maxPostsPerMonth: 2,
-  videoAllowed: false,
+  maxAllowed: 1,
+  maxPhotos: 5,
+  maxPostsPerMonth: 1,
+  videoAllowed: true,
   boostAllowed: false,
   featuredAllowed: false,
   urgentAllowed: false,
