@@ -16,8 +16,7 @@ const nextConfig = {
     NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL || "https://verifymzansi.com",
     NEXT_PUBLIC_TURNSTILE_SITE_KEY:
       process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || "0x4AAAAAACio3rXKPmro4jAYN7aVHXTDZnQ",
-    NEXT_PUBLIC_MEDIA_URL:
-      process.env.NEXT_PUBLIC_MEDIA_URL || "https://media.verifymzansi.co.za",
+    NEXT_PUBLIC_MEDIA_URL: process.env.NEXT_PUBLIC_MEDIA_URL || "https://media.verifymzansi.co.za",
   },
   images: {
     remotePatterns: [
