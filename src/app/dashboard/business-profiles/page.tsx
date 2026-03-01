@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { Briefcase, Plus, Eye, Edit } from "lucide-react";
+import { Briefcase, Plus, Eye, Edit, XCircle } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -76,6 +76,17 @@ export default async function BusinessProfilesPage() {
                 {biz.tagline && <p className="text-sm text-muted-foreground">{biz.tagline}</p>}
               </CardHeader>
               <CardContent className="pt-0">
+                {biz.status === "rejected" && (
+                  <div className="flex items-start gap-2 p-3 mb-3 rounded-md bg-destructive/10 border border-destructive/20">
+                    <XCircle className="h-4 w-4 text-destructive mt-0.5 flex-shrink-0" />
+                    <div className="text-sm">
+                      <p className="font-medium text-destructive">Rejected</p>
+                      <p className="text-muted-foreground mt-0.5">
+                        {biz.status_reason || "No specific reason was provided."}
+                      </p>
+                    </div>
+                  </div>
+                )}
                 <div className="flex items-center gap-2">
                   <BoostButton
                     listingId={biz.id}

@@ -68,9 +68,16 @@ export async function POST(request: Request) {
 
     const newStatus = decision === "approve" ? "live" : "rejected";
 
+    const updatePayload: Record<string, unknown> = { status: newStatus };
+    if (decision === "reject" && reason) {
+      updatePayload.status_reason = reason;
+    } else if (decision === "approve") {
+      updatePayload.status_reason = null;
+    }
+
     const { data: updatedRows, error: updateError } = await admin
       .from(table)
-      .update({ status: newStatus })
+      .update(updatePayload)
       .eq("id", itemId)
       .select("id");
 

@@ -4,16 +4,21 @@ import { z } from "zod";
  * Zod schemas for admin API route input validation
  */
 
-export const adminContentDecideSchema = z.object({
-  itemId: z.string().uuid("itemId must be a valid UUID"),
-  area: z.enum(["MZANSI_MARKET", "BUSINESS_ADS", "MALL_SHOPS"], {
-    message: "area must be MZANSI_MARKET, BUSINESS_ADS, or MALL_SHOPS",
-  }),
-  decision: z.enum(["approve", "reject"], {
-    message: "decision must be approve or reject",
-  }),
-  reason: z.string().max(500).optional(),
-});
+export const adminContentDecideSchema = z
+  .object({
+    itemId: z.string().uuid("itemId must be a valid UUID"),
+    area: z.enum(["MZANSI_MARKET", "BUSINESS_ADS", "MALL_SHOPS"], {
+      message: "area must be MZANSI_MARKET, BUSINESS_ADS, or MALL_SHOPS",
+    }),
+    decision: z.enum(["approve", "reject"], {
+      message: "decision must be approve or reject",
+    }),
+    reason: z.string().max(500).optional(),
+  })
+  .refine((data) => data.decision === "approve" || (data.reason && data.reason.trim().length > 0), {
+    message: "A reason is required when rejecting content",
+    path: ["reason"],
+  });
 
 export const adminVerificationDecideSchema = z
   .object({

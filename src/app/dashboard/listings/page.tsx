@@ -2,7 +2,7 @@ import React from "react";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { Plus, Eye, Pencil } from "lucide-react";
+import { Plus, Eye, Pencil, XCircle } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -49,6 +49,7 @@ export default async function ListingsPage() {
     boost_until?: string | null;
     featured_until?: string | null;
     urgent_until?: string | null;
+    status_reason?: string | null;
   };
 
   let listings: BaseListing[] = [];
@@ -66,6 +67,7 @@ export default async function ListingsPage() {
     (l) => l.status === "pending_review" || l.status === "pending_moderation"
   );
   const expired = listings.filter((l) => l.status === "expired" || l.status === "sold");
+  const rejected = listings.filter((l) => l.status === "rejected");
 
   const [mzansiTier, businessTier, mallTier] = await Promise.all([
     getActivePlanTierForArea(user.id, "MZANSI_MARKET"),
@@ -98,6 +100,9 @@ export default async function ListingsPage() {
         <TabsList>
           <TabsTrigger value="active">Active ({active.length})</TabsTrigger>
           <TabsTrigger value="pending">Pending ({pending.length})</TabsTrigger>
+          <TabsTrigger value="rejected">
+            Rejected{rejected.length > 0 ? ` (${rejected.length})` : ""}
+          </TabsTrigger>
           <TabsTrigger value="expired">Expired ({expired.length})</TabsTrigger>
         </TabsList>
 
@@ -106,6 +111,9 @@ export default async function ListingsPage() {
         </TabsContent>
         <TabsContent value="pending" className="mt-4">
           <ListingList listings={pending} planTiers={planTiers} />
+        </TabsContent>
+        <TabsContent value="rejected" className="mt-4">
+          <RejectedListingList listings={rejected} />
         </TabsContent>
         <TabsContent value="expired" className="mt-4">
           <ListingList listings={expired} planTiers={planTiers} />
@@ -129,7 +137,99 @@ type BaseListing = {
   boost_until?: string | null;
   featured_until?: string | null;
   urgent_until?: string | null;
+  status_reason?: string | null;
 };
+
+function RejectedListingList({ listings }: { listings: BaseListing[] }) {
+  if (!listings.length) {
+    return (
+      <div className="text-center py-12 text-muted-foreground">
+        <p>No rejected listings.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      {listings.map((listing) => (
+        <Card key={listing.id} className="border-destructive/30">
+          <CardContent className="flex flex-col gap-3 py-4">
+            <div className="flex items-center gap-4">
+              {/* Thumbnail */}
+              <div className="w-16 h-16 rounded-lg bg-warm-100 dark:bg-warm-800 overflow-hidden flex-shrink-0 opacity-60">
+                {listing.photos?.[0] ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={normalizeMediaUrl(listing.photos[0])}
+                    alt={listing.title || "Listing thumbnail"}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <div className="flex items-center justify-center h-full text-xs text-warm-400">
+                    No img
+                  </div>
+                )}
+              </div>
+
+              {/* Details */}
+              <div className="flex-1 min-w-0">
+                <h3 className="font-medium text-sm truncate">{listing.title}</h3>
+                <p className="text-sm font-bold text-brand-green">
+                  {formatZAR(listing.price_cents || 0)}
+                </p>
+                <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
+                  <span>{listing.category}</span>
+                  <span>&middot;</span>
+                  <span>{formatRelativeTime(listing.created_at || new Date().toISOString())}</span>
+                  <span>&middot;</span>
+                  <Badge variant="destructive" className="text-[10px]">
+                    Rejected
+                  </Badge>
+                </div>
+              </div>
+
+              {/* Edit action */}
+              <div className="flex items-center gap-1">
+                <Button asChild variant="ghost" size="icon" className="h-8 w-8">
+                  <Link
+                    href={
+                      listing.area === "BUSINESS_ADS"
+                        ? `/post/edit-business-ad/${listing.id}`
+                        : listing.area === "MALL_SHOPS"
+                          ? `/post/edit-mall-shop/${listing.id}`
+                          : `/post/edit-listing/${listing.id}`
+                    }
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </Link>
+                </Button>
+              </div>
+            </div>
+
+            {/* Rejection reason banner */}
+            {listing.status_reason && (
+              <div className="flex items-start gap-2 p-3 rounded-md bg-destructive/10 border border-destructive/20">
+                <XCircle className="h-4 w-4 text-destructive mt-0.5 flex-shrink-0" />
+                <div className="text-sm">
+                  <p className="font-medium text-destructive">Reason for rejection</p>
+                  <p className="text-muted-foreground mt-0.5">{listing.status_reason}</p>
+                </div>
+              </div>
+            )}
+            {!listing.status_reason && (
+              <div className="flex items-start gap-2 p-3 rounded-md bg-destructive/10 border border-destructive/20">
+                <XCircle className="h-4 w-4 text-destructive mt-0.5 flex-shrink-0" />
+                <p className="text-sm text-muted-foreground">
+                  This listing was rejected. No specific reason was provided.
+                </p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      ))}
+    </div>
+  );
+}
 
 function ListingList({
   listings,
