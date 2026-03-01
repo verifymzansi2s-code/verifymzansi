@@ -124,19 +124,28 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       emailAddress: user.email || undefined,
     });
 
-    await logAuditEvent({
-      actorId: user.id,
-      actorRole: "seller",
-      action: "listing_boosted",
-      targetType: "storefront",
-      targetId: storefrontId,
-      metadata: {
+    // Audit is best-effort — never block checkout on audit failure
+    try {
+      await logAuditEvent({
+        actorId: user.id,
+        actorRole: "seller",
+        action: "storefront_boosted",
+        targetType: "storefront",
+        targetId: storefrontId,
+        area: "MALL_SHOPS",
+        metadata: {
+          paymentId: payment.id,
+          amount: amountRands,
+          boostDays: BOOST_DURATION_DAYS,
+          status: "checkout_initiated",
+        },
+      });
+    } catch (auditErr) {
+      log.error("Audit log failed (non-fatal)", {
+        error: auditErr instanceof Error ? auditErr.message : "Unknown",
         paymentId: payment.id,
-        amount: amountRands,
-        boostDays: BOOST_DURATION_DAYS,
-        status: "checkout_initiated",
-      },
-    });
+      });
+    }
 
     return NextResponse.json({ success: true, checkoutUrl, paymentId: payment.id });
   } catch (err) {

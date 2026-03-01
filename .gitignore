@@ -49,10 +49,12 @@ lint_*.txt
 lint_*.json
 warnings_detail.txt
 
-# ── Documentation (exclude all .md except README) ────────────
+# ── Documentation (exclude all .md except essential docs) ────
 docs/
 *.md
 !README.md
+!CONTRIBUTING.md
+!CHANGELOG.md
 
 # ── Logs & artifacts ─────────────────────────────────────────
 *.log

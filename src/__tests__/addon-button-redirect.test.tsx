@@ -78,6 +78,30 @@ function mockFetchError(errorMessage: string) {
   });
 }
 
+function mockFetchNetworkFailure() {
+  (global.fetch as ReturnType<typeof vi.fn>).mockRejectedValue(new TypeError("Failed to fetch"));
+}
+
+/** Returns a fetch that blocks until `resolve()` is called. */
+function mockFetchDeferred() {
+  let resolve!: (v: unknown) => void;
+  const promise = new Promise((r) => {
+    resolve = r;
+  });
+  (global.fetch as ReturnType<typeof vi.fn>).mockReturnValue(promise);
+  return {
+    resolve: () =>
+      resolve({
+        ok: true,
+        json: async () => ({
+          success: true,
+          checkoutUrl: EXTERNAL_CHECKOUT_URL,
+          paymentId: "pay-001",
+        }),
+      }),
+  };
+}
+
 // ── Featured Button ────────────────────────────────────────────
 
 describe("FeaturedButton redirect", () => {
@@ -180,5 +204,202 @@ describe("UrgentButton redirect", () => {
     });
 
     expect(mockRouterPush).not.toHaveBeenCalled();
+  });
+});
+
+// ────────────────────────────────────────────────────────────────
+// M3 · Network-failure catch branch (fetch throws TypeError)
+// ────────────────────────────────────────────────────────────────
+
+describe("FeaturedButton network failure", () => {
+  it("shows generic toast when fetch throws (e.g. offline)", async () => {
+    mockFetchNetworkFailure();
+
+    render(<FeaturedButton listingId={LISTING_ID} isFeatured={false} canFeature={true} />);
+    fireEvent.click(screen.getByTitle(/Feature this listing/i));
+
+    await waitFor(() => {
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "Something went wrong",
+          description: "Please try again.",
+          variant: "destructive",
+        })
+      );
+    });
+    expect(window.location.href).not.toBe(EXTERNAL_CHECKOUT_URL);
+  });
+});
+
+describe("BoostButton network failure", () => {
+  it("shows generic toast when fetch throws (e.g. offline)", async () => {
+    mockFetchNetworkFailure();
+
+    render(<BoostButton listingId={LISTING_ID} isBoosted={false} canBoost={true} />);
+    fireEvent.click(screen.getByTitle(/Boost this listing/i));
+
+    await waitFor(() => {
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "Something went wrong",
+          description: "Please try again.",
+          variant: "destructive",
+        })
+      );
+    });
+    expect(window.location.href).not.toBe(EXTERNAL_CHECKOUT_URL);
+  });
+});
+
+describe("UrgentButton network failure", () => {
+  it("shows generic toast when fetch throws (e.g. offline)", async () => {
+    mockFetchNetworkFailure();
+
+    render(<UrgentButton listingId={LISTING_ID} isUrgent={false} canMarkUrgent={true} />);
+    fireEvent.click(screen.getByTitle(/Mark as urgent/i));
+
+    await waitFor(() => {
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "Something went wrong",
+          description: "Please try again.",
+          variant: "destructive",
+        })
+      );
+    });
+    expect(window.location.href).not.toBe(EXTERNAL_CHECKOUT_URL);
+  });
+});
+
+// ────────────────────────────────────────────────────────────────
+// M3 · Disabled-state rendering (already active / no entitlement)
+// ────────────────────────────────────────────────────────────────
+
+describe("FeaturedButton disabled states", () => {
+  it("renders disabled button with 'Already featured' when isFeatured=true", () => {
+    render(<FeaturedButton listingId={LISTING_ID} isFeatured={true} canFeature={true} />);
+    const btn = screen.getByTitle(/Already featured/i);
+    expect(btn).toBeDisabled();
+  });
+
+  it("renders disabled 'Upgrade to Pro' button when canFeature=false", () => {
+    render(<FeaturedButton listingId={LISTING_ID} isFeatured={false} canFeature={false} />);
+    const btn = screen.getByTitle(/Upgrade to Pro/i);
+    expect(btn).toBeDisabled();
+  });
+
+  it("does NOT call fetch when clicking a disabled isFeatured button", async () => {
+    render(<FeaturedButton listingId={LISTING_ID} isFeatured={true} canFeature={true} />);
+    const btn = screen.getByTitle(/Already featured/i);
+    fireEvent.click(btn);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("BoostButton disabled states", () => {
+  it("renders disabled button with 'Already boosted' when isBoosted=true", () => {
+    render(<BoostButton listingId={LISTING_ID} isBoosted={true} canBoost={true} />);
+    const btn = screen.getByTitle(/Already boosted/i);
+    expect(btn).toBeDisabled();
+  });
+
+  it("renders disabled 'Upgrade to Growth or Pro' button when canBoost=false", () => {
+    render(<BoostButton listingId={LISTING_ID} isBoosted={false} canBoost={false} />);
+    const btn = screen.getByTitle(/Upgrade to Growth or Pro/i);
+    expect(btn).toBeDisabled();
+  });
+
+  it("does NOT call fetch when clicking a disabled isBoosted button", async () => {
+    render(<BoostButton listingId={LISTING_ID} isBoosted={true} canBoost={true} />);
+    const btn = screen.getByTitle(/Already boosted/i);
+    fireEvent.click(btn);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("UrgentButton disabled states", () => {
+  it("renders disabled button with 'Already urgent' when isUrgent=true", () => {
+    render(<UrgentButton listingId={LISTING_ID} isUrgent={true} canMarkUrgent={true} />);
+    const btn = screen.getByTitle(/Already urgent/i);
+    expect(btn).toBeDisabled();
+  });
+
+  it("renders disabled 'Upgrade to Pro' button when canMarkUrgent=false", () => {
+    render(<UrgentButton listingId={LISTING_ID} isUrgent={false} canMarkUrgent={false} />);
+    const btn = screen.getByTitle(/Upgrade to Pro/i);
+    expect(btn).toBeDisabled();
+  });
+
+  it("does NOT call fetch when clicking a disabled isUrgent button", async () => {
+    render(<UrgentButton listingId={LISTING_ID} isUrgent={true} canMarkUrgent={true} />);
+    const btn = screen.getByTitle(/Already urgent/i);
+    fireEvent.click(btn);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+});
+
+// ────────────────────────────────────────────────────────────────
+// M3 · Loading-state behavior (button disabled during fetch)
+// ────────────────────────────────────────────────────────────────
+
+describe("FeaturedButton loading state", () => {
+  it("disables button while fetch is in flight, re-enables after", async () => {
+    const deferred = mockFetchDeferred();
+
+    render(<FeaturedButton listingId={LISTING_ID} isFeatured={false} canFeature={true} />);
+    const btn = screen.getByTitle(/Feature this listing/i);
+    expect(btn).not.toBeDisabled();
+
+    fireEvent.click(btn);
+
+    // While fetch is pending the button should be disabled
+    await waitFor(() => expect(btn).toBeDisabled());
+
+    // Resolve the fetch
+    deferred.resolve();
+
+    await waitFor(() => {
+      expect(window.location.href).toBe(EXTERNAL_CHECKOUT_URL);
+    });
+  });
+});
+
+describe("BoostButton loading state", () => {
+  it("disables button while fetch is in flight, re-enables after", async () => {
+    const deferred = mockFetchDeferred();
+
+    render(<BoostButton listingId={LISTING_ID} isBoosted={false} canBoost={true} />);
+    const btn = screen.getByTitle(/Boost this listing/i);
+    expect(btn).not.toBeDisabled();
+
+    fireEvent.click(btn);
+
+    await waitFor(() => expect(btn).toBeDisabled());
+
+    deferred.resolve();
+
+    await waitFor(() => {
+      expect(window.location.href).toBe(EXTERNAL_CHECKOUT_URL);
+    });
+  });
+});
+
+describe("UrgentButton loading state", () => {
+  it("disables button while fetch is in flight, re-enables after", async () => {
+    const deferred = mockFetchDeferred();
+
+    render(<UrgentButton listingId={LISTING_ID} isUrgent={false} canMarkUrgent={true} />);
+    const btn = screen.getByTitle(/Mark as urgent/i);
+    expect(btn).not.toBeDisabled();
+
+    fireEvent.click(btn);
+
+    await waitFor(() => expect(btn).toBeDisabled());
+
+    deferred.resolve();
+
+    await waitFor(() => {
+      expect(window.location.href).toBe(EXTERNAL_CHECKOUT_URL);
+    });
   });
 });

@@ -3,6 +3,20 @@
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // Explicitly inline NEXT_PUBLIC_* vars into the client bundle.
+  // Turbopack on Cloudflare may not replace process.env.NEXT_PUBLIC_*
+  // at build time; the `env` field forces inlining.
+  // Fallback values match wrangler.toml [vars] (all public/client-visible).
+  env: {
+    NEXT_PUBLIC_SUPABASE_URL:
+      process.env.NEXT_PUBLIC_SUPABASE_URL || "https://tnygdgormnofpgjknlhr.supabase.co",
+    NEXT_PUBLIC_SUPABASE_ANON_KEY:
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+      "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRueWdkZ29ybW5vZnBnamtubGhyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzE0OTE3MTYsImV4cCI6MjA4NzA2NzcxNn0.HmPHCahnbYDoT0X8IbCsclCbhg3K2Mr0mlDa8RKFML0",
+    NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL || "https://verifymzansi.com",
+    NEXT_PUBLIC_TURNSTILE_SITE_KEY:
+      process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || "0x4AAAAAACio3rXKPmro4jAYN7aVHXTDZnQ",
+  },
   images: {
     remotePatterns: [
       {

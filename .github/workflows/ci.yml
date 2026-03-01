@@ -48,6 +48,48 @@ jobs:
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder-anon-key' }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY || 'placeholder-service-role-key' }}
 
+  build-route-verify:
+    runs-on: ubuntu-latest
+    needs: lint-type-security
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: ${{ (startsWith(secrets.NEXT_PUBLIC_SUPABASE_URL, 'https://') || startsWith(secrets.NEXT_PUBLIC_SUPABASE_URL, 'http://')) && secrets.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder.supabase.co' }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder-anon-key' }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY || 'placeholder-service-role-key' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile
+      - name: Build Next.js app
+        run: pnpm run build
+      - name: Verify critical payment routes in build
+        run: |
+          echo "Checking critical addon/payment routes exist in build output..."
+          MISSING=0
+          for route in \
+            "api/listings/\\[id\\]/featured" \
+            "api/listings/\\[id\\]/urgent" \
+            "api/listings/\\[id\\]/boost" \
+            "api/storefronts/\\[id\\]/boost" \
+            "api/business-ads/\\[id\\]/boost" \
+            "api/billing/create-checkout" \
+            "api/webhooks/payfast"; do
+            if ! find .next/server/app -path "*${route}*" -print -quit 2>/dev/null | grep -q .; then
+              echo "::error::MISSING ROUTE: ${route} not found in production build"
+              MISSING=$((MISSING + 1))
+            else
+              echo "✓ ${route}"
+            fi
+          done
+          if [ "$MISSING" -gt 0 ]; then
+            echo "::error::${MISSING} critical route(s) missing from build. Failing CI."
+            exit 1
+          fi
+          echo "All critical payment routes verified in build output."
+
   db-rls:
     runs-on: ubuntu-latest
     needs: lint-type-security
@@ -84,7 +126,7 @@ jobs:
 
   e2e-smoke:
     runs-on: ubuntu-latest
-    needs: unit-api-contract
+    needs: [unit-api-contract, build-route-verify]
     strategy:
       fail-fast: false
       matrix:
@@ -108,7 +150,7 @@ jobs:
   e2e-full-matrix:
     runs-on: ubuntu-latest
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
-    needs: [unit-api-contract, db-rls]
+    needs: [e2e-smoke, db-rls]
     strategy:
       fail-fast: false
       matrix:

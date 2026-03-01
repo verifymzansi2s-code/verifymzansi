@@ -134,20 +134,28 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
       emailAddress: user.email || undefined,
     });
 
-    await logAuditEvent({
-      actorId: user.id,
-      actorRole: "seller",
-      action: "listing_featured",
-      targetType: "listing",
-      targetId: listingId,
-      area: area as "MZANSI_MARKET" | "MALL_SHOPS" | "BUSINESS_ADS",
-      metadata: {
+    // Audit is best-effort — never block checkout on audit failure
+    try {
+      await logAuditEvent({
+        actorId: user.id,
+        actorRole: "seller",
+        action: "listing_featured",
+        targetType: "listing",
+        targetId: listingId,
+        area: area as "MZANSI_MARKET" | "MALL_SHOPS" | "BUSINESS_ADS",
+        metadata: {
+          paymentId: payment.id,
+          amount: amountRands,
+          featureDays,
+          status: "checkout_initiated",
+        },
+      });
+    } catch (auditErr) {
+      log.error("Audit log failed (non-fatal)", {
+        error: auditErr instanceof Error ? auditErr.message : "Unknown",
         paymentId: payment.id,
-        amount: amountRands,
-        featureDays,
-        status: "checkout_initiated",
-      },
-    });
+      });
+    }
 
     return NextResponse.json({
       success: true,
