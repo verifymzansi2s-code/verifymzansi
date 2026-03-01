@@ -13,6 +13,7 @@ import { normalizeMediaUrl } from "@/lib/utils/media-url";
 import { BoostButton } from "@/components/listings/boost-button";
 import { FeaturedButton } from "@/components/listings/featured-button";
 import { UrgentButton } from "@/components/listings/urgent-button";
+import { ResubmitButton } from "@/components/listings/resubmit-button";
 import {
   canBoost as checkCanBoost,
   canFeatured as checkCanFeatured,
@@ -188,7 +189,7 @@ function RejectedListingList({ listings }: { listings: BaseListing[] }) {
                 </div>
               </div>
 
-              {/* Edit action */}
+              {/* Actions */}
               <div className="flex items-center gap-1">
                 <Button asChild variant="ghost" size="icon" className="h-8 w-8">
                   <Link
@@ -224,6 +225,20 @@ function RejectedListingList({ listings }: { listings: BaseListing[] }) {
                 </p>
               </div>
             )}
+
+            {/* Resubmit action */}
+            <div className="flex items-center gap-2 pt-1">
+              <ResubmitButton
+                itemId={listing.id}
+                area={
+                  (listing.area as "MZANSI_MARKET" | "BUSINESS_ADS" | "MALL_SHOPS") ||
+                  "MZANSI_MARKET"
+                }
+              />
+              <p className="text-xs text-muted-foreground">
+                Edit your listing then resubmit for review
+              </p>
+            </div>
           </CardContent>
         </Card>
       ))}

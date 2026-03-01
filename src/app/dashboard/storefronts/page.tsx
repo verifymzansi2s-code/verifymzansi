@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { Store, Plus, Eye, Edit, XCircle } from "lucide-react";
+import { ResubmitButton } from "@/components/listings/resubmit-button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -117,6 +118,9 @@ export default async function StorefrontsPage() {
                       Edit
                     </Link>
                   </Button>
+                  {shop.status === "rejected" && (
+                    <ResubmitButton itemId={shop.id} area="MALL_SHOPS" />
+                  )}
                 </div>
               </CardContent>
             </Card>
