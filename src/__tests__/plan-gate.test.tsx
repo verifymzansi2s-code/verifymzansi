@@ -60,7 +60,14 @@ vi.mock("@/lib/constants/pricing", () => ({
       },
     },
   ],
-  TRIAL_CONFIG: { durationDays: 14, tier: "starter", maxListings: 2 },
+  TRIAL_CONFIG: { durationDays: 30, tier: "starter", maxListings: 1 },
+  FREE_POST_CONFIG: {
+    durationDays: 30,
+    maxPhotos: 5,
+    maxVideos: 1,
+    videoAllowed: true,
+    maxAllowed: 1,
+  },
 }));
 
 vi.mock("@/lib/services/entitlements", () => ({
@@ -141,6 +148,17 @@ describe("PlanGate", () => {
           select: vi.fn().mockReturnValue({
             eq: vi.fn().mockReturnValue({
               neq: vi.fn().mockResolvedValue({ count: 1, error: null }),
+            }),
+          }),
+        };
+      }
+      if (table === "free_posts_used") {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+              }),
             }),
           }),
         };
