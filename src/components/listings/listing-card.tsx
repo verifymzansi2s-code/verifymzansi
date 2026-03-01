@@ -10,7 +10,6 @@ import { TrustBadge } from "@/components/trust/trust-badge";
 import { formatZAR, formatRelativeTime } from "@/lib/utils/format";
 import { normalizeMediaUrl } from "@/lib/utils/media-url";
 import { useVideoVisibility } from "@/hooks/use-video-visibility";
-import { useVideoThumbnail } from "@/hooks/use-video-thumbnail";
 import type { TrustLevel } from "@/types/enums";
 
 interface ListingCardProps {
@@ -64,7 +63,6 @@ export const ListingCard = memo(function ListingCard({
 
   const isVideo = imageUrl ? /\.(mp4|webm|ogg)(\?|$)/i.test(imageUrl) : false;
   const normalizedImageUrl = imageUrl ? normalizeMediaUrl(imageUrl) : undefined;
-  const { thumbnailUrl: videoPoster } = useVideoThumbnail(isVideo ? normalizedImageUrl : null);
 
   const handleVideoActivate = useCallback(() => {
     if (videoRef.current) {
@@ -171,7 +169,6 @@ export const ListingCard = memo(function ListingCard({
                 <video
                   ref={videoRef}
                   src={normalizedImageUrl}
-                  poster={videoPoster ?? undefined}
                   preload="none"
                   loop
                   muted={isMuted}

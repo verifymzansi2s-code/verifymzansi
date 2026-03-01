@@ -7,7 +7,6 @@ import { Store, MapPin, Building2, Zap, Volume2, VolumeX, Maximize2, Play } from
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { useVideoVisibility } from "@/hooks/use-video-visibility";
-import { useVideoThumbnail } from "@/hooks/use-video-thumbnail";
 import { normalizeMediaUrl } from "@/lib/utils/media-url";
 
 interface MallCardProps {
@@ -46,7 +45,6 @@ export function MallCard({
   };
   const isVideo = isVideoUrl(coverPhoto);
   const normalizedCoverPhoto = coverPhoto ? normalizeMediaUrl(coverPhoto) : undefined;
-  const { thumbnailUrl: videoPoster } = useVideoThumbnail(isVideo ? normalizedCoverPhoto : null);
 
   const handleVideoClick = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -92,7 +90,6 @@ export function MallCard({
                 <video
                   ref={videoRef}
                   src={normalizedCoverPhoto}
-                  poster={videoPoster ?? undefined}
                   preload="none"
                   loop
                   muted={isMuted}

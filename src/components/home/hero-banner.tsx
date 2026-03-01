@@ -20,7 +20,6 @@ import {
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { normalizeMediaUrl } from "@/lib/utils/media-url";
-import { useVideoThumbnail } from "@/hooks/use-video-thumbnail";
 import { PromoVideoSlide } from "./promo-video-slide";
 
 // Map types to their appropriate icon and styling
@@ -133,7 +132,6 @@ function MediaRender({ src, alt, className }: { src: string; alt?: string; class
   const videoRef = useRef<HTMLVideoElement>(null);
   const [isMuted, setIsMuted] = useState(true);
   const isVideo = isVideoUrl(src);
-  const { thumbnailUrl: videoPoster } = useVideoThumbnail(isVideo ? src : null);
 
   const handleVideoClick = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -179,7 +177,6 @@ function MediaRender({ src, alt, className }: { src: string; alt?: string; class
           muted={isMuted}
           playsInline
           preload="none"
-          poster={videoPoster ?? undefined}
           className={className.replace(
             "object-cover",
             "object-cover absolute inset-0 w-full h-full"

@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { VideoWithPoster } from "@/components/ui/video-with-poster";
 import { cn } from "@/lib/utils";
 import { normalizeMediaUrls } from "@/lib/utils/media-url";
-import { useVideoThumbnail } from "@/hooks/use-video-thumbnail";
 
 interface ListingDetailClientProps {
   photos: string[];
@@ -20,19 +19,18 @@ function isVideoUrl(url: string): boolean {
   return /\.(mp4|webm|ogg)(\?.*)?$/i.test(url);
 }
 
-/** Small thumbnail that extracts a frame from a video for the thumbnail strip */
-function VideoThumbnailThumb({ url }: { url: string }) {
-  const { thumbnailUrl } = useVideoThumbnail(url);
-  return thumbnailUrl ? (
+/** Small thumbnail placeholder for videos in the thumbnail strip */
+function VideoThumbnailThumb({ firstPhoto }: { firstPhoto?: string }) {
+  return firstPhoto ? (
     <div className="relative w-full h-full">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={thumbnailUrl} alt="Video thumbnail" className="w-full h-full object-cover" />
-      <div className="absolute inset-0 flex items-center justify-center bg-black/20">
+      <img src={firstPhoto} alt="Video thumbnail" className="w-full h-full object-cover" />
+      <div className="absolute inset-0 flex items-center justify-center bg-black/30">
         <Play className="h-4 w-4 text-white fill-white" />
       </div>
     </div>
   ) : (
-    <div className="w-full h-full bg-warm-200 dark:bg-warm-700 flex items-center justify-center">
+    <div className="w-full h-full bg-gradient-to-br from-warm-200 to-warm-300 dark:from-warm-700 dark:to-warm-800 flex items-center justify-center">
       <Play className="h-5 w-5 text-muted-foreground" />
     </div>
   );
@@ -47,6 +45,9 @@ export function ListingDetailClient({
   const allMedia = [...normalizeMediaUrls(photos), ...normalizeMediaUrls(videos)].filter(Boolean);
   const [activeIndex, setActiveIndex] = useState(0);
   const [copied, setCopied] = useState(false);
+
+  // Use the first photo as the poster/cover for videos — loads instantly
+  const firstPhotoUrl = normalizeMediaUrls(photos.filter(Boolean))[0] || undefined;
 
   const activeUrl = allMedia[activeIndex] || "";
   const isVideo = isVideoUrl(activeUrl);
@@ -85,6 +86,7 @@ export function ListingDetailClient({
             <VideoWithPoster
               key={activeUrl}
               src={activeUrl}
+              posterUrl={firstPhotoUrl}
               controls
               playsInline
               className="w-full h-full object-contain bg-black rounded-xl"
@@ -152,7 +154,7 @@ export function ListingDetailClient({
                 )}
               >
                 {isVid ? (
-                  <VideoThumbnailThumb url={url} />
+                  <VideoThumbnailThumb firstPhoto={firstPhotoUrl} />
                 ) : (
                   <Image
                     src={url}

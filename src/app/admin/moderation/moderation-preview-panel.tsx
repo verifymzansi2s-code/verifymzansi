@@ -8,7 +8,6 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { VideoWithPoster } from "@/components/ui/video-with-poster";
 import { formatZAR, formatRelativeTime } from "@/lib/utils/format";
 import { normalizeMediaUrls } from "@/lib/utils/media-url";
-import { useVideoThumbnail } from "@/hooks/use-video-thumbnail";
 import { cn } from "@/lib/utils";
 
 export interface ModerationItem {
@@ -67,19 +66,18 @@ const ATTRIBUTE_LABELS: Record<string, string> = {
   parking: "Parking",
 };
 
-/** Small thumbnail that extracts a frame from a video for the thumbnail strip */
-function VideoThumbnailThumb({ url }: { url: string }) {
-  const { thumbnailUrl } = useVideoThumbnail(url);
-  return thumbnailUrl ? (
+/** Small thumbnail placeholder for videos in the thumbnail strip */
+function VideoThumbnailThumb({ firstPhoto }: { firstPhoto?: string }) {
+  return firstPhoto ? (
     <div className="relative w-full h-full">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={thumbnailUrl} alt="Video thumbnail" className="w-full h-full object-cover" />
-      <div className="absolute inset-0 flex items-center justify-center bg-black/20">
+      <img src={firstPhoto} alt="Video thumbnail" className="w-full h-full object-cover" />
+      <div className="absolute inset-0 flex items-center justify-center bg-black/30">
         <Play className="h-3.5 w-3.5 text-white fill-white" />
       </div>
     </div>
   ) : (
-    <div className="w-full h-full bg-warm-200 dark:bg-warm-700 flex items-center justify-center">
+    <div className="w-full h-full bg-gradient-to-br from-warm-200 to-warm-300 dark:from-warm-700 dark:to-warm-800 flex items-center justify-center">
       <Play className="h-4 w-4 text-muted-foreground" />
     </div>
   );
@@ -90,6 +88,9 @@ export function ModerationPreviewPanel({ item }: ModerationPreviewPanelProps) {
     [...(item.photos ?? []), ...(item.videos ?? [])].filter(Boolean)
   );
   const [activeIndex, setActiveIndex] = useState(0);
+
+  // Use the first photo as the poster/cover for videos — loads instantly
+  const firstPhotoUrl = normalizeMediaUrls((item.photos ?? []).filter(Boolean))[0] || undefined;
 
   const activeUrl = allMedia[activeIndex] || "";
   const isVideo = activeUrl ? isVideoUrl(activeUrl) : false;
@@ -121,6 +122,7 @@ export function ModerationPreviewPanel({ item }: ModerationPreviewPanelProps) {
                   <VideoWithPoster
                     key={activeUrl}
                     src={activeUrl}
+                    posterUrl={firstPhotoUrl}
                     controls
                     playsInline
                     className="w-full h-full object-contain bg-black rounded-lg"
@@ -184,7 +186,7 @@ export function ModerationPreviewPanel({ item }: ModerationPreviewPanelProps) {
                       )}
                     >
                       {isVid ? (
-                        <VideoThumbnailThumb url={url} />
+                        <VideoThumbnailThumb firstPhoto={firstPhotoUrl} />
                       ) : (
                         /* eslint-disable-next-line @next/next/no-img-element */
                         <img

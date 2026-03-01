@@ -2,7 +2,6 @@
 
 import { forwardRef, useCallback, useRef, useState, type VideoHTMLAttributes } from "react";
 import { Play } from "lucide-react";
-import { useVideoThumbnail } from "@/hooks/use-video-thumbnail";
 import { cn } from "@/lib/utils";
 
 /* ------------------------------------------------------------------ */
@@ -15,13 +14,13 @@ export interface VideoWithPosterProps extends Omit<
 > {
   /** Video source URL */
   src: string;
-  /** Optional static fallback image URL shown while thumbnail generates */
-  posterFallback?: string;
+  /** Image URL to show as the cover before the video plays (e.g. first listing photo) */
+  posterUrl?: string;
   /** Extra class names applied to the outer wrapper div */
   wrapperClassName?: string;
   /** Class names applied to the play-button overlay */
   playButtonClassName?: string;
-  /** If true the video starts immediately (no poster click-to-play) */
+  /** If true the video loads immediately (no poster click-to-play) */
   immediatePlay?: boolean;
 }
 
@@ -30,23 +29,23 @@ export interface VideoWithPosterProps extends Omit<
 /* ------------------------------------------------------------------ */
 
 /**
- * Renders a video with a generated poster thumbnail.
+ * Renders a video with a fast-loading cover image.
  *
  * **Default behaviour (gallery / detail views):**
- * Shows the auto-generated thumbnail (or `posterFallback`) with a centred
- * Play button. Clicking starts the video. This avoids blank frames while
- * the browser fetches the video stream.
+ * Shows `posterUrl` (typically the listing's first photo) with a centred
+ * Play button. Clicking swaps in the `<video>` and starts playback.
+ * This avoids blank frames entirely — images load much faster than video.
  *
  * **`immediatePlay` mode (card / hero auto-play views):**
- * Renders a standard `<video>` element with the generated thumbnail set as
- * the native `poster` attribute so there is something visible before the
- * browser has downloaded enough data to paint the first frame.
+ * Renders a standard `<video>` element with the native `poster` attribute
+ * set to `posterUrl` so there is something visible before the browser
+ * has downloaded enough video data to paint the first frame.
  */
 export const VideoWithPoster = forwardRef<HTMLVideoElement, VideoWithPosterProps>(
   function VideoWithPoster(
     {
       src,
-      posterFallback,
+      posterUrl,
       wrapperClassName,
       playButtonClassName,
       immediatePlay = false,
@@ -55,7 +54,6 @@ export const VideoWithPoster = forwardRef<HTMLVideoElement, VideoWithPosterProps
     },
     forwardedRef
   ) {
-    const { thumbnailUrl } = useVideoThumbnail(src);
     const [activated, setActivated] = useState(false);
     const internalRef = useRef<HTMLVideoElement | null>(null);
 
@@ -72,15 +70,13 @@ export const VideoWithPoster = forwardRef<HTMLVideoElement, VideoWithPosterProps
       [forwardedRef]
     );
 
-    const poster = thumbnailUrl ?? posterFallback ?? undefined;
-
     /* ---- Immediate-play mode (cards / heroes that autoplay) ---- */
     if (immediatePlay) {
       return (
         <video
           ref={setRef}
           src={src}
-          poster={poster}
+          poster={posterUrl}
           className={className}
           preload="none"
           {...videoProps}
@@ -95,7 +91,7 @@ export const VideoWithPoster = forwardRef<HTMLVideoElement, VideoWithPosterProps
       );
     }
 
-    // Poster / thumbnail state
+    // Poster / cover image state
     return (
       <div
         role="button"
@@ -110,18 +106,23 @@ export const VideoWithPoster = forwardRef<HTMLVideoElement, VideoWithPosterProps
           }
         }}
       >
-        {/* Thumbnail / poster background */}
-        {poster ? (
+        {/* Cover image or gradient placeholder */}
+        {posterUrl ? (
           /* eslint-disable-next-line @next/next/no-img-element */
           <img
-            src={poster}
+            src={posterUrl}
             alt="Video thumbnail"
             className={cn("w-full h-full object-cover", className)}
             draggable={false}
           />
         ) : (
-          // Minimal grey placeholder while thumbnail is being generated
-          <div className={cn("w-full h-full bg-warm-200 dark:bg-warm-700", className)} />
+          // Gradient placeholder — no network request, loads instantly
+          <div
+            className={cn(
+              "w-full h-full bg-gradient-to-br from-warm-200 to-warm-300 dark:from-warm-700 dark:to-warm-800",
+              className
+            )}
+          />
         )}
 
         {/* Centred play button overlay */}
