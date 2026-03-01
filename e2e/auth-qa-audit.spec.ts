@@ -71,15 +71,13 @@ test.use({ trace: "on" });
 // ============================================================
 // SECTION 1: Registration Flow
 // ============================================================
-const isPlaceholderSupabase =
-  !process.env.NEXT_PUBLIC_SUPABASE_URL ||
-  process.env.NEXT_PUBLIC_SUPABASE_URL.includes("placeholder");
+const skipRegistrationInCI = process.env.PLAYWRIGHT_TEST_MODE === "1";
 
 test.describe.serial("Registration Flow", () => {
   test("TC01 — Register happy path", async ({ page }) => {
     test.skip(
-      isPlaceholderSupabase,
-      "Requires real Supabase — skipped with placeholder credentials"
+      skipRegistrationInCI,
+      "Registration flow skipped in CI — requires stable Supabase without rate limits"
     );
     setupPageListeners(page);
     registeredEmail = freshEmail();
@@ -144,8 +142,8 @@ test.describe.serial("Registration Flow", () => {
   test("TC02 — Register duplicate email (anti-enumeration)", async ({ page }) => {
     setupPageListeners(page);
     test.skip(
-      isPlaceholderSupabase,
-      "Requires real Supabase — skipped with placeholder credentials"
+      skipRegistrationInCI,
+      "Registration flow skipped in CI — requires stable Supabase without rate limits"
     );
     test.skip(!registeredEmail, "TC01 must run first to set registeredEmail");
 

@@ -133,6 +133,8 @@ jobs:
         project: [chromium, mobile-chrome]
     env:
       PLAYWRIGHT_TEST_MODE: "1"
+      NEXT_PUBLIC_TURNSTILE_SITE_KEY: "dummy_site_key"
+      TURNSTILE_SECRET_KEY: "dummy_secret_key"
       NEXT_PUBLIC_SUPABASE_URL: ${{ (startsWith(secrets.NEXT_PUBLIC_SUPABASE_URL, 'https://') || startsWith(secrets.NEXT_PUBLIC_SUPABASE_URL, 'http://')) && secrets.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder.supabase.co' }}
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder-anon-key' }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY || 'placeholder-service-role-key' }}
@@ -157,6 +159,8 @@ jobs:
         project: [chromium, firefox, webkit, mobile-chrome]
     env:
       PLAYWRIGHT_TEST_MODE: "1"
+      NEXT_PUBLIC_TURNSTILE_SITE_KEY: "dummy_site_key"
+      TURNSTILE_SECRET_KEY: "dummy_secret_key"
       NEXT_PUBLIC_SUPABASE_URL: ${{ (startsWith(secrets.NEXT_PUBLIC_SUPABASE_URL, 'https://') || startsWith(secrets.NEXT_PUBLIC_SUPABASE_URL, 'http://')) && secrets.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder.supabase.co' }}
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder-anon-key' }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY || 'placeholder-service-role-key' }}

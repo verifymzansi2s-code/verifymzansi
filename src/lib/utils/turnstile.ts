@@ -34,8 +34,11 @@ export async function verifyTurnstileToken(
 
   if (!secretKey || secretKey === "dummy_secret_key") {
     log.error("Secret key not configured or is dummy");
-    // In development, allow bypass if configured
-    if (process.env.NODE_ENV === "development" && params.token === "dev-turnstile-bypass") {
+    // In development or Playwright test mode, allow bypass token
+    if (
+      (process.env.NODE_ENV === "development" || process.env.PLAYWRIGHT_TEST_MODE === "1") &&
+      params.token === "dev-turnstile-bypass"
+    ) {
       return { success: true };
     }
     throw new Error("Turnstile secret key not configured");
