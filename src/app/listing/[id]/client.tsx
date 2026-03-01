@@ -5,6 +5,7 @@ import Image from "next/image";
 import { ChevronLeft, ChevronRight, Play, Copy, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { normalizeMediaUrls } from "@/lib/utils/media-url";
 
 interface ListingDetailClientProps {
   photos: string[];
@@ -23,7 +24,7 @@ export function ListingDetailClient({
   title,
   listingId,
 }: ListingDetailClientProps) {
-  const allMedia = [...photos, ...videos].filter(Boolean);
+  const allMedia = [...normalizeMediaUrls(photos), ...normalizeMediaUrls(videos)].filter(Boolean);
   const [activeIndex, setActiveIndex] = useState(0);
   const [copied, setCopied] = useState(false);
 

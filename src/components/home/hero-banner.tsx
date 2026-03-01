@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { normalizeMediaUrl } from "@/lib/utils/media-url";
 import { PromoVideoSlide } from "./promo-video-slide";
 
 // Map types to their appropriate icon and styling
@@ -269,7 +270,9 @@ export function HeroBanner({
         title: s.mall_name,
         description: s.description || "Premium verified mall shop.",
         location: extractLocation(s.location_city),
-        mediaUrl: s.cover_video || s.cover_photo || "/images/fallbacks/hero-shop.svg",
+        mediaUrl: normalizeMediaUrl(
+          s.cover_video || s.cover_photo || "/images/fallbacks/hero-shop.svg"
+        ),
         promotions:
           s.storefront_posts?.filter(
             (p) => p.type === "special" && (!p.valid_until || new Date(p.valid_until) > new Date())
@@ -282,7 +285,9 @@ export function HeroBanner({
         title: b.business_name,
         description: b.about || "Trusted local service provider.",
         location: extractLocation(b.location_city),
-        mediaUrl: b.cover_video || b.cover_photo || "/images/fallbacks/hero-business.svg",
+        mediaUrl: normalizeMediaUrl(
+          b.cover_video || b.cover_photo || "/images/fallbacks/hero-business.svg"
+        ),
         promotions: [],
         price: null,
       })),
@@ -292,12 +297,13 @@ export function HeroBanner({
         title: l.title,
         description: l.description || "Exclusive verified listing.",
         location: l.location_city || "South Africa",
-        mediaUrl:
+        mediaUrl: normalizeMediaUrl(
           l.videos && l.videos.length > 0
             ? l.videos[0]
             : l.photos && l.photos.length > 0
               ? l.photos[0]
-              : "/images/fallbacks/hero-listing.svg",
+              : "/images/fallbacks/hero-listing.svg"
+        ),
         promotions: [],
         price: l.price_cents ? l.price_cents / 100 : null,
       })),

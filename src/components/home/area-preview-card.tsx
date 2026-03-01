@@ -4,6 +4,7 @@ import { useState, useRef } from "react";
 import Link from "next/link";
 import { MapPin, Play, Volume2, VolumeX, Maximize2, Zap } from "lucide-react";
 import Image from "next/image";
+import { normalizeMediaUrl } from "@/lib/utils/media-url";
 
 interface AreaPreviewCardProps {
   href: string;
@@ -55,6 +56,7 @@ export function AreaPreviewCard({
   };
 
   const isVideo = isVideoUrl(imageUrl);
+  const normalizedImageUrl = imageUrl ? normalizeMediaUrl(imageUrl) : undefined;
   const videoRef = useRef<HTMLVideoElement>(null);
   const [isMuted, setIsMuted] = useState(true);
 
@@ -105,12 +107,12 @@ export function AreaPreviewCard({
     >
       {/* Thumbnail */}
       <div className="relative aspect-[4/3] overflow-hidden bg-warm-100 dark:bg-warm-800">
-        {imageUrl ? (
+        {normalizedImageUrl ? (
           isVideo ? (
             <div className="relative h-full w-full group/video">
               <video
                 ref={videoRef}
-                src={imageUrl}
+                src={normalizedImageUrl}
                 autoPlay
                 loop
                 muted={isMuted}
@@ -161,7 +163,7 @@ export function AreaPreviewCard({
             </div>
           ) : (
             <Image
-              src={imageUrl}
+              src={normalizedImageUrl}
               alt={title || "Preview image"}
               fill
               className="object-cover transition-transform duration-500 group-hover:scale-110"

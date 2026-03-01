@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { TrustBadge } from "@/components/trust/trust-badge";
 import { formatZAR, formatRelativeTime } from "@/lib/utils/format";
+import { normalizeMediaUrl } from "@/lib/utils/media-url";
 import { useVideoVisibility } from "@/hooks/use-video-visibility";
 import type { TrustLevel } from "@/types/enums";
 
@@ -61,6 +62,7 @@ export const ListingCard = memo(function ListingCard({
   const [isMuted, setIsMuted] = useState(true);
 
   const isVideo = imageUrl ? /\.(mp4|webm|ogg)(\?|$)/i.test(imageUrl) : false;
+  const normalizedImageUrl = imageUrl ? normalizeMediaUrl(imageUrl) : undefined;
 
   const handleVideoActivate = useCallback(() => {
     if (videoRef.current) {
@@ -161,12 +163,12 @@ export const ListingCard = memo(function ListingCard({
       >
         {/* Image / Video */}
         <div className="relative aspect-[4/3] bg-warm-100 dark:bg-warm-800 overflow-hidden">
-          {imageUrl ? (
+          {normalizedImageUrl ? (
             isVideo ? (
               <div className="relative h-full w-full group/video">
                 <video
                   ref={videoRef}
-                  src={imageUrl}
+                  src={normalizedImageUrl}
                   loop
                   muted={isMuted}
                   playsInline
@@ -204,7 +206,7 @@ export const ListingCard = memo(function ListingCard({
               </div>
             ) : (
               <Image
-                src={imageUrl}
+                src={normalizedImageUrl}
                 alt={title}
                 fill
                 className="object-cover transition-transform duration-500 group-hover:scale-110"

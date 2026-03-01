@@ -24,6 +24,7 @@ import { TrustBadge } from "@/components/trust/trust-badge";
 import { computeTrustLevel } from "@/lib/constants/trust-scale";
 import { ShareButton } from "@/components/shared/share-button";
 import { ReportDialog } from "@/components/shared/report-dialog";
+import { normalizeMediaUrl } from "@/lib/utils/media-url";
 import type { Metadata } from "next";
 
 // Helper to determine media type robustly, ignoring query parameters
@@ -123,7 +124,7 @@ export default async function BusinessAdDetailPage({ params }: BusinessAdDetailP
           <div className="aspect-[21/9] md:aspect-[4/1] bg-muted overflow-hidden relative">
             {isVideoMedia(ad.cover_photo) ? (
               <video
-                src={ad.cover_photo}
+                src={normalizeMediaUrl(ad.cover_photo)}
                 autoPlay
                 muted
                 loop
@@ -133,7 +134,7 @@ export default async function BusinessAdDetailPage({ params }: BusinessAdDetailP
             ) : (
               // eslint-disable-next-line @next/next/no-img-element
               <img
-                src={ad.cover_photo}
+                src={normalizeMediaUrl(ad.cover_photo)}
                 alt={`${ad.business_name} Cover`}
                 className="w-full h-full object-cover"
               />
@@ -152,7 +153,7 @@ export default async function BusinessAdDetailPage({ params }: BusinessAdDetailP
             {ad.logo_url ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
-                src={ad.logo_url}
+                src={normalizeMediaUrl(ad.logo_url)}
                 alt={`${ad.business_name} Logo`}
                 className="w-full h-full object-contain rounded-xl"
               />
@@ -267,11 +268,15 @@ export default async function BusinessAdDetailPage({ params }: BusinessAdDetailP
                     className="aspect-square rounded-xl overflow-hidden bg-muted border shadow-sm"
                   >
                     {isVideoMedia(photoUrl) ? (
-                      <video src={photoUrl} controls className="w-full h-full object-cover" />
+                      <video
+                        src={normalizeMediaUrl(photoUrl)}
+                        controls
+                        className="w-full h-full object-cover"
+                      />
                     ) : (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
-                        src={photoUrl}
+                        src={normalizeMediaUrl(photoUrl)}
                         alt={`Gallery image ${idx + 1}`}
                         className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
                       />

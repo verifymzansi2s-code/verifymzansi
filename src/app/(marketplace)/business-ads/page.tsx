@@ -6,6 +6,7 @@ import { BusinessAdCategoryStrip } from "@/components/listings/business-ad-categ
 import { BusinessDirectorySidebar } from "@/components/listings/business-directory-sidebar";
 import { BusinessAdHeader } from "@/components/listings/business-ad-header";
 import { BusinessAdsGrid } from "./grid";
+import { normalizeMediaUrl } from "@/lib/utils/media-url";
 
 export const metadata = {
   title: "Business Ads — Professional Profiles | VerifyMzansi",
@@ -42,10 +43,11 @@ export default async function BusinessAdsPage() {
       title: b.business_name,
       description: b.about || "Trusted local service provider.",
       location,
-      mediaUrl:
+      mediaUrl: normalizeMediaUrl(
         b.cover_video ||
-        b.cover_photo ||
-        "https://images.unsplash.com/photo-1621905251189-08b45d6a269e?w=1600&q=80",
+          b.cover_photo ||
+          "https://images.unsplash.com/photo-1621905251189-08b45d6a269e?w=1600&q=80"
+      ),
     };
   });
 

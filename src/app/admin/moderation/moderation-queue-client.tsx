@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatRelativeTime } from "@/lib/utils/format";
+import { normalizeMediaUrl } from "@/lib/utils/media-url";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -146,7 +147,11 @@ export function ModerationQueueClient({ items }: ModerationQueueClientProps) {
                 {item.photos && item.photos.length > 0 ? (
                   <div className="relative h-14 w-14 flex-shrink-0 rounded-md overflow-hidden bg-muted">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={item.photos[0]} alt="" className="h-full w-full object-cover" />
+                    <img
+                      src={normalizeMediaUrl(item.photos[0])}
+                      alt=""
+                      className="h-full w-full object-cover"
+                    />
                   </div>
                 ) : (
                   <div className="h-14 w-14 flex-shrink-0 rounded-md bg-muted flex items-center justify-center">

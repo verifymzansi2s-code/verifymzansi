@@ -19,6 +19,7 @@ import { Badge } from "@/components/ui/badge";
 import { TrustBadge } from "@/components/trust/trust-badge";
 import { BUSINESS_AD_CATEGORIES } from "@/lib/constants/categories";
 import { useVideoVisibility } from "@/hooks/use-video-visibility";
+import { normalizeMediaUrl } from "@/lib/utils/media-url";
 import type { TrustLevel } from "@/types/enums";
 
 interface BusinessAdCardProps {
@@ -64,6 +65,8 @@ export function BusinessAdCard({
     );
   };
   const isVideo = isVideoUrl(coverUrl);
+  const normalizedCoverUrl = coverUrl ? normalizeMediaUrl(coverUrl) : undefined;
+  const normalizedLogoUrl = logoUrl ? normalizeMediaUrl(logoUrl) : undefined;
 
   const handleVideoClick = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -106,12 +109,12 @@ export function BusinessAdCard({
       >
         {/* Banner Image / Video */}
         <div className="relative aspect-[4/3] bg-brand-blue-50 dark:bg-brand-blue-950 overflow-hidden shrink-0">
-          {coverUrl ? (
+          {normalizedCoverUrl ? (
             isVideo ? (
               <div className="relative h-full w-full group/video">
                 <video
                   ref={videoRef}
-                  src={coverUrl}
+                  src={normalizedCoverUrl}
                   loop
                   muted={isMuted}
                   playsInline
@@ -146,7 +149,7 @@ export function BusinessAdCard({
               </div>
             ) : (
               <Image
-                src={coverUrl}
+                src={normalizedCoverUrl}
                 alt={`${name} cover`}
                 fill
                 className="object-cover transition-transform duration-500 group-hover:scale-105"
@@ -190,9 +193,9 @@ export function BusinessAdCard({
           {/* Logo inset overlay */}
           <div className="absolute -bottom-6 left-4 z-20">
             <div className="w-14 h-14 rounded-lg border-2 border-white dark:border-warm-900 shadow-md bg-white dark:bg-warm-800 flex items-center justify-center overflow-hidden">
-              {logoUrl ? (
+              {normalizedLogoUrl ? (
                 <Image
-                  src={logoUrl}
+                  src={normalizedLogoUrl}
                   alt={`${name} logo`}
                   fill
                   className="object-cover"

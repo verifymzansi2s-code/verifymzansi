@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { formatZAR, formatRelativeTime } from "@/lib/utils/format";
+import { normalizeMediaUrls } from "@/lib/utils/media-url";
 import { cn } from "@/lib/utils";
 
 export interface ModerationItem {
@@ -66,7 +67,9 @@ const ATTRIBUTE_LABELS: Record<string, string> = {
 };
 
 export function ModerationPreviewPanel({ item }: ModerationPreviewPanelProps) {
-  const allMedia = [...(item.photos ?? []), ...(item.videos ?? [])].filter(Boolean);
+  const allMedia = normalizeMediaUrls(
+    [...(item.photos ?? []), ...(item.videos ?? [])].filter(Boolean)
+  );
   const [activeIndex, setActiveIndex] = useState(0);
 
   const activeUrl = allMedia[activeIndex] || "";

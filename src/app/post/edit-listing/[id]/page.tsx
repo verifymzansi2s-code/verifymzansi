@@ -18,6 +18,7 @@ import { MediaUpload } from "@/components/ui/media-upload";
 import { getProvinceNames, getCitiesForProvince } from "@/lib/constants/sa-provinces";
 import type { ListingCategory, UploadArea } from "@/types/enums";
 import { mapListingCategory } from "@/lib/utils/enum-compat";
+import { normalizeMediaUrls } from "@/lib/utils/media-url";
 
 export default function EditListingPage() {
   const params = useParams();
@@ -62,8 +63,12 @@ export default function EditListingPage() {
       setProvince(data.location_province || "");
       setCity(data.location_city || "");
       setTown(((data as Record<string, unknown>).location_suburb as string) || "");
-      setExistingPhotos(Array.isArray(data.photos) ? (data.photos as string[]) : []);
-      setExistingVideos(Array.isArray(data.videos) ? (data.videos as string[]) : []);
+      setExistingPhotos(
+        normalizeMediaUrls(Array.isArray(data.photos) ? (data.photos as string[]) : [])
+      );
+      setExistingVideos(
+        normalizeMediaUrls(Array.isArray(data.videos) ? (data.videos as string[]) : [])
+      );
       setIsLoading(false);
     }
     load();

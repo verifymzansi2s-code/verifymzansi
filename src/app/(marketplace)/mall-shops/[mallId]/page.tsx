@@ -4,6 +4,7 @@ import Image from "next/image";
 import { MapPin, Building2, Store } from "lucide-react";
 import { MallShopCard } from "@/components/listings/mall-shop-card";
 import { computeTrustLevel } from "@/lib/constants/trust-scale";
+import { normalizeMediaUrl } from "@/lib/utils/media-url";
 
 interface PageProps {
   params: Promise<{ mallId: string }>;
@@ -65,7 +66,7 @@ export default async function MallProfilePage({ params }: PageProps) {
         <div className="h-48 md:h-64 bg-gradient-to-br from-brand-gold-50 to-brand-gold-100 dark:from-brand-gold-950 dark:to-brand-gold-900 relative">
           {mall.cover_photo ? (
             <Image
-              src={mall.cover_photo}
+              src={normalizeMediaUrl(mall.cover_photo)}
               alt={mall.name}
               fill
               className="object-cover"

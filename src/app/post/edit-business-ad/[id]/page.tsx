@@ -15,6 +15,7 @@ import { useToast } from "@/hooks/use-toast";
 import { createClient } from "@/lib/supabase/client";
 import { MediaUpload } from "@/components/ui/media-upload";
 import type { UploadArea } from "@/types/enums";
+import { normalizeMediaUrl, normalizeMediaUrls } from "@/lib/utils/media-url";
 
 export default function EditBusinessAdPage() {
   const params = useParams();
@@ -57,9 +58,15 @@ export default function EditBusinessAdPage() {
       setPhone(data.phone || "");
       setEmail(data.email || "");
       setWebsite(data.website || "");
-      setExistingLogo(data.logo_url || null);
-      setExistingCover(data.cover_video || data.cover_photo || null);
-      setExistingPhotos(Array.isArray(data.photos) ? (data.photos as string[]) : []);
+      setExistingLogo(data.logo_url ? normalizeMediaUrl(data.logo_url) : null);
+      setExistingCover(
+        data.cover_video || data.cover_photo
+          ? normalizeMediaUrl(data.cover_video || data.cover_photo)
+          : null
+      );
+      setExistingPhotos(
+        normalizeMediaUrls(Array.isArray(data.photos) ? (data.photos as string[]) : [])
+      );
       setIsLoading(false);
     }
     load();

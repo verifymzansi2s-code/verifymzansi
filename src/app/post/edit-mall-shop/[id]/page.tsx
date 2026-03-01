@@ -16,6 +16,7 @@ import { createClient } from "@/lib/supabase/client";
 import { MediaUpload } from "@/components/ui/media-upload";
 import { getProvinceNames, getCitiesForProvince } from "@/lib/constants/sa-provinces";
 import type { UploadArea } from "@/types/enums";
+import { normalizeMediaUrl, normalizeMediaUrls } from "@/lib/utils/media-url";
 
 export default function EditMallShopPage() {
   const params = useParams();
@@ -52,9 +53,15 @@ export default function EditMallShopPage() {
       setDescription(data.description || "");
       setProvince(data.location_province || "");
       setCity(data.location_city || "");
-      setExistingLogo(data.logo_url || null);
-      setExistingCover(data.cover_video || data.cover_photo || null);
-      setExistingPhotos(Array.isArray(data.photos) ? (data.photos as string[]) : []);
+      setExistingLogo(data.logo_url ? normalizeMediaUrl(data.logo_url) : null);
+      setExistingCover(
+        data.cover_video || data.cover_photo
+          ? normalizeMediaUrl(data.cover_video || data.cover_photo)
+          : null
+      );
+      setExistingPhotos(
+        normalizeMediaUrls(Array.isArray(data.photos) ? (data.photos as string[]) : [])
+      );
       setIsLoading(false);
     }
     load();

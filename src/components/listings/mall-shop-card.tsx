@@ -9,6 +9,7 @@ import { TrustBadge } from "@/components/trust/trust-badge";
 import { Badge } from "@/components/ui/badge";
 import { MALL_SHOP_CATEGORIES } from "@/lib/constants/categories";
 import { useVideoVisibility } from "@/hooks/use-video-visibility";
+import { normalizeMediaUrl } from "@/lib/utils/media-url";
 import type { TrustLevel } from "@/types/enums";
 
 interface MallShopCardProps {
@@ -48,6 +49,8 @@ export function MallShopCard({
     );
   };
   const isVideo = isVideoUrl(coverPhoto);
+  const normalizedCoverPhoto = coverPhoto ? normalizeMediaUrl(coverPhoto) : undefined;
+  const normalizedLogoUrl = logoUrl ? normalizeMediaUrl(logoUrl) : undefined;
 
   const handleVideoClick = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -90,12 +93,12 @@ export function MallShopCard({
       >
         {/* Banner Image / Video */}
         <div className="relative h-32 sm:h-40 bg-gradient-to-br from-brand-gold-50 to-brand-gold-100 dark:from-brand-gold-950 dark:to-brand-gold-900 overflow-hidden shrink-0">
-          {coverPhoto ? (
+          {normalizedCoverPhoto ? (
             isVideo ? (
               <div className="relative h-full w-full group/video">
                 <video
                   ref={videoRef}
-                  src={coverPhoto}
+                  src={normalizedCoverPhoto}
                   loop
                   muted={isMuted}
                   playsInline
@@ -150,7 +153,7 @@ export function MallShopCard({
               </div>
             ) : (
               <Image
-                src={coverPhoto}
+                src={normalizedCoverPhoto}
                 alt={name}
                 fill
                 className="object-cover transition-transform duration-500 group-hover:scale-105"
@@ -185,8 +188,8 @@ export function MallShopCard({
           {/* Floating Logo/Icon */}
           <div className="relative -mt-8 mb-4">
             <div className="w-16 h-16 rounded-xl border-4 border-background bg-background shadow-sm flex items-center justify-center overflow-hidden transition-transform group-hover:scale-105">
-              {logoUrl ? (
-                <Image src={logoUrl} alt={`${name} logo`} fill className="object-cover" />
+              {normalizedLogoUrl ? (
+                <Image src={normalizedLogoUrl} alt={`${name} logo`} fill className="object-cover" />
               ) : (
                 <Store className="h-7 w-7 text-brand-gold" />
               )}

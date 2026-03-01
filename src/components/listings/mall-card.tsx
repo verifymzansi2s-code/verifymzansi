@@ -7,6 +7,7 @@ import { Store, MapPin, Building2, Zap, Volume2, VolumeX, Maximize2, Play } from
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { useVideoVisibility } from "@/hooks/use-video-visibility";
+import { normalizeMediaUrl } from "@/lib/utils/media-url";
 
 interface MallCardProps {
   id: string;
@@ -43,6 +44,7 @@ export function MallCard({
     );
   };
   const isVideo = isVideoUrl(coverPhoto);
+  const normalizedCoverPhoto = coverPhoto ? normalizeMediaUrl(coverPhoto) : undefined;
 
   const handleVideoClick = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -82,12 +84,12 @@ export function MallCard({
       <Card className="h-full overflow-hidden transition-all duration-300 hover:shadow-xl hover:-translate-y-1 border-brand-gold/20 hover:border-brand-gold/60 flex flex-col">
         {/* Banner Image / Video */}
         <div className="relative h-40 sm:h-48 bg-gradient-to-br from-brand-gold-50 to-brand-gold-100 dark:from-brand-gold-950 dark:to-brand-gold-900 overflow-hidden shrink-0">
-          {coverPhoto ? (
+          {normalizedCoverPhoto ? (
             isVideo ? (
               <div className="relative h-full w-full group/video">
                 <video
                   ref={videoRef}
-                  src={coverPhoto}
+                  src={normalizedCoverPhoto}
                   loop
                   muted={isMuted}
                   playsInline
@@ -137,7 +139,7 @@ export function MallCard({
               </div>
             ) : (
               <Image
-                src={coverPhoto}
+                src={normalizedCoverPhoto}
                 alt={name}
                 fill
                 className="object-cover transition-transform duration-500 group-hover:scale-105"

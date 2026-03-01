@@ -9,6 +9,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatZAR, formatRelativeTime } from "@/lib/utils/format";
+import { normalizeMediaUrl } from "@/lib/utils/media-url";
 import { BoostButton } from "@/components/listings/boost-button";
 import { FeaturedButton } from "@/components/listings/featured-button";
 import { UrgentButton } from "@/components/listings/urgent-button";
@@ -155,7 +156,7 @@ function ListingList({
               {listing.photos?.[0] ? (
                 /* eslint-disable-next-line @next/next/no-img-element */
                 <img
-                  src={listing.photos[0]}
+                  src={normalizeMediaUrl(listing.photos[0])}
                   alt={listing.title || "Listing thumbnail"}
                   className="w-full h-full object-cover"
                 />

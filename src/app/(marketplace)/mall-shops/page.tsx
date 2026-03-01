@@ -8,6 +8,7 @@ import { FeaturedShopsCarousel } from "@/components/listings/featured-shops-caro
 import { MallShopHeader } from "@/components/listings/mall-shop-header";
 import { MallShopsGrid } from "./grid";
 import { ListingGridSkeleton } from "@/components/listings/listing-skeleton";
+import { normalizeMediaUrl } from "@/lib/utils/media-url";
 
 export const metadata = {
   title: "Mall Shops — Storefronts | VerifyMzansi",
@@ -36,10 +37,11 @@ export default async function MallShopsPage() {
     title: m.mall_name,
     description: m.description || "Premium verified mall shop.",
     location: m.location_city || m.location_province || "South Africa",
-    mediaUrl:
+    mediaUrl: normalizeMediaUrl(
       m.cover_video ||
-      m.cover_photo ||
-      "https://images.unsplash.com/photo-1607082348824-0a96f2a4b9da?w=1600&q=80",
+        m.cover_photo ||
+        "https://images.unsplash.com/photo-1607082348824-0a96f2a4b9da?w=1600&q=80"
+    ),
   }));
 
   return (
