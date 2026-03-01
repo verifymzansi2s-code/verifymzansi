@@ -14,21 +14,18 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetDescription,
+  SheetFooter,
+} from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { CheckCircle, XCircle, Package, Loader2 } from "lucide-react";
-
-interface ModerationItem {
-  id: string;
-  title?: string;
-  status: string;
-  created_at: string;
-  category?: string;
-  seller_id?: string;
-  area: string;
-  areaLabel: string;
-  itemType: string;
-}
+import { CheckCircle, XCircle, Package, Loader2, Eye } from "lucide-react";
+import { ModerationPreviewPanel, type ModerationItem } from "./moderation-preview-panel";
 
 interface ModerationQueueClientProps {
   items: ModerationItem[];
@@ -37,6 +34,7 @@ interface ModerationQueueClientProps {
 export function ModerationQueueClient({ items }: ModerationQueueClientProps) {
   const router = useRouter();
   const [areaFilter, setAreaFilter] = useState<string>("all");
+  const [previewItem, setPreviewItem] = useState<ModerationItem | null>(null);
   const [selectedItem, setSelectedItem] = useState<ModerationItem | null>(null);
   const [decision, setDecision] = useState<"approve" | "reject" | null>(null);
   const [rejectReason, setRejectReason] = useState("");
@@ -45,6 +43,14 @@ export function ModerationQueueClient({ items }: ModerationQueueClientProps) {
 
   const areas = ["all", ...Array.from(new Set(items.map((i) => i.area)))];
   const filtered = areaFilter === "all" ? items : items.filter((i) => i.area === areaFilter);
+
+  function openPreview(item: ModerationItem) {
+    setPreviewItem(item);
+  }
+
+  function closePreview() {
+    setPreviewItem(null);
+  }
 
   function openReview(item: ModerationItem, d: "approve" | "reject") {
     setSelectedItem(item);
@@ -89,6 +95,7 @@ export function ModerationQueueClient({ items }: ModerationQueueClientProps) {
       }
 
       closeDialog();
+      closePreview();
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "An error occurred");
@@ -128,9 +135,24 @@ export function ModerationQueueClient({ items }: ModerationQueueClientProps) {
 
       <div className="space-y-3">
         {filtered.map((item) => (
-          <Card key={item.id}>
+          <Card
+            key={item.id}
+            className="cursor-pointer transition-colors hover:border-brand-green/40"
+            onClick={() => openPreview(item)}
+          >
             <CardContent className="py-4">
               <div className="flex items-center gap-4">
+                {/* Thumbnail preview */}
+                {item.photos && item.photos.length > 0 ? (
+                  <div className="relative h-14 w-14 flex-shrink-0 rounded-md overflow-hidden bg-muted">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={item.photos[0]} alt="" className="h-full w-full object-cover" />
+                  </div>
+                ) : (
+                  <div className="h-14 w-14 flex-shrink-0 rounded-md bg-muted flex items-center justify-center">
+                    <Package className="h-5 w-5 text-muted-foreground/50" />
+                  </div>
+                )}
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-sm font-medium truncate">
@@ -155,9 +177,24 @@ export function ModerationQueueClient({ items }: ModerationQueueClientProps) {
                 <div className="flex gap-1 flex-shrink-0">
                   <Button
                     size="sm"
+                    variant="outline"
+                    className="h-8 text-xs gap-1"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openPreview(item);
+                    }}
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                    Review
+                  </Button>
+                  <Button
+                    size="sm"
                     variant="ghost"
                     className="h-8 text-green-600 hover:text-green-700 hover:bg-green-50 dark:hover:bg-green-950"
-                    onClick={() => openReview(item, "approve")}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openReview(item, "approve");
+                    }}
                   >
                     <CheckCircle className="h-4 w-4 mr-1" />
                     <span className="text-xs">Approve</span>
@@ -166,7 +203,10 @@ export function ModerationQueueClient({ items }: ModerationQueueClientProps) {
                     size="sm"
                     variant="ghost"
                     className="h-8 text-destructive hover:bg-destructive/10"
-                    onClick={() => openReview(item, "reject")}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openReview(item, "reject");
+                    }}
                   >
                     <XCircle className="h-4 w-4 mr-1" />
                     <span className="text-xs">Reject</span>
@@ -177,6 +217,46 @@ export function ModerationQueueClient({ items }: ModerationQueueClientProps) {
           </Card>
         ))}
       </div>
+
+      {/* ── Preview Sheet ─────────────────────────────── */}
+      <Sheet open={!!previewItem} onOpenChange={(open) => !open && closePreview()}>
+        <SheetContent side="right" className="w-full sm:max-w-xl flex flex-col p-0">
+          <SheetHeader className="px-6 pt-6 pb-2">
+            <SheetTitle>{previewItem?.title || `Item ${previewItem?.id.slice(0, 8)}`}</SheetTitle>
+            <SheetDescription>
+              Review this {previewItem?.itemType?.toLowerCase()} before making a decision.
+            </SheetDescription>
+          </SheetHeader>
+
+          <div className="flex-1 overflow-hidden px-6">
+            {previewItem && <ModerationPreviewPanel item={previewItem} />}
+          </div>
+
+          <SheetFooter className="border-t px-6 py-4 flex-row gap-2 sm:justify-between">
+            <Button
+              size="sm"
+              variant="destructive"
+              className="gap-1.5"
+              onClick={() => {
+                if (previewItem) openReview(previewItem, "reject");
+              }}
+            >
+              <XCircle className="h-4 w-4" />
+              Reject
+            </Button>
+            <Button
+              size="sm"
+              className="gap-1.5 bg-green-600 hover:bg-green-700 text-white"
+              onClick={() => {
+                if (previewItem) openReview(previewItem, "approve");
+              }}
+            >
+              <CheckCircle className="h-4 w-4" />
+              Approve
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
 
       <Dialog open={!!selectedItem} onOpenChange={(open) => !open && closeDialog()}>
         <DialogContent>

@@ -26,7 +26,9 @@ export default async function AdminModerationPage() {
     await Promise.all([
       admin
         .from("listings")
-        .select("id, title, status, created_at, category, seller_id")
+        .select(
+          "id, title, status, created_at, category, seller_id, description, photos, videos, price_cents, price_negotiable, location_province, location_city, location_suburb, attributes, contact_methods, buyer_verification_required"
+        )
         .eq("status", "pending_moderation")
         .order("created_at", { ascending: true })
         .limit(50),
