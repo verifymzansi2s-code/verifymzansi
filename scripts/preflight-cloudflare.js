@@ -9,6 +9,11 @@
  *
  * This script detects the platform early and prints a clear error instead
  * of letting the build crash halfway through.
+ *
+ * 2026-03-01 — Confirmed: build must run from WSL 2 native ext4 filesystem
+ *   (~/verifymzansi), NOT from /mnt/c/... NTFS mount. The NTFS mount causes
+ *   EACCES rename errors during pnpm install and symlink failures during
+ *   OpenNext bundling. Copy project with rsync then build from ~.
  */
 
 const os = require("os");

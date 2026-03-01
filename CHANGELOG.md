@@ -1,5 +1,21 @@
 # VerifyMzansi — Recent Development Log
 
+## Production Deploy — WSL Build Fix (2026-03-01)
+
+- **Symlink EPERM resolved:** Moved Cloudflare build from native Windows to
+  WSL 2 Ubuntu (ext4 filesystem) to avoid `EPERM: operation not permitted,
+  symlink` error in OpenNext's `copyTracedFiles.js`.
+- **Successful deploy:** Built with Node v22.22.0, pnpm 10.2.1 on WSL.
+  Worker uploaded (17,607 KiB / gzip 3,718 KiB, 32 ms startup).
+  Version ID: `0bb0aa70-60d5-451e-ab3a-3f1354a6ed3d`.
+- **Assets:** 2 new static assets uploaded, 137 already cached.
+- **Bindings confirmed:** Durable Objects (DOQueueHandler, DOShardedTagCache,
+  BucketCachePurge), KV (OTP_RATE_LIMITS), R2 (PUBLIC_BUCKET, PRIVATE_BUCKET),
+  Assets, and all environment variables bound correctly.
+- **Live at:** `verifymzansi.com` (custom domain).
+
+---
+
 ## 20/20 Foundation Upgrade (2026-02-23)
 
 Five-phase programme to raise the platform foundation score from 15/20 to 20/20.
