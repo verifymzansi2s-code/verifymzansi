@@ -38,21 +38,19 @@ export function createClient() {
   const hasAnonKey = typeof anonKey === "string" && anonKey.length > 0;
 
   if (!validUrl || !hasAnonKey) {
-    // During prerender/build there is no browser runtime.
-    // Return a harmless placeholder client so static rendering can proceed.
-    if (typeof window === "undefined") {
-      if (process.env.NODE_ENV !== "production") {
-        console.warn(
-          "[Supabase] Falling back to placeholder browser client during SSR due to missing or invalid NEXT_PUBLIC_SUPABASE_* env values."
-        );
-      }
-      _client = createPlaceholderClient();
-      return _client;
+    // Gracefully degrade instead of crashing the entire app.
+    // Auth and data features will be unavailable but the UI remains usable.
+    if (typeof window !== "undefined") {
+      console.error(
+        "[Supabase] Browser client: missing or invalid NEXT_PUBLIC_SUPABASE_* env values. Auth and data features will not work."
+      );
+    } else if (process.env.NODE_ENV !== "production") {
+      console.warn(
+        "[Supabase] Falling back to placeholder browser client during SSR due to missing or invalid NEXT_PUBLIC_SUPABASE_* env values."
+      );
     }
-
-    throw new Error(
-      "Invalid Supabase client credentials: NEXT_PUBLIC_SUPABASE_URL must be a valid http(s) URL and NEXT_PUBLIC_SUPABASE_ANON_KEY must be set"
-    );
+    _client = createPlaceholderClient();
+    return _client;
   }
 
   _client = createBrowserClient(url, anonKey, {
