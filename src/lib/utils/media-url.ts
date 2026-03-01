@@ -1,32 +1,41 @@
 /**
  * Normalize media URLs stored in the database.
  *
- * When R2_PUBLIC_URL is not set during upload, the storage service falls back
- * to the S3-compatible URL format:
- *   https://<bucket>.<account-id>.r2.cloudflarestorage.com/<key>
+ * Uploaded photos may be stored with:
+ *   1. An R2 S3-compatible URL (requires auth, not publicly accessible)
+ *   2. A custom-domain URL like https://media.verifymzansi.co.za/…
  *
- * These URLs require authentication and are NOT publicly accessible.
- * This utility rewrites them to use the public CDN custom domain.
+ * Both are rewritten to use the local media-proxy API route
+ * (/api/media/serve/…) which reads from R2 with proper credentials
+ * and returns the file with aggressive cache headers.
  */
 
 const MEDIA_BASE = process.env.NEXT_PUBLIC_MEDIA_URL || "https://media.verifymzansi.co.za";
 
+const PROXY_PREFIX = "/api/media/serve/";
+
 /**
- * Rewrite an R2 S3-compatible URL to the public CDN domain.
- * Returns the original string unchanged if it's already correct,
+ * Rewrite an R2 or CDN media URL to the local proxy route.
+ * Returns the original string unchanged if it's already proxied,
  * empty, or from a different origin.
  */
 export function normalizeMediaUrl(url: string | null | undefined): string {
   if (!url) return "";
 
-  // Already using the correct public domain
-  if (url.startsWith(MEDIA_BASE)) return url;
+  // Already using the proxy route
+  if (url.startsWith(PROXY_PREFIX)) return url;
 
-  // Match R2 S3-compatible URLs:
+  // Rewrite custom-domain media URLs → proxy
+  if (url.startsWith(MEDIA_BASE + "/")) {
+    const key = url.slice(MEDIA_BASE.length + 1);
+    return `${PROXY_PREFIX}${key}`;
+  }
+
+  // Rewrite R2 S3-compatible URLs → proxy
   //   https://<bucket>.<account>.r2.cloudflarestorage.com/<key>
   const r2Match = url.match(/^https?:\/\/[^/]+\.r2\.cloudflarestorage\.com\/(.+)$/);
   if (r2Match) {
-    return `${MEDIA_BASE}/${r2Match[1]}`;
+    return `${PROXY_PREFIX}${r2Match[1]}`;
   }
 
   // Return as-is for other URLs (external images, data URIs, etc.)
