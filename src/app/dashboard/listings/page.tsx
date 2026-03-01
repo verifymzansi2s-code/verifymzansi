@@ -14,6 +14,7 @@ import { BoostButton } from "@/components/listings/boost-button";
 import { FeaturedButton } from "@/components/listings/featured-button";
 import { UrgentButton } from "@/components/listings/urgent-button";
 import { ResubmitButton } from "@/components/listings/resubmit-button";
+import { DeletePostButton } from "@/components/listings/delete-post-button";
 import {
   canBoost as checkCanBoost,
   canFeatured as checkCanFeatured,
@@ -229,6 +230,13 @@ function RejectedListingList({ listings }: { listings: BaseListing[] }) {
             {/* Resubmit action */}
             <div className="flex items-center gap-2 pt-1">
               <ResubmitButton
+                itemId={listing.id}
+                area={
+                  (listing.area as "MZANSI_MARKET" | "BUSINESS_ADS" | "MALL_SHOPS") ||
+                  "MZANSI_MARKET"
+                }
+              />
+              <DeletePostButton
                 itemId={listing.id}
                 area={
                   (listing.area as "MZANSI_MARKET" | "BUSINESS_ADS" | "MALL_SHOPS") ||

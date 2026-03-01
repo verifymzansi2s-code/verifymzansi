@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { Briefcase, Plus, Eye, Edit, XCircle } from "lucide-react";
 import { ResubmitButton } from "@/components/listings/resubmit-button";
+import { DeletePostButton } from "@/components/listings/delete-post-button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -118,6 +119,9 @@ export default async function BusinessProfilesPage() {
                   </Button>
                   {biz.status === "rejected" && (
                     <ResubmitButton itemId={biz.id} area="BUSINESS_ADS" />
+                  )}
+                  {biz.status === "rejected" && (
+                    <DeletePostButton itemId={biz.id} area="BUSINESS_ADS" />
                   )}
                 </div>
               </CardContent>
