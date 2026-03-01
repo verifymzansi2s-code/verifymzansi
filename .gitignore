@@ -55,6 +55,7 @@ docs/
 !README.md
 !CONTRIBUTING.md
 !CHANGELOG.md
+!LAUNCH-HARDENING-PLAN.md
 
 # ── Logs & artifacts ─────────────────────────────────────────
 *.log

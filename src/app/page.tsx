@@ -9,6 +9,7 @@ import {
   Briefcase,
   Store,
   Building2,
+  Megaphone,
   ShieldCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -92,7 +93,7 @@ export default async function HomePage() {
         {/* ═══ Browse by Category ═══ */}
         <section className="py-5 sm:py-8 border-b border-warm-200 dark:border-warm-800 bg-white dark:bg-warm-950">
           <div className="container-page">
-            <div className="grid grid-cols-4 sm:grid-cols-8 gap-3">
+            <div className="grid grid-cols-3 sm:grid-cols-9 gap-3">
               {[
                 {
                   label: "Vehicles",
@@ -149,6 +150,13 @@ export default async function HomePage() {
                   href: "/business-ads",
                   iconBg: "bg-purple-100 dark:bg-purple-950",
                   iconColor: "text-purple-500",
+                },
+                {
+                  label: "Promotions",
+                  icon: Megaphone,
+                  href: "/promotions",
+                  iconBg: "bg-red-100 dark:bg-red-950",
+                  iconColor: "text-red-500",
                 },
               ].map(({ label, icon: Icon, href, iconBg, iconColor }) => (
                 <Link
@@ -212,8 +220,8 @@ export default async function HomePage() {
                 </h1>
 
                 <p className="text-warm-200 text-lg sm:text-xl max-w-2xl mx-auto">
-                  Get verified in under 5 minutes. Start building trust with your buyers and access
-                  three distinct, connected spaces today.
+                  Get verified in under 5 minutes. Buy, sell, and advertise with trust. Access three
+                  connected marketplaces and reach customers across South Africa.
                 </p>
 
                 <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4">

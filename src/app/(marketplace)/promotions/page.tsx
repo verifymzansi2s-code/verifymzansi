@@ -1,8 +1,9 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { Megaphone, Flame, Star, Zap, Store, Briefcase } from "lucide-react";
+import { Megaphone, Flame, Star, Zap, Store, Briefcase, ArrowRight } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { ListingCard } from "@/components/listings/listing-card";
 import Link from "next/link";
 
@@ -137,6 +138,27 @@ export default async function PromotionsPage() {
         description="Special deals, featured listings, events and offers from verified sellers across Mzansi."
         breadcrumbs={[{ label: "Home", href: "/" }, { label: "Promotions" }]}
       />
+
+      {/* ── Advertise CTA Banner ────────────────────────────── */}
+      <Card className="bg-gradient-to-r from-brand-green/10 to-brand-gold/10 border-brand-green/20">
+        <CardContent className="p-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="space-y-1">
+            <h3 className="font-display font-semibold text-lg">
+              Want to advertise or promote on VerifyMzansi?
+            </h3>
+            <p className="text-sm text-muted-foreground">
+              Boost your listings, feature your shop, or run promotions to reach verified buyers
+              across South Africa.
+            </p>
+          </div>
+          <Button asChild className="shrink-0 gap-1">
+            <Link href="/post/create">
+              Start Advertising
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          </Button>
+        </CardContent>
+      </Card>
 
       {!hasContent ? (
         <Card>

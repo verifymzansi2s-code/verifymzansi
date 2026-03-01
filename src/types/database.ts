@@ -250,7 +250,7 @@ export interface StorefrontPost {
   id: string;
   storefront_id: string;
   seller_id: string;
-  type: "special" | "announcement";
+  type: "promotion" | "event" | "special" | "announcement";
   title: string;
   media: string;
   description: string | null;
@@ -290,7 +290,7 @@ export interface BusinessPost {
   id: string;
   business_profile_id: string;
   seller_id: string;
-  type: "special" | "announcement";
+  type: "offer" | "hiring" | "case_study" | "special" | "announcement";
   title: string;
   media: string;
   description: string | null;

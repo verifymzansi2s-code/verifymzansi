@@ -18,8 +18,8 @@ export function Footer() {
               </span>
             </Link>
             <p className="text-sm text-muted-foreground max-w-xs">
-              South Africa&apos;s verification-first marketplace. Buy and sell with people you can
-              trust.
+              South Africa&apos;s verification-first marketplace and advertising platform. Buy,
+              sell, and promote with people you can trust.
             </p>
           </div>
 
@@ -44,6 +44,12 @@ export function Footer() {
                 className="text-sm text-muted-foreground hover:text-foreground transition-colors"
               >
                 Business Ads
+              </Link>
+              <Link
+                href="/promotions"
+                className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+              >
+                Promotions & Deals
               </Link>
             </nav>
           </div>
