@@ -144,7 +144,7 @@ export default function PrivacyPolicyPage() {
               {sections.map((section, index) => (
                 <motion.section variants={item} key={index} className="space-y-4 group">
                   <h2 className="font-display text-2xl font-bold flex items-center gap-3">
-                    <span className="text-brand-green/50 text-xl font-mono">
+                    <span className="text-brand-green text-xl font-mono" aria-hidden="true">
                       {String(index + 1).padStart(2, "0")}
                     </span>
                     {section.title.replace(/^\d+\.\s*/, "")}
@@ -154,7 +154,9 @@ export default function PrivacyPolicyPage() {
                       if (!paragraph) return <div key={pIdx} className="h-2" />; // Spacing
                       return paragraph.startsWith("•") ? (
                         <div key={pIdx} className="flex gap-2 text-[15px]">
-                          <span className="text-brand-green mt-0.5">•</span>
+                          <span className="text-brand-green mt-0.5" aria-hidden="true">
+                            •
+                          </span>
                           <span>{paragraph.replace("• ", "")}</span>
                         </div>
                       ) : (
@@ -169,7 +171,9 @@ export default function PrivacyPolicyPage() {
 
               <motion.section variants={item} className="space-y-4 pt-4">
                 <h2 className="font-display text-2xl font-bold flex items-center gap-3">
-                  <span className="text-brand-green/50 text-xl font-mono">06</span>
+                  <span className="text-brand-green text-xl font-mono" aria-hidden="true">
+                    06
+                  </span>
                   Data Subjects & Contact
                 </h2>
                 <div className="pl-8 space-y-6">
