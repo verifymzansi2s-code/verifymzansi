@@ -19,6 +19,7 @@ import { Badge } from "@/components/ui/badge";
 import { TrustBadge } from "@/components/trust/trust-badge";
 import { BUSINESS_AD_CATEGORIES } from "@/lib/constants/categories";
 import { useVideoVisibility } from "@/hooks/use-video-visibility";
+import { useVideoThumbnail } from "@/hooks/use-video-thumbnail";
 import { normalizeMediaUrl } from "@/lib/utils/media-url";
 import type { TrustLevel } from "@/types/enums";
 
@@ -67,6 +68,7 @@ export function BusinessAdCard({
   const isVideo = isVideoUrl(coverUrl);
   const normalizedCoverUrl = coverUrl ? normalizeMediaUrl(coverUrl) : undefined;
   const normalizedLogoUrl = logoUrl ? normalizeMediaUrl(logoUrl) : undefined;
+  const { thumbnailUrl: videoPoster } = useVideoThumbnail(isVideo ? normalizedCoverUrl : null);
 
   const handleVideoClick = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -115,6 +117,8 @@ export function BusinessAdCard({
                 <video
                   ref={videoRef}
                   src={normalizedCoverUrl}
+                  poster={videoPoster ?? undefined}
+                  preload="none"
                   loop
                   muted={isMuted}
                   playsInline

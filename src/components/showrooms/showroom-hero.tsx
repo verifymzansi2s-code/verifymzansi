@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useVideoThumbnail } from "@/hooks/use-video-thumbnail";
 
 const ENTITY_CONFIG = {
   storefront: {
@@ -82,8 +83,10 @@ function ShowroomMediaRender({
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [isMuted, setIsMuted] = useState(true);
+  const isVideo = isVideoUrl(src);
+  const { thumbnailUrl: videoPoster } = useVideoThumbnail(isVideo ? src : null);
 
-  if (isVideoUrl(src)) {
+  if (isVideo) {
     const handleFullscreen = (e: React.MouseEvent | React.KeyboardEvent) => {
       e.preventDefault();
       e.stopPropagation();
@@ -127,6 +130,7 @@ function ShowroomMediaRender({
           muted={isMuted}
           playsInline
           preload="none"
+          poster={videoPoster ?? undefined}
           className={className.replace(
             "object-cover",
             "object-cover absolute inset-0 w-full h-full"

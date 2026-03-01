@@ -5,8 +5,10 @@ import { ChevronLeft, ChevronRight, Play, MapPin, User, ShieldCheck, Tag } from 
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { VideoWithPoster } from "@/components/ui/video-with-poster";
 import { formatZAR, formatRelativeTime } from "@/lib/utils/format";
 import { normalizeMediaUrls } from "@/lib/utils/media-url";
+import { useVideoThumbnail } from "@/hooks/use-video-thumbnail";
 import { cn } from "@/lib/utils";
 
 export interface ModerationItem {
@@ -65,6 +67,24 @@ const ATTRIBUTE_LABELS: Record<string, string> = {
   parking: "Parking",
 };
 
+/** Small thumbnail that extracts a frame from a video for the thumbnail strip */
+function VideoThumbnailThumb({ url }: { url: string }) {
+  const { thumbnailUrl } = useVideoThumbnail(url);
+  return thumbnailUrl ? (
+    <div className="relative w-full h-full">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={thumbnailUrl} alt="Video thumbnail" className="w-full h-full object-cover" />
+      <div className="absolute inset-0 flex items-center justify-center bg-black/20">
+        <Play className="h-3.5 w-3.5 text-white fill-white" />
+      </div>
+    </div>
+  ) : (
+    <div className="w-full h-full bg-warm-200 dark:bg-warm-700 flex items-center justify-center">
+      <Play className="h-4 w-4 text-muted-foreground" />
+    </div>
+  );
+}
+
 export function ModerationPreviewPanel({ item }: ModerationPreviewPanelProps) {
   const allMedia = normalizeMediaUrls(
     [...(item.photos ?? []), ...(item.videos ?? [])].filter(Boolean)
@@ -98,12 +118,13 @@ export function ModerationPreviewPanel({ item }: ModerationPreviewPanelProps) {
             <div className="relative group rounded-lg overflow-hidden bg-warm-100 dark:bg-warm-800">
               <div className="aspect-video relative">
                 {isVideo ? (
-                  <video
+                  <VideoWithPoster
                     key={activeUrl}
                     src={activeUrl}
                     controls
-                    className="w-full h-full object-contain bg-black rounded-lg"
                     playsInline
+                    className="w-full h-full object-contain bg-black rounded-lg"
+                    wrapperClassName="w-full h-full"
                   />
                 ) : (
                   /* eslint-disable-next-line @next/next/no-img-element */
@@ -163,9 +184,7 @@ export function ModerationPreviewPanel({ item }: ModerationPreviewPanelProps) {
                       )}
                     >
                       {isVid ? (
-                        <div className="w-full h-full bg-warm-200 dark:bg-warm-700 flex items-center justify-center">
-                          <Play className="h-4 w-4 text-muted-foreground" />
-                        </div>
+                        <VideoThumbnailThumb url={url} />
                       ) : (
                         /* eslint-disable-next-line @next/next/no-img-element */
                         <img

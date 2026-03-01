@@ -4,8 +4,10 @@ import { useState } from "react";
 import Image from "next/image";
 import { ChevronLeft, ChevronRight, Play, Copy, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { VideoWithPoster } from "@/components/ui/video-with-poster";
 import { cn } from "@/lib/utils";
 import { normalizeMediaUrls } from "@/lib/utils/media-url";
+import { useVideoThumbnail } from "@/hooks/use-video-thumbnail";
 
 interface ListingDetailClientProps {
   photos: string[];
@@ -16,6 +18,24 @@ interface ListingDetailClientProps {
 
 function isVideoUrl(url: string): boolean {
   return /\.(mp4|webm|ogg)(\?.*)?$/i.test(url);
+}
+
+/** Small thumbnail that extracts a frame from a video for the thumbnail strip */
+function VideoThumbnailThumb({ url }: { url: string }) {
+  const { thumbnailUrl } = useVideoThumbnail(url);
+  return thumbnailUrl ? (
+    <div className="relative w-full h-full">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={thumbnailUrl} alt="Video thumbnail" className="w-full h-full object-cover" />
+      <div className="absolute inset-0 flex items-center justify-center bg-black/20">
+        <Play className="h-4 w-4 text-white fill-white" />
+      </div>
+    </div>
+  ) : (
+    <div className="w-full h-full bg-warm-200 dark:bg-warm-700 flex items-center justify-center">
+      <Play className="h-5 w-5 text-muted-foreground" />
+    </div>
+  );
 }
 
 export function ListingDetailClient({
@@ -62,12 +82,13 @@ export function ListingDetailClient({
       <div className="relative group rounded-xl overflow-hidden bg-warm-100 dark:bg-warm-800">
         <div className="aspect-video relative">
           {isVideo ? (
-            <video
+            <VideoWithPoster
               key={activeUrl}
               src={activeUrl}
               controls
-              className="w-full h-full object-contain bg-black rounded-xl"
               playsInline
+              className="w-full h-full object-contain bg-black rounded-xl"
+              wrapperClassName="w-full h-full"
             />
           ) : (
             <Image
@@ -131,9 +152,7 @@ export function ListingDetailClient({
                 )}
               >
                 {isVid ? (
-                  <div className="w-full h-full bg-warm-200 dark:bg-warm-700 flex items-center justify-center">
-                    <Play className="h-5 w-5 text-muted-foreground" />
-                  </div>
+                  <VideoThumbnailThumb url={url} />
                 ) : (
                   <Image
                     src={url}
