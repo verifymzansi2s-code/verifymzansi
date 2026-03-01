@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Image from "next/image";
 import { ChevronLeft, ChevronRight, Play, MapPin, User, ShieldCheck, Tag } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
@@ -107,12 +106,11 @@ export function ModerationPreviewPanel({ item }: ModerationPreviewPanelProps) {
                     playsInline
                   />
                 ) : (
-                  <Image
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
                     src={activeUrl}
                     alt={`${item.title ?? "Item"} - image ${activeIndex + 1}`}
-                    fill
-                    className="object-cover"
-                    sizes="(max-width: 640px) 100vw, 540px"
+                    className="absolute inset-0 w-full h-full object-cover"
                   />
                 )}
 
@@ -169,12 +167,11 @@ export function ModerationPreviewPanel({ item }: ModerationPreviewPanelProps) {
                           <Play className="h-4 w-4 text-muted-foreground" />
                         </div>
                       ) : (
-                        <Image
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img
                           src={url}
                           alt={`Thumbnail ${i + 1}`}
-                          fill
-                          className="object-cover"
-                          sizes="56px"
+                          className="w-full h-full object-cover"
                         />
                       )}
                     </button>
