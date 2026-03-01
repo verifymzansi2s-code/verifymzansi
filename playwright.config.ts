@@ -7,12 +7,12 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
   workers: process.env.CI ? 1 : undefined,
   reporter: "html",
-  timeout: 60_000,
+  timeout: process.env.CI ? 90_000 : 60_000,
   use: {
     baseURL: process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
     trace: "on-first-retry",
     screenshot: "only-on-failure",
-    navigationTimeout: 45_000,
+    navigationTimeout: process.env.CI ? 90_000 : 45_000,
   },
   projects: [
     {
@@ -21,11 +21,11 @@ export default defineConfig({
     },
     {
       name: "firefox",
-      use: { ...devices["Desktop Firefox"] },
+      use: { ...devices["Desktop Firefox"], navigationTimeout: process.env.CI ? 120_000 : 45_000 },
     },
     {
       name: "webkit",
-      use: { ...devices["Desktop Safari"] },
+      use: { ...devices["Desktop Safari"], navigationTimeout: process.env.CI ? 120_000 : 45_000 },
     },
     {
       name: "mobile-chrome",

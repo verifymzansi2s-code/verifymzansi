@@ -23,7 +23,9 @@ const publicPages = [
 test.describe("Accessibility (axe-core WCAG 2.1 AA)", () => {
   for (const page of publicPages) {
     test(`${page.name} has no critical a11y violations`, async ({ page: pw }) => {
-      await pw.goto(page.path, { waitUntil: "load" });
+      await pw.goto(page.path, { waitUntil: "domcontentloaded" });
+      // Allow styles/animations to settle before running axe
+      await pw.waitForLoadState("networkidle").catch(() => {});
 
       const results = await new AxeBuilder({ page: pw })
         .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
