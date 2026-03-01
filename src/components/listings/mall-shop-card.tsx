@@ -1,10 +1,14 @@
+"use client";
+
+import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Store, MapPin } from "lucide-react";
+import { Store, MapPin, Volume2, VolumeX, Maximize2, Play } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { TrustBadge } from "@/components/trust/trust-badge";
 import { Badge } from "@/components/ui/badge";
 import { MALL_SHOP_CATEGORIES } from "@/lib/constants/categories";
+import { useVideoVisibility } from "@/hooks/use-video-visibility";
 import type { TrustLevel } from "@/types/enums";
 
 interface MallShopCardProps {
@@ -31,6 +35,52 @@ export function MallShopCard({
   category,
 }: MallShopCardProps) {
   const categoryData = MALL_SHOP_CATEGORIES.find((c) => c.value === category);
+  const videoRef = useVideoVisibility();
+  const [isMuted, setIsMuted] = useState(true);
+
+  const isVideoUrl = (url: string | null | undefined) => {
+    if (!url) return false;
+    return (
+      url
+        .split("?")[0]
+        .toLowerCase()
+        .match(/\.(mp4|webm|ogg)$/) != null
+    );
+  };
+  const isVideo = isVideoUrl(coverPhoto);
+
+  const handleVideoClick = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (videoRef.current) {
+      if (videoRef.current.paused) videoRef.current.play();
+      setIsMuted(false);
+      videoRef.current.muted = false;
+      try {
+        if (videoRef.current.requestFullscreen) {
+          videoRef.current.requestFullscreen();
+        } else if (
+          (videoRef.current as HTMLVideoElement & { webkitEnterFullscreen?: () => void })
+            .webkitEnterFullscreen
+        ) {
+          (
+            videoRef.current as HTMLVideoElement & { webkitEnterFullscreen?: () => void }
+          ).webkitEnterFullscreen?.();
+        }
+      } catch (err) {
+        console.error("Fullscreen API not supported", err);
+      }
+    }
+  };
+
+  const toggleMute = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (videoRef.current) {
+      videoRef.current.muted = !isMuted;
+      setIsMuted(!isMuted);
+    }
+  };
 
   return (
     <Link href={`/mall-shops/${id}`} className="group block h-full">
@@ -38,16 +88,75 @@ export function MallShopCard({
         className="h-full overflow-hidden transition-all duration-300 hover:shadow-xl hover:-translate-y-1 border-brand-gold/20 hover:border-brand-gold/60 flex flex-col"
         trustLevel={trustLevel}
       >
-        {/* Banner Image */}
+        {/* Banner Image / Video */}
         <div className="relative h-32 sm:h-40 bg-gradient-to-br from-brand-gold-50 to-brand-gold-100 dark:from-brand-gold-950 dark:to-brand-gold-900 overflow-hidden shrink-0">
           {coverPhoto ? (
-            <Image
-              src={coverPhoto}
-              alt={name}
-              fill
-              className="object-cover transition-transform duration-500 group-hover:scale-105"
-              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-            />
+            isVideo ? (
+              <div className="relative h-full w-full group/video">
+                <video
+                  ref={videoRef}
+                  src={coverPhoto}
+                  loop
+                  muted={isMuted}
+                  playsInline
+                  className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                />
+                {/* Mobile: always visible controls */}
+                <div className="absolute inset-0 z-10 flex sm:hidden flex-col justify-between p-2 bg-black/20">
+                  <div className="flex justify-end w-full">
+                    <button
+                      onClick={toggleMute}
+                      className="p-1.5 rounded-full bg-black/50 text-white hover:bg-black/70 backdrop-blur-sm transition-colors mt-8"
+                      aria-label={isMuted ? "Unmute" : "Mute"}
+                    >
+                      {isMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+                    </button>
+                  </div>
+                  <div className="flex items-center justify-center flex-1">
+                    <button
+                      onClick={handleVideoClick}
+                      className="flex h-10 w-10 items-center justify-center rounded-full bg-black/60 text-white shadow-lg backdrop-blur-sm transition-transform hover:scale-110 mb-6"
+                      aria-label="Play video fullscreen"
+                    >
+                      <Maximize2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+                {/* Desktop: show on hover */}
+                <div className="absolute inset-0 z-10 hidden sm:group-hover/video:flex flex-col justify-between p-2 bg-black/20">
+                  <div className="flex justify-end w-full">
+                    <button
+                      onClick={toggleMute}
+                      className="p-1.5 rounded-full bg-black/50 text-white hover:bg-black/70 backdrop-blur-sm transition-colors"
+                      aria-label={isMuted ? "Unmute" : "Mute"}
+                    >
+                      {isMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+                    </button>
+                  </div>
+                  <div className="flex items-center justify-center flex-1">
+                    <button
+                      onClick={handleVideoClick}
+                      className="flex h-10 w-10 items-center justify-center rounded-full bg-black/60 text-white shadow-lg backdrop-blur-sm transition-transform hover:scale-110"
+                      aria-label="Play video fullscreen"
+                    >
+                      <Maximize2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+                {/* Play icon when not hovered */}
+                <div className="absolute bottom-2 right-2 z-[5] hidden sm:group-hover/video:hidden sm:flex items-center justify-center rounded-full bg-black/50 p-1.5">
+                  <Play className="h-3.5 w-3.5 text-white fill-white" />
+                </div>
+              </div>
+            ) : (
+              <Image
+                src={coverPhoto}
+                alt={name}
+                fill
+                className="object-cover transition-transform duration-500 group-hover:scale-105"
+                sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+              />
+            )
           ) : (
             <div className="absolute inset-0 flex items-center justify-center opacity-10">
               <Store className="w-16 h-16" />

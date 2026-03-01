@@ -23,7 +23,7 @@ export default async function MallShopsPage() {
   const { data: malls } = await supabase
     .from("storefronts")
     .select(
-      "id, mall_name, description, cover_photo, location_province, location_city, boost_until"
+      "id, mall_name, description, cover_photo, cover_video, location_province, location_city, boost_until"
     )
     .eq("status", "live")
     .order("boost_until", { ascending: false, nullsFirst: false })
@@ -37,7 +37,9 @@ export default async function MallShopsPage() {
     description: m.description || "Premium verified mall shop.",
     location: m.location_city || m.location_province || "South Africa",
     mediaUrl:
-      m.cover_photo || "https://images.unsplash.com/photo-1607082348824-0a96f2a4b9da?w=1600&q=80",
+      m.cover_video ||
+      m.cover_photo ||
+      "https://images.unsplash.com/photo-1607082348824-0a96f2a4b9da?w=1600&q=80",
   }));
 
   return (

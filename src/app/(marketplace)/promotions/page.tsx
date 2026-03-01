@@ -13,6 +13,7 @@ interface PromotedListing {
   title: string;
   price_cents: number;
   photos: string[] | null;
+  videos: string[] | null;
   location_province: string;
   location_city: string;
   category: string | null;
@@ -68,7 +69,7 @@ export default async function PromotionsPage() {
       admin
         .from("listings")
         .select(
-          "id, title, price_cents, photos, location_province, location_city, category, created_at, featured_until, area"
+          "id, title, price_cents, photos, videos, location_province, location_city, category, created_at, featured_until, area"
         )
         .eq("status", "live")
         .gt("featured_until", now)
@@ -79,7 +80,7 @@ export default async function PromotionsPage() {
       admin
         .from("listings")
         .select(
-          "id, title, price_cents, photos, location_province, location_city, category, created_at, urgent_until, area"
+          "id, title, price_cents, photos, videos, location_province, location_city, category, created_at, urgent_until, area"
         )
         .eq("status", "live")
         .gt("urgent_until", now)
@@ -90,7 +91,7 @@ export default async function PromotionsPage() {
       admin
         .from("listings")
         .select(
-          "id, title, price_cents, photos, location_province, location_city, category, created_at, boost_until, area"
+          "id, title, price_cents, photos, videos, location_province, location_city, category, created_at, boost_until, area"
         )
         .eq("status", "live")
         .gt("boost_until", now)
@@ -190,7 +191,7 @@ export default async function PromotionsPage() {
                     id={listing.id}
                     title={listing.title}
                     price={listing.price_cents}
-                    imageUrl={listing.photos?.[0]}
+                    imageUrl={listing.videos?.[0] || listing.photos?.[0]}
                     province={listing.location_province}
                     city={listing.location_city}
                     category={listing.category ?? ""}
@@ -216,7 +217,7 @@ export default async function PromotionsPage() {
                     id={listing.id}
                     title={listing.title}
                     price={listing.price_cents}
-                    imageUrl={listing.photos?.[0]}
+                    imageUrl={listing.videos?.[0] || listing.photos?.[0]}
                     province={listing.location_province}
                     city={listing.location_city}
                     category={listing.category ?? ""}
@@ -242,7 +243,7 @@ export default async function PromotionsPage() {
                     id={listing.id}
                     title={listing.title}
                     price={listing.price_cents}
-                    imageUrl={listing.photos?.[0]}
+                    imageUrl={listing.videos?.[0] || listing.photos?.[0]}
                     province={listing.location_province}
                     city={listing.location_city}
                     category={listing.category ?? ""}

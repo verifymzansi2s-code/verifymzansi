@@ -235,13 +235,20 @@ export function MediaUpload({
                 : ""
           )}
         >
-          <ImagePlus className="h-8 w-8 mx-auto mb-2 text-muted-foreground" />
+          {accept?.startsWith("video/") ? (
+            <Film className="h-8 w-8 mx-auto mb-2 text-muted-foreground" />
+          ) : (
+            <ImagePlus className="h-8 w-8 mx-auto mb-2 text-muted-foreground" />
+          )}
           <p className="text-sm font-medium text-muted-foreground">
             {disabled ? "Uploads disabled for your current plan" : "Drag & drop or click to browse"}
           </p>
           <p className="text-xs text-muted-foreground mt-1">
-            Images (JPG, PNG, WebP, GIF, AVIF) up to 5 MB{" "}
-            {!accept && "• Videos (MP4, MOV, WebM) up to 50 MB"}
+            {accept?.startsWith("video/")
+              ? "Videos (MP4, MOV, WebM) up to 50 MB"
+              : accept?.startsWith("image/")
+                ? "Images (JPG, PNG, WebP, GIF, AVIF) up to 5 MB"
+                : "Images (JPG, PNG, WebP, GIF, AVIF) up to 5 MB • Videos (MP4, MOV, WebM) up to 50 MB"}
           </p>
           <p className="text-xs text-muted-foreground mt-0.5">
             {remaining} of {maxFiles} remaining

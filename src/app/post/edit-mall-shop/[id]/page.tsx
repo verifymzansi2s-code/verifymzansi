@@ -53,7 +53,7 @@ export default function EditMallShopPage() {
       setProvince(data.location_province || "");
       setCity(data.location_city || "");
       setExistingLogo(data.logo_url || null);
-      setExistingCover(data.cover_photo || null);
+      setExistingCover(data.cover_video || data.cover_photo || null);
       setExistingPhotos(Array.isArray(data.photos) ? (data.photos as string[]) : []);
       setIsLoading(false);
     }
@@ -84,6 +84,17 @@ export default function EditMallShopPage() {
       const coverUrls = await uploadMedia(newCoverFile, "storefront_cover");
       const galleryUrls = await uploadMedia(newGalleryFiles, "storefront");
 
+      // Determine if cover is a video or photo
+      const newCoverUrl = coverUrls[0] || existingCover;
+      const isVideoFile = (url: string | null) =>
+        url
+          ? url
+              .split("?")[0]
+              .toLowerCase()
+              .match(/\.(mp4|webm|ogg)$/) != null
+          : false;
+      const isCoverVideo = isVideoFile(newCoverUrl);
+
       const supabase = createClient();
       const { error } = await supabase
         .from("storefronts")
@@ -93,7 +104,8 @@ export default function EditMallShopPage() {
           location_province: province || null,
           location_city: city || null,
           logo_url: logoUrls[0] || existingLogo,
-          cover_photo: coverUrls[0] || existingCover,
+          cover_photo: isCoverVideo ? null : newCoverUrl,
+          cover_video: isCoverVideo ? newCoverUrl : null,
           photos: [...existingPhotos, ...galleryUrls],
         })
         .eq("id", id);
@@ -243,20 +255,34 @@ export default function EditMallShopPage() {
                     )}
                   </div>
 
-                  {/* ── Cover Photo ──────────────────────────── */}
+                  {/* ── Cover Media (Video or Photo) ────────────────────── */}
                   <div className="space-y-2">
-                    <Label>Shop Cover Image</Label>
+                    <Label>Shop Cover Media</Label>
                     {existingCover && (
                       <div className="relative group rounded-md overflow-hidden border">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={existingCover}
-                          alt="Current cover"
-                          className="w-full aspect-[3/1] object-cover"
-                        />
+                        {existingCover
+                          .split("?")[0]
+                          .toLowerCase()
+                          .match(/\.(mp4|webm|ogg)$/) ? (
+                          <video
+                            src={existingCover}
+                            className="w-full aspect-[3/1] object-cover"
+                            muted
+                            playsInline
+                            loop
+                            autoPlay
+                          />
+                        ) : (
+                          /* eslint-disable-next-line @next/next/no-img-element */
+                          <img
+                            src={existingCover}
+                            alt="Current cover"
+                            className="w-full aspect-[3/1] object-cover"
+                          />
+                        )}
                         <button
                           type="button"
-                          title="Remove cover image"
+                          title="Remove cover media"
                           onClick={() => setExistingCover(null)}
                           className="absolute top-1 right-1 bg-black/60 text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
                         >
@@ -266,11 +292,10 @@ export default function EditMallShopPage() {
                     )}
                     {!existingCover && (
                       <MediaUpload
-                        label="Upload Cover Image"
+                        label="Upload Cover Media (Video or Photo)"
                         maxFiles={1}
                         files={newCoverFile}
                         onChange={setNewCoverFile}
-                        accept="image/*"
                       />
                     )}
                   </div>
