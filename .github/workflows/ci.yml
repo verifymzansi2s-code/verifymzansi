@@ -150,7 +150,7 @@ jobs:
   e2e-full-matrix:
     runs-on: ubuntu-latest
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
-    needs: [unit-api-contract, db-rls]
+    needs: [e2e-smoke, db-rls]
     strategy:
       fail-fast: false
       matrix:

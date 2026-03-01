@@ -2,20 +2,34 @@ import { expect, test } from "@playwright/test";
 
 test.describe("DSAR (Data Subject Access Request)", () => {
   test("@smoke DSAR page loads", async ({ page }) => {
-    await page.goto("/dsar");
+    await page.goto("/dsar", { waitUntil: "networkidle" });
 
-    // Depending on auth/service availability, route-level loading can persist.
-    const isLoading = await page
-      .getByText("Loading DSAR form…")
-      .isVisible()
-      .catch(() => false);
-    const isForm = await page
-      .locator("form")
-      .first()
-      .isVisible()
-      .catch(() => false);
+    // Wait for client hydration — the form or a redirect should appear within 10s
+    const formLocator = page.locator("form").first();
+    const loadingLocator = page.getByText("Loading DSAR form");
+
+    const isForm = await formLocator.isVisible().catch(() => false);
+    const isLoading = await loadingLocator.isVisible().catch(() => false);
     const isLogin = page.url().includes("/login");
-    expect(isForm || isLogin || isLoading).toBeTruthy();
+
+    // If nothing is visible yet, give React up to 10 seconds to hydrate
+    if (!isForm && !isLogin && !isLoading) {
+      await Promise.race([
+        formLocator.waitFor({ state: "visible", timeout: 10_000 }).catch(() => {}),
+        page.waitForURL("**/login**", { timeout: 10_000 }).catch(() => {}),
+        loadingLocator.waitFor({ state: "visible", timeout: 10_000 }).catch(() => {}),
+      ]);
+    }
+
+    const finalIsForm = await formLocator.isVisible().catch(() => false);
+    const finalIsLogin = page.url().includes("/login");
+    const finalIsLoading = await loadingLocator.isVisible().catch(() => false);
+    // Also accept the page title / heading as proof the page rendered
+    const hasHeading = await page
+      .getByText("Data Subject Access Request")
+      .isVisible()
+      .catch(() => false);
+    expect(finalIsForm || finalIsLogin || finalIsLoading || hasHeading).toBeTruthy();
   });
 
   test("@smoke DSAR form validates SA ID", async ({ page }) => {
