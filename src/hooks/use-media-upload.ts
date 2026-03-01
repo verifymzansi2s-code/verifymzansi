@@ -23,7 +23,7 @@ export function useMediaUpload(options: UploadOptions = {}) {
   const {
     bucket = "public",
     maxSizeMB = 5,
-    allowedTypes = ["image/jpeg", "image/png", "image/webp"],
+    allowedTypes = ["image/jpeg", "image/png", "image/webp", "image/avif"],
   } = options;
 
   const [state, setState] = useState<UploadState>({

@@ -5,7 +5,7 @@ import { ImagePlus, X, Film, FileWarning } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 
-const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"];
 const VIDEO_TYPES = ["video/mp4", "video/quicktime", "video/webm"];
 const ALL_ACCEPT = [...IMAGE_TYPES, ...VIDEO_TYPES].join(",");
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024; // 5 MB
@@ -240,7 +240,7 @@ export function MediaUpload({
             {disabled ? "Uploads disabled for your current plan" : "Drag & drop or click to browse"}
           </p>
           <p className="text-xs text-muted-foreground mt-1">
-            Images (JPG, PNG, WebP, GIF) up to 5 MB{" "}
+            Images (JPG, PNG, WebP, GIF, AVIF) up to 5 MB{" "}
             {!accept && "• Videos (MP4, MOV, WebM) up to 50 MB"}
           </p>
           <p className="text-xs text-muted-foreground mt-0.5">

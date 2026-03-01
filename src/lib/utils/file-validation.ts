@@ -17,6 +17,10 @@ const MAGIC_SIGNATURES: Array<{
   { mime: "image/webp", bytes: [0x52, 0x49, 0x46, 0x46] },
   // GIF: GIF87a or GIF89a — first 4 bytes "GIF8"
   { mime: "image/gif", bytes: [0x47, 0x49, 0x46, 0x38] },
+  // AVIF: ISO BMFF with "ftypavif" at offset 4 (must be before MP4)
+  { mime: "image/avif", bytes: [0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69, 0x66], offset: 4 },
+  // AVIF sequence: ISO BMFF with "ftypavis" at offset 4
+  { mime: "image/avif", bytes: [0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69, 0x73], offset: 4 },
   // PDF: %PDF
   { mime: "application/pdf", bytes: [0x25, 0x50, 0x44, 0x46] },
   // MP4 / QuickTime: bytes 4-7 = "ftyp" (ISO base media file, covers mp4 & mov)
@@ -125,7 +129,7 @@ async function readFileHeader(file: File | Blob, bytes: number): Promise<Uint8Ar
  * Check if a MIME type is an allowed image type.
  */
 export function isAllowedImageType(mime: string): boolean {
-  return ["image/jpeg", "image/png", "image/webp", "image/gif"].includes(mime);
+  return ["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"].includes(mime);
 }
 
 /**

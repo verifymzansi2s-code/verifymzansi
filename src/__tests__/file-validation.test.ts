@@ -56,6 +56,16 @@ describe("File Validation", () => {
       expect(detectMimeFromMagicBytes(buf)).toBeNull();
     });
 
+    it("detects AVIF", () => {
+      // ISO BMFF: 4 byte size + "ftypavif"
+      const buf = new Uint8Array([
+        0x00, 0x00, 0x00, 0x1c, // box size
+        0x66, 0x74, 0x79, 0x70, // ftyp
+        0x61, 0x76, 0x69, 0x66, // avif
+      ]);
+      expect(detectMimeFromMagicBytes(buf)).toBe("image/avif");
+    });
+
     it("returns null for empty buffer", () => {
       expect(detectMimeFromMagicBytes(new Uint8Array(0))).toBeNull();
     });
@@ -102,6 +112,10 @@ describe("File Validation", () => {
 
     it("allows GIF", () => {
       expect(isAllowedImageType("image/gif")).toBe(true);
+    });
+
+    it("allows AVIF", () => {
+      expect(isAllowedImageType("image/avif")).toBe(true);
     });
 
     it("rejects PDF", () => {
