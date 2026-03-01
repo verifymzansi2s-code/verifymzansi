@@ -217,7 +217,7 @@ export default async function ListingDetailPage({ params }: ListingDetailPagePro
                     </div>
                     <div>
                       <p className="font-medium">
-                        {[listing.location_town, listing.location_city, listing.location_province]
+                        {[listing.location_suburb, listing.location_city, listing.location_province]
                           .filter(Boolean)
                           .join(", ")}
                       </p>

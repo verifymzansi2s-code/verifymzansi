@@ -222,7 +222,7 @@ export default function CreateListingPage() {
         attributes: categoryAttributes,
         location_province: province || null,
         location_city: city || null,
-        location_town: town || null,
+        location_suburb: town || null,
         status: "pending_moderation",
         area: "MZANSI_MARKET",
         photos: photoUrls,

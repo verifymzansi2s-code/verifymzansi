@@ -61,7 +61,7 @@ export default function EditListingPage() {
       setCategoryAttributes((data.attributes as Record<string, string | boolean>) || {});
       setProvince(data.location_province || "");
       setCity(data.location_city || "");
-      setTown(((data as Record<string, unknown>).location_town as string) || "");
+      setTown(((data as Record<string, unknown>).location_suburb as string) || "");
       setExistingPhotos(Array.isArray(data.photos) ? (data.photos as string[]) : []);
       setExistingVideos(Array.isArray(data.videos) ? (data.videos as string[]) : []);
       setIsLoading(false);
@@ -112,7 +112,7 @@ export default function EditListingPage() {
           attributes: categoryAttributes,
           location_province: province || null,
           location_city: city || null,
-          location_town: town || null,
+          location_suburb: town || null,
           photos: [...existingPhotos, ...newPhotoUrls],
           videos: [...existingVideos, ...newVideoUrls],
         })
