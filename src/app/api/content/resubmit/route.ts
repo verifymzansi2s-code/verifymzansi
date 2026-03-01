@@ -85,10 +85,10 @@ export async function POST(request: Request) {
       );
     }
 
-    // Update status to pending_review and clear the rejection reason
+    // Update status to pending_moderation and clear the rejection reason
     const { error: updateError } = await admin
       .from(table)
-      .update({ status: "pending_review", status_reason: null })
+      .update({ status: "pending_moderation", status_reason: null })
       .eq("id", itemId);
 
     if (updateError) {
