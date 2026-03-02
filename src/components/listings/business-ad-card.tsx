@@ -120,15 +120,13 @@ export function BusinessAdCard({
                   className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                 />
                 <div
-                  role="button"
-                  tabIndex={0}
                   className="absolute inset-0 z-10 hidden group-hover/video:flex flex-col justify-between p-2 bg-black/20"
+                  role="presentation"
                   onClick={handleVideoClick}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ")
                       handleVideoClick(e as unknown as React.MouseEvent);
                   }}
-                  aria-label="Play video fullscreen"
                 >
                   <div className="flex justify-end w-full">
                     <button
