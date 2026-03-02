@@ -13,6 +13,7 @@ import { ListingCard } from "@/components/listings/listing-card";
 import { computeTrustLevel } from "@/lib/constants/trust-scale";
 import type { SellerVerificationStatus } from "@/types/enums";
 import { formatZAR } from "@/lib/utils/format";
+import { CATEGORIES } from "@/lib/constants/categories";
 import { ListingDetailClient } from "./client";
 import { ListingContactActions } from "./listing-contact-actions";
 import type { Metadata } from "next";
@@ -197,6 +198,47 @@ export default async function ListingDetailPage({ params }: ListingDetailPagePro
                   </Badge>
                 ))}
               </div>
+
+              {/* ── Category-specific Attributes ──────── */}
+              {listing.attributes &&
+                Object.keys(listing.attributes).filter((k) => k !== "condition").length > 0 && (
+                  <>
+                    <Separator />
+                    <div className="space-y-3">
+                      <h2 className="font-display text-lg font-semibold">Details</h2>
+                      <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
+                        {(() => {
+                          const catDef = CATEGORIES.find((c) => c.value === listing.category);
+                          const attrEntries = Object.entries(
+                            listing.attributes as Record<string, unknown>
+                          ).filter(
+                            ([k, v]) =>
+                              k !== "condition" && v !== "" && v !== null && v !== undefined
+                          );
+
+                          return attrEntries.map(([key, value]) => {
+                            const fieldDef = catDef?.attributeFields.find((f) => f.name === key);
+                            const label = fieldDef?.label ?? key.replace(/_/g, " ");
+                            let displayValue: string;
+                            if (typeof value === "boolean") {
+                              displayValue = value ? "Yes" : "No";
+                            } else if (fieldDef?.unit) {
+                              displayValue = `${value} ${fieldDef.unit}`;
+                            } else {
+                              displayValue = String(value);
+                            }
+                            return (
+                              <div key={key} className="flex justify-between gap-2">
+                                <span className="text-muted-foreground capitalize">{label}</span>
+                                <span className="font-medium text-right">{displayValue}</span>
+                              </div>
+                            );
+                          });
+                        })()}
+                      </div>
+                    </div>
+                  </>
+                )}
 
               <Separator />
 

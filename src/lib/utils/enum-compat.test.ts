@@ -147,11 +147,11 @@ describe("normalizePaymentStatus", () => {
 describe("mapListingCategory", () => {
   it("maps UI slugs to DB enum values", () => {
     expect(mapListingCategory("property")).toBe("property");
-    expect(mapListingCategory("vehicles")).toBe("cars_vehicles");
-    expect(mapListingCategory("auto_parts")).toBe("auto_parts_tools");
-    expect(mapListingCategory("electronics")).toBe("electronics_tech");
+    expect(mapListingCategory("vehicles")).toBe("vehicles");
+    expect(mapListingCategory("auto_parts")).toBe("auto_parts");
+    expect(mapListingCategory("electronics")).toBe("electronics");
     expect(mapListingCategory("home_lifestyle")).toBe("home_lifestyle");
-    expect(mapListingCategory("jobs_services")).toBe("jobs_other");
+    expect(mapListingCategory("jobs_services")).toBe("jobs_services");
   });
 
   it("passes through unknown categories as-is", () => {
@@ -163,10 +163,10 @@ describe("mapListingCategory", () => {
 
 describe("mapDbCategoryToUi", () => {
   it("maps DB enum values back to UI slugs", () => {
-    expect(mapDbCategoryToUi("cars_vehicles")).toBe("vehicles");
-    expect(mapDbCategoryToUi("auto_parts_tools")).toBe("auto_parts");
-    expect(mapDbCategoryToUi("electronics_tech")).toBe("electronics");
-    expect(mapDbCategoryToUi("jobs_other")).toBe("jobs_services");
+    expect(mapDbCategoryToUi("vehicles")).toBe("vehicles");
+    expect(mapDbCategoryToUi("auto_parts")).toBe("auto_parts");
+    expect(mapDbCategoryToUi("electronics")).toBe("electronics");
+    expect(mapDbCategoryToUi("jobs_services")).toBe("jobs_services");
     expect(mapDbCategoryToUi("property")).toBe("property");
     expect(mapDbCategoryToUi("home_lifestyle")).toBe("home_lifestyle");
   });

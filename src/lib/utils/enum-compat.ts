@@ -80,14 +80,16 @@ export function mapLegacyReportValues(input: { reason: string; targetType: strin
 
 // ── Listing Category Mapping ────────────────────────────────
 
-/** UI slug → DB enum value for listing_category. */
+/** UI slug → DB enum value for listing_category.
+ *  After migration 20260225 the DB enum values match the UI slugs,
+ *  so all mappings are now identity. Kept for forward-compat. */
 const LISTING_CATEGORY_UI_TO_DB: Record<string, string> = {
   property: "property",
-  vehicles: "cars_vehicles",
-  auto_parts: "auto_parts_tools",
-  electronics: "electronics_tech",
+  vehicles: "vehicles",
+  auto_parts: "auto_parts",
+  electronics: "electronics",
   home_lifestyle: "home_lifestyle",
-  jobs_services: "jobs_other",
+  jobs_services: "jobs_services",
 };
 
 /** DB enum value → UI slug (reverse of above). */

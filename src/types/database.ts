@@ -196,6 +196,7 @@ export interface Listing {
   description: string;
   photos: string[];
   videos: string[];
+  video_thumbnail: string | null;
   price_cents: number | null;
   price_negotiable: boolean;
   location_province: string;

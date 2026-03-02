@@ -113,6 +113,8 @@ export default function CreateListingPage() {
       case 1:
         if (!price || isNaN(parseFloat(price)) || parseFloat(price) < 0)
           return "Please enter a valid price";
+        if (!province) return "Please select a province";
+        if (!city) return "Please select a city";
         if (contactMethods.length === 0) return "Please select at least one contact method";
         return null;
       case 2:

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
-import { Loader2, X } from "lucide-react";
+import { Loader2, X, Phone, MessageCircle, Mail, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -19,6 +19,7 @@ import { getProvinceNames, getCitiesForProvince } from "@/lib/constants/sa-provi
 import type { ListingCategory, UploadArea } from "@/types/enums";
 import { mapListingCategory } from "@/lib/utils/enum-compat";
 import { normalizeMediaUrls } from "@/lib/utils/media-url";
+import { cn } from "@/lib/utils";
 
 export default function EditListingPage() {
   const params = useParams();
@@ -33,12 +34,16 @@ export default function EditListingPage() {
   const [province, setProvince] = useState("");
   const [city, setCity] = useState("");
   const [town, setTown] = useState("");
+  const [negotiable, setNegotiable] = useState(false);
+  const [contactMethods, setContactMethods] = useState<string[]>(["call"]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [existingPhotos, setExistingPhotos] = useState<string[]>([]);
   const [existingVideos, setExistingVideos] = useState<string[]>([]);
+  const [existingVideoThumbnail, setExistingVideoThumbnail] = useState<string | null>(null);
   const [newPhotoFiles, setNewPhotoFiles] = useState<File[]>([]);
   const [newVideoFile, setNewVideoFile] = useState<File[]>([]);
+  const [newVideoCoverFile, setNewVideoCoverFile] = useState<File[]>([]);
   const router = useRouter();
   const { toast } = useToast();
   const provinces = getProvinceNames();
@@ -63,6 +68,15 @@ export default function EditListingPage() {
       setProvince(data.location_province || "");
       setCity(data.location_city || "");
       setTown(((data as Record<string, unknown>).location_suburb as string) || "");
+      setNegotiable(data.price_negotiable ?? false);
+      setContactMethods(
+        Array.isArray(data.contact_methods) && data.contact_methods.length > 0
+          ? (data.contact_methods as string[])
+          : ["call"]
+      );
+      setExistingVideoThumbnail(
+        ((data as Record<string, unknown>).video_thumbnail as string | null) ?? null
+      );
       setExistingPhotos(
         normalizeMediaUrls(Array.isArray(data.photos) ? (data.photos as string[]) : [])
       );
@@ -77,6 +91,16 @@ export default function EditListingPage() {
   function handleCategoryChange(cat: ListingCategory) {
     setCategory(cat);
     setCategoryAttributes({});
+  }
+
+  const CONTACT_OPTIONS = [
+    { id: "call", label: "Phone Call", icon: Phone },
+    { id: "whatsapp", label: "WhatsApp", icon: MessageCircle },
+    { id: "form", label: "Contact Form", icon: Mail },
+  ] as const;
+
+  function toggleContact(id: string) {
+    setContactMethods((prev) => (prev.includes(id) ? prev.filter((m) => m !== id) : [...prev, id]));
   }
 
   function handleAttributeChange(name: string, value: string | boolean) {
@@ -105,6 +129,13 @@ export default function EditListingPage() {
     try {
       const newPhotoUrls = await uploadMedia(newPhotoFiles, "listing");
       const newVideoUrls = await uploadMedia(newVideoFile, "listing_video");
+      const newCoverUrls = await uploadMedia(newVideoCoverFile, "listing");
+
+      // Resolve video thumbnail: new upload > existing > null
+      let videoThumbnail: string | null = existingVideoThumbnail;
+      if (newCoverUrls.length > 0) {
+        videoThumbnail = newCoverUrls[0];
+      }
 
       const supabase = createClient();
       const { error } = await supabase
@@ -113,6 +144,7 @@ export default function EditListingPage() {
           title,
           description,
           price_cents: Math.round(parseFloat(price) * 100),
+          price_negotiable: negotiable,
           category: mapListingCategory(category),
           attributes: categoryAttributes,
           location_province: province || null,
@@ -120,6 +152,8 @@ export default function EditListingPage() {
           location_suburb: town || null,
           photos: [...existingPhotos, ...newPhotoUrls],
           videos: [...existingVideos, ...newVideoUrls],
+          video_thumbnail: videoThumbnail,
+          contact_methods: contactMethods,
         })
         .eq("id", id);
 
@@ -212,15 +246,40 @@ export default function EditListingPage() {
                   {/* ── Price ──────────────────────────────────── */}
                   <div className="space-y-2">
                     <Label htmlFor="price">Price (ZAR) *</Label>
-                    <Input
-                      id="price"
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={price}
-                      onChange={(e) => setPrice(e.target.value)}
-                      required
-                    />
+                    <div className="flex gap-3">
+                      <Input
+                        id="price"
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={price}
+                        onChange={(e) => setPrice(e.target.value)}
+                        required
+                        className="flex-1"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setNegotiable((v) => !v)}
+                        className={cn(
+                          "flex items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium transition-all",
+                          negotiable
+                            ? "border-brand-green bg-brand-green/10 text-brand-green"
+                            : "border-input text-muted-foreground hover:border-brand-green/50"
+                        )}
+                      >
+                        <div
+                          className={cn(
+                            "h-4 w-4 rounded-full border-2 flex items-center justify-center transition-all",
+                            negotiable
+                              ? "border-brand-green bg-brand-green"
+                              : "border-muted-foreground/40"
+                          )}
+                        >
+                          {negotiable && <Check className="h-2.5 w-2.5 text-white" />}
+                        </div>
+                        Negotiable
+                      </button>
+                    </div>
                   </div>
 
                   {/* ── Location: Province / City / Town ───────── */}
@@ -360,6 +419,45 @@ export default function EditListingPage() {
                       accept="video/*"
                     />
                   )}
+
+                  {/* ── Video Cover Image ────────────────────── */}
+                  {(existingVideos.length > 0 || newVideoFile.length > 0) && (
+                    <MediaUpload
+                      label="Video Cover Image (1 max) — Shown before video plays"
+                      maxFiles={1}
+                      files={newVideoCoverFile}
+                      onChange={setNewVideoCoverFile}
+                      accept="image/*"
+                    />
+                  )}
+
+                  {/* ── Contact Methods ──────────────────────── */}
+                  <div className="space-y-3">
+                    <Label className="text-base font-semibold">Contact Methods *</Label>
+                    <p className="text-xs text-muted-foreground">How can buyers reach you?</p>
+                    <div className="grid grid-cols-3 gap-2">
+                      {CONTACT_OPTIONS.map((opt) => {
+                        const Icon = opt.icon;
+                        const isSelected = contactMethods.includes(opt.id);
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => toggleContact(opt.id)}
+                            className={cn(
+                              "flex flex-col items-center gap-1.5 rounded-lg border-2 p-3 text-xs font-medium transition-all",
+                              isSelected
+                                ? "border-brand-green bg-brand-green/10 text-brand-green shadow-sm"
+                                : "border-input text-muted-foreground hover:border-brand-green/40 hover:bg-muted/50"
+                            )}
+                          >
+                            <Icon className="h-5 w-5" />
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
 
                   <div className="flex gap-3">
                     <Button
