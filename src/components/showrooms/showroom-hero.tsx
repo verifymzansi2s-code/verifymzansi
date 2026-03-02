@@ -184,7 +184,7 @@ function ShowroomMediaRender({
             loop
             muted={isMuted}
             playsInline
-            preload="auto"
+            preload="metadata"
             className={cn(
               "object-cover absolute inset-0 w-full h-full",
               showPoster || (!posterUrl && !videoReady) ? "opacity-0" : "opacity-100",

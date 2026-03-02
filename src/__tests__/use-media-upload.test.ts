@@ -4,6 +4,20 @@ import { renderHook, act, waitFor } from "@testing-library/react";
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
+// Mock XMLHttpRequest for video upload tests
+class MockXHR {
+  upload = { addEventListener: vi.fn() };
+  addEventListener = vi.fn();
+  open = vi.fn();
+  setRequestHeader = vi.fn();
+  send = vi.fn();
+  status = 200;
+}
+vi.stubGlobal(
+  "XMLHttpRequest",
+  vi.fn(() => new MockXHR())
+);
+
 // Dynamic import so mocks are set first
 const { useMediaUpload } = await import("@/hooks/use-media-upload");
 
@@ -38,10 +52,10 @@ describe("useMediaUpload", () => {
     expect(error).toMatch(/type/i);
   });
 
-  it("should upload successfully", async () => {
+  it("should upload image successfully", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
-      json: () => Promise.resolve({ url: "https://r2.example.com/file.jpg" }),
+      json: () => Promise.resolve({ urls: ["https://r2.example.com/file.jpg"], success: true }),
     });
 
     const { result } = renderHook(() => useMediaUpload());
@@ -57,6 +71,45 @@ describe("useMediaUpload", () => {
       "/api/media/upload",
       expect.objectContaining({ method: "POST" })
     );
+  });
+
+  it("should upload video via presigned URL", async () => {
+    // Mock the presigned URL endpoint response
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () =>
+        Promise.resolve({
+          uploadUrl: "https://r2.example.com/presigned-put",
+          key: "media/listing/user1/video.mp4",
+          publicUrl: "https://media.verifymzansi.co.za/media/listing/user1/video.mp4",
+        }),
+    });
+
+    const { result } = renderHook(() =>
+      useMediaUpload({
+        allowedTypes: ["image/jpeg"],
+        area: "listing",
+      })
+    );
+    const videoFile = new File(["video-data"], "clip.mp4", { type: "video/mp4" });
+
+    // Start the upload (will call fetch for presigned URL, then XHR for upload)
+    const uploadPromise = act(async () => {
+      await result.current.upload(videoFile);
+    });
+
+    // The first fetch call should be to /api/media/upload-url
+    await waitFor(() => {
+      expect(mockFetch).toHaveBeenCalledWith(
+        "/api/media/upload-url",
+        expect.objectContaining({
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+        })
+      );
+    });
+
+    await uploadPromise;
   });
 
   it("should handle upload failure", async () => {

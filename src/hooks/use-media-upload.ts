@@ -13,17 +13,65 @@ interface UploadOptions {
   bucket?: "public" | "private";
   maxSizeMB?: number;
   allowedTypes?: string[];
+  /** Upload area for storage key generation (e.g., "listing", "business") */
+  area?: string;
+}
+
+const VIDEO_TYPES = new Set(["video/mp4", "video/quicktime", "video/webm"]);
+
+/**
+ * Upload a file directly to R2 using a presigned URL with real progress tracking.
+ * Used for large video files to avoid proxying through the server.
+ */
+function uploadWithPresignedUrl(
+  file: File,
+  presignedUrl: string,
+  onProgress: (pct: number) => void
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+
+    xhr.upload.addEventListener("progress", (e) => {
+      if (e.lengthComputable) {
+        const pct = Math.round((e.loaded / e.total) * 100);
+        onProgress(pct);
+      }
+    });
+
+    xhr.addEventListener("load", () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve();
+      } else {
+        reject(new Error(`Upload failed with status ${xhr.status}`));
+      }
+    });
+
+    xhr.addEventListener("error", () => {
+      reject(new Error("Network error during upload"));
+    });
+
+    xhr.addEventListener("abort", () => {
+      reject(new Error("Upload was aborted"));
+    });
+
+    xhr.open("PUT", presignedUrl);
+    xhr.setRequestHeader("Content-Type", file.type);
+    xhr.send(file);
+  });
 }
 
 /**
- * Hook for uploading files to R2 storage via the media upload API endpoint.
- * Provides progress tracking and error handling.
+ * Hook for uploading files to R2 storage.
+ *
+ * - Videos: uses presigned URL for direct client→R2 upload with real progress
+ * - Images: uses the /api/media/upload proxy (files are small)
  */
 export function useMediaUpload(options: UploadOptions = {}) {
   const {
     bucket = "public",
     maxSizeMB = 5,
     allowedTypes = ["image/jpeg", "image/png", "image/webp", "image/avif"],
+    area = "listing",
   } = options;
 
   const [state, setState] = useState<UploadState>({
@@ -35,11 +83,16 @@ export function useMediaUpload(options: UploadOptions = {}) {
 
   const validate = useCallback(
     (file: File): string | null => {
-      if (file.size > maxSizeMB * 1024 * 1024) {
-        return `File too large. Maximum size is ${maxSizeMB}MB.`;
+      const isVideo = VIDEO_TYPES.has(file.type);
+      const effectiveMax = isVideo ? 50 : maxSizeMB;
+
+      if (file.size > effectiveMax * 1024 * 1024) {
+        return `File too large. Maximum size is ${effectiveMax}MB.`;
       }
-      if (allowedTypes.length > 0 && !allowedTypes.includes(file.type)) {
-        return `File type "${file.type}" not allowed. Accepted: ${allowedTypes.join(", ")}`;
+
+      const allAllowed = [...allowedTypes, ...VIDEO_TYPES];
+      if (allAllowed.length > 0 && !allAllowed.includes(file.type)) {
+        return `File type "${file.type}" not allowed. Accepted: ${allAllowed.join(", ")}`;
       }
       return null;
     },
@@ -50,15 +103,74 @@ export function useMediaUpload(options: UploadOptions = {}) {
     async (file: File): Promise<string | null> => {
       const validationError = validate(file);
       if (validationError) {
-        setState({ isUploading: false, progress: 0, error: validationError, url: null });
+        setState({
+          isUploading: false,
+          progress: 0,
+          error: validationError,
+          url: null,
+        });
         return null;
       }
 
       setState({ isUploading: true, progress: 0, error: null, url: null });
 
+      const isVideo = VIDEO_TYPES.has(file.type);
+
       try {
+        // ── Video: presigned direct upload to R2 ──────────────
+        if (isVideo) {
+          // 1. Get presigned URL from our API
+          setState((prev) => ({ ...prev, progress: 2 }));
+
+          const urlResponse = await fetch("/api/media/upload-url", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              filename: file.name,
+              contentType: file.type,
+              size: file.size,
+              area,
+            }),
+          });
+
+          if (!urlResponse.ok) {
+            const data = await urlResponse.json().catch(() => ({}));
+            const errorMsg =
+              ((data as Record<string, unknown>).error as string) ||
+              `Failed to get upload URL (${urlResponse.status})`;
+            setState({
+              isUploading: false,
+              progress: 0,
+              error: errorMsg,
+              url: null,
+            });
+            return null;
+          }
+
+          const { uploadUrl, publicUrl } = (await urlResponse.json()) as {
+            uploadUrl: string;
+            key: string;
+            publicUrl: string;
+          };
+
+          // 2. Upload directly to R2 with real progress
+          await uploadWithPresignedUrl(file, uploadUrl, (pct) => {
+            setState((prev) => ({ ...prev, progress: pct }));
+          });
+
+          setState({
+            isUploading: false,
+            progress: 100,
+            error: null,
+            url: publicUrl,
+          });
+          return publicUrl;
+        }
+
+        // ── Image: proxy through server (small files) ─────────
         const formData = new FormData();
-        formData.append("file", file);
+        formData.append("files", file);
+        formData.append("area", area);
         formData.append("bucket", bucket);
 
         setState((prev) => ({ ...prev, progress: 30 }));
@@ -75,13 +187,22 @@ export function useMediaUpload(options: UploadOptions = {}) {
           const errorMsg =
             ((data as Record<string, unknown>).error as string) ||
             `Upload failed (${response.status})`;
-          setState({ isUploading: false, progress: 0, error: errorMsg, url: null });
+          setState({
+            isUploading: false,
+            progress: 0,
+            error: errorMsg,
+            url: null,
+          });
           return null;
         }
 
-        const result = (await response.json()) as { url: string };
-        setState({ isUploading: false, progress: 100, error: null, url: result.url });
-        return result.url;
+        const result = (await response.json()) as {
+          urls: string[];
+          success: boolean;
+        };
+        const url = result.urls?.[0] ?? null;
+        setState({ isUploading: false, progress: 100, error: null, url });
+        return url;
       } catch {
         setState({
           isUploading: false,
@@ -92,7 +213,7 @@ export function useMediaUpload(options: UploadOptions = {}) {
         return null;
       }
     },
-    [bucket, validate]
+    [bucket, validate, area]
   );
 
   const reset = useCallback(() => {

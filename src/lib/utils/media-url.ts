@@ -5,41 +5,87 @@
  *   1. An R2 S3-compatible URL (requires auth, not publicly accessible)
  *   2. A custom-domain URL like https://media.verifymzansi.co.za/…
  *
- * Both are rewritten to use the local media-proxy API route
- * (/api/media/serve/…) which reads from R2 with proper credentials
- * and returns the file with aggressive cache headers.
+ * Images are rewritten to use the local media-proxy API route
+ * (/api/media/serve/…) for ETag caching and consistent headers.
+ *
+ * Videos are served directly from the CDN domain to avoid proxying
+ * large files through the server, enabling native Range request support
+ * and better playback performance.
  */
 
 const MEDIA_BASE = process.env.NEXT_PUBLIC_MEDIA_URL || "https://media.verifymzansi.co.za";
 
 const PROXY_PREFIX = "/api/media/serve/";
 
+const VIDEO_EXTENSIONS = new Set(["mp4", "webm", "ogg", "mov"]);
+
 /**
- * Rewrite an R2 or CDN media URL to the local proxy route.
- * Returns the original string unchanged if it's already proxied,
- * empty, or from a different origin.
+ * Check if a URL or key points to a video file based on extension.
+ */
+function isVideoUrl(url: string): boolean {
+  const ext = url.split(/[?#]/)[0].split(".").pop()?.toLowerCase() ?? "";
+  return VIDEO_EXTENSIONS.has(ext);
+}
+
+/**
+ * Extract the storage key from various URL formats.
+ * Returns null if the URL doesn't match any known pattern.
+ */
+function extractKey(url: string): string | null {
+  // Already using the proxy route — extract key after prefix
+  if (url.startsWith(PROXY_PREFIX)) {
+    return url.slice(PROXY_PREFIX.length);
+  }
+
+  // Custom-domain media URL
+  if (url.startsWith(MEDIA_BASE + "/")) {
+    return url.slice(MEDIA_BASE.length + 1);
+  }
+
+  // R2 S3-compatible URL
+  const r2Match = url.match(/^https?:\/\/[^/]+\.r2\.cloudflarestorage\.com\/(.+)$/);
+  if (r2Match) {
+    return r2Match[1];
+  }
+
+  return null;
+}
+
+/**
+ * Rewrite a media URL for optimal delivery:
+ * - Videos → direct CDN URL (avoids server proxy, enables native Range requests)
+ * - Images → local proxy route (benefits from ETag/304 caching)
+ *
+ * Returns the original string unchanged if it doesn't match any known pattern.
  */
 export function normalizeMediaUrl(url: string | null | undefined): string {
   if (!url) return "";
 
-  // Already using the proxy route
-  if (url.startsWith(PROXY_PREFIX)) return url;
+  const key = extractKey(url);
 
-  // Rewrite custom-domain media URLs → proxy
-  if (url.startsWith(MEDIA_BASE + "/")) {
-    const key = url.slice(MEDIA_BASE.length + 1);
-    return `${PROXY_PREFIX}${key}`;
+  // Not a recognized media URL — return as-is
+  if (key === null) return url;
+
+  // Videos: serve directly from CDN for best playback performance
+  if (isVideoUrl(url)) {
+    return `${MEDIA_BASE}/${key}`;
   }
 
-  // Rewrite R2 S3-compatible URLs → proxy
-  //   https://<bucket>.<account>.r2.cloudflarestorage.com/<key>
-  const r2Match = url.match(/^https?:\/\/[^/]+\.r2\.cloudflarestorage\.com\/(.+)$/);
-  if (r2Match) {
-    return `${PROXY_PREFIX}${r2Match[1]}`;
-  }
+  // Images: serve through proxy for ETag/cache-control
+  return `${PROXY_PREFIX}${key}`;
+}
 
-  // Return as-is for other URLs (external images, data URIs, etc.)
-  return url;
+/**
+ * Normalize a media URL specifically for video playback.
+ * Always returns a direct CDN URL for optimal streaming.
+ */
+export function normalizeVideoUrl(url: string | null | undefined): string {
+  if (!url) return "";
+
+  const key = extractKey(url);
+  if (key === null) return url;
+
+  return `${MEDIA_BASE}/${key}`;
 }
 
 /**
