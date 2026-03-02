@@ -71,36 +71,10 @@ export function Header({
           */}
 
           {/* Light Mode Logo Background */}
-          <div
-            className="absolute inset-0 dark:hidden"
-            style={{
-              background: "linear-gradient(to right, #000000, #FFB81C, #007749, #001489, #E03C31)",
-              WebkitMaskImage: "url(/images/logo-white.png)",
-              WebkitMaskSize: "contain",
-              WebkitMaskRepeat: "no-repeat",
-              WebkitMaskPosition: "center",
-              maskImage: "url(/images/logo-white.png)",
-              maskSize: "contain",
-              maskRepeat: "no-repeat",
-              maskPosition: "center",
-            }}
-          />
+          <div className="absolute inset-0 dark:hidden logo-mask-light" />
 
           {/* Dark Mode Logo Background (Brightened flag colors to pop on dark mode) */}
-          <div
-            className="absolute inset-0 hidden dark:block"
-            style={{
-              background: "linear-gradient(to right, #FFFFFF, #FFB81C, #007749, #4ca6ff, #ff6b60)",
-              WebkitMaskImage: "url(/images/logo-white.png)",
-              WebkitMaskSize: "contain",
-              WebkitMaskRepeat: "no-repeat",
-              WebkitMaskPosition: "center",
-              maskImage: "url(/images/logo-white.png)",
-              maskSize: "contain",
-              maskRepeat: "no-repeat",
-              maskPosition: "center",
-            }}
-          />
+          <div className="absolute inset-0 hidden dark:block logo-mask-dark" />
         </Link>
 
         {/* Marketplace Switcher — hidden on mobile, shown md+ */}
@@ -212,7 +186,7 @@ export function Header({
           className="md:hidden p-2"
           onClick={() => setMobileOpen(!mobileOpen)}
           aria-label={mobileOpen ? "Close menu" : "Open menu"}
-          aria-expanded={mobileOpen}
+          aria-expanded={mobileOpen ? "true" : "false"}
           aria-controls="mobile-nav-menu"
         >
           {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}

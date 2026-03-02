@@ -265,6 +265,33 @@
    Responsive spacing helpers that scale across breakpoints
    ══════════════════════════════════════════════════════════════ */
 
+@layer components {
+  /* Logo mask — South African flag gradient with PNG mask shape */
+  .logo-mask-light {
+    background: linear-gradient(to right, #000000, #ffb81c, #007749, #001489, #e03c31);
+    -webkit-mask-image: url(/images/logo-white.png);
+    -webkit-mask-size: contain;
+    -webkit-mask-repeat: no-repeat;
+    -webkit-mask-position: center;
+    mask-image: url(/images/logo-white.png);
+    mask-size: contain;
+    mask-repeat: no-repeat;
+    mask-position: center;
+  }
+
+  .logo-mask-dark {
+    background: linear-gradient(to right, #ffffff, #ffb81c, #007749, #4ca6ff, #ff6b60);
+    -webkit-mask-image: url(/images/logo-white.png);
+    -webkit-mask-size: contain;
+    -webkit-mask-repeat: no-repeat;
+    -webkit-mask-position: center;
+    mask-image: url(/images/logo-white.png);
+    mask-size: contain;
+    mask-repeat: no-repeat;
+    mask-position: center;
+  }
+}
+
 @layer utilities {
   .page-padding {
     @apply px-4 sm:px-6 md:px-8 lg:px-12 xl:px-16;

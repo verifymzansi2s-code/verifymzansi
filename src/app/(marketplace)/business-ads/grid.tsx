@@ -151,8 +151,8 @@ export function BusinessAdsGrid() {
         return (
           <div
             key={biz.id}
-            className="animate-in fade-in slide-in-from-bottom-2 fill-mode-both"
-            style={{ animationDelay: `${Math.min(index * 50, 400)}ms`, animationDuration: "400ms" }}
+            className="animate-in fade-in slide-in-from-bottom-2 fill-mode-both [animation-duration:400ms]"
+            style={{ animationDelay: `${Math.min(index * 50, 400)}ms` }}
           >
             <BusinessAdCard
               id={biz.id}
