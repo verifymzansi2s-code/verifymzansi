@@ -73,7 +73,7 @@ vi.mock("@/lib/utils/format", () => ({
 }));
 
 vi.mock("@/hooks/use-video-visibility", () => ({
-  useVideoVisibility: () => ({ current: null }),
+  useVideoVisibility: () => ({ videoRef: { current: null } }),
 }));
 
 vi.mock("@/types/enums", () => ({

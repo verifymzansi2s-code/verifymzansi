@@ -52,9 +52,6 @@ export function BusinessAdCard({
   const categoryData = BUSINESS_AD_CATEGORIES.find((c) => c.value === category);
 
   // Video logic
-  const videoRef = useVideoVisibility();
-  const [isMuted, setIsMuted] = useState(true);
-
   const isVideoUrl = (url: string | null | undefined) => {
     if (!url) return false;
     return (
@@ -66,6 +63,8 @@ export function BusinessAdCard({
   };
   const isVideo = isVideoUrl(coverUrl);
   const normalizedCoverUrl = coverUrl ? normalizeMediaUrl(coverUrl) : undefined;
+  const { videoRef } = useVideoVisibility(isVideo ? normalizedCoverUrl : undefined);
+  const [isMuted, setIsMuted] = useState(true);
   const normalizedLogoUrl = logoUrl ? normalizeMediaUrl(logoUrl) : undefined;
 
   const handleVideoClick = (e: React.MouseEvent) => {
@@ -114,7 +113,6 @@ export function BusinessAdCard({
               <div className="relative h-full w-full group/video">
                 <video
                   ref={videoRef}
-                  src={normalizedCoverUrl}
                   preload="none"
                   loop
                   muted={isMuted}

@@ -1,21 +1,29 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useRef } from "react";
 
 /**
- * Hook that pauses/plays a video element based on viewport visibility.
- * Uses IntersectionObserver to save bandwidth on data-limited connections.
+ * Hook that lazily loads and plays a video only when it scrolls into view.
  *
- * @returns A ref to attach to the <video> element
+ * - The video `src` is NOT set until the element is ≥ 25 % visible, so pages
+ *   with many video cards make **zero** video network requests on initial load.
+ * - When the element scrolls out of view the video is paused to save bandwidth.
+ *
+ * @param videoSrc  The video URL. Pass `undefined` when the media is not a video.
+ * @returns `{ videoRef }` — attach `videoRef` to the `<video>` element.
  */
-export function useVideoVisibility(): RefObject<HTMLVideoElement | null> {
+export function useVideoVisibility(videoSrc?: string) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
   useEffect(() => {
     const el = videoRef.current;
-    if (!el) return;
+    if (!el || !videoSrc) return;
 
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
+          // Lazily assign src the first time the element is visible
+          if (!el.src) {
+            el.src = videoSrc;
+          }
           el.play().catch(() => {
             /* autoplay may be blocked */
           });
@@ -28,7 +36,7 @@ export function useVideoVisibility(): RefObject<HTMLVideoElement | null> {
 
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [videoSrc]);
 
-  return videoRef;
+  return { videoRef };
 }

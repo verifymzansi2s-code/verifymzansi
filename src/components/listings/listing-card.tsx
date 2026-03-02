@@ -58,11 +58,10 @@ export const ListingCard = memo(function ListingCard({
   featured,
   urgent,
 }: ListingCardProps) {
-  const videoRef = useVideoVisibility();
-  const [isMuted, setIsMuted] = useState(true);
-
   const isVideo = imageUrl ? /\.(mp4|webm|ogg)(\?|$)/i.test(imageUrl) : false;
   const normalizedImageUrl = imageUrl ? normalizeMediaUrl(imageUrl) : undefined;
+  const { videoRef } = useVideoVisibility(isVideo ? normalizedImageUrl : undefined);
+  const [isMuted, setIsMuted] = useState(true);
 
   const handleVideoActivate = useCallback(() => {
     if (videoRef.current) {
@@ -168,7 +167,6 @@ export const ListingCard = memo(function ListingCard({
               <div className="relative h-full w-full group/video">
                 <video
                   ref={videoRef}
-                  src={normalizedImageUrl}
                   preload="none"
                   loop
                   muted={isMuted}

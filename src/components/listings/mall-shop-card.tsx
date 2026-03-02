@@ -36,9 +36,6 @@ export function MallShopCard({
   category,
 }: MallShopCardProps) {
   const categoryData = MALL_SHOP_CATEGORIES.find((c) => c.value === category);
-  const videoRef = useVideoVisibility();
-  const [isMuted, setIsMuted] = useState(true);
-
   const isVideoUrl = (url: string | null | undefined) => {
     if (!url) return false;
     return (
@@ -50,6 +47,8 @@ export function MallShopCard({
   };
   const isVideo = isVideoUrl(coverPhoto);
   const normalizedCoverPhoto = coverPhoto ? normalizeMediaUrl(coverPhoto) : undefined;
+  const { videoRef } = useVideoVisibility(isVideo ? normalizedCoverPhoto : undefined);
+  const [isMuted, setIsMuted] = useState(true);
   const normalizedLogoUrl = logoUrl ? normalizeMediaUrl(logoUrl) : undefined;
 
   const handleVideoClick = (e: React.MouseEvent) => {
@@ -98,7 +97,6 @@ export function MallShopCard({
               <div className="relative h-full w-full group/video">
                 <video
                   ref={videoRef}
-                  src={normalizedCoverPhoto}
                   preload="none"
                   loop
                   muted={isMuted}

@@ -31,9 +31,6 @@ export function MallCard({
   boosted,
 }: MallCardProps) {
   // Video logic
-  const videoRef = useVideoVisibility();
-  const [isMuted, setIsMuted] = useState(true);
-
   const isVideoUrl = (url: string | null | undefined) => {
     if (!url) return false;
     return (
@@ -45,6 +42,8 @@ export function MallCard({
   };
   const isVideo = isVideoUrl(coverPhoto);
   const normalizedCoverPhoto = coverPhoto ? normalizeMediaUrl(coverPhoto) : undefined;
+  const { videoRef } = useVideoVisibility(isVideo ? normalizedCoverPhoto : undefined);
+  const [isMuted, setIsMuted] = useState(true);
 
   const handleVideoClick = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -89,7 +88,6 @@ export function MallCard({
               <div className="relative h-full w-full group/video">
                 <video
                   ref={videoRef}
-                  src={normalizedCoverPhoto}
                   preload="none"
                   loop
                   muted={isMuted}
