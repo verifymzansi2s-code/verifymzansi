@@ -8,6 +8,7 @@ import { CategoryStrip } from "@/components/listings/category-strip";
 import { ListingGridHeader } from "@/components/listings/listing-grid-header";
 import { MzansiMarketGrid } from "./grid";
 import { MarketplaceUrlFilterSync } from "./url-filter-sync";
+import { normalizeMediaUrl } from "@/lib/utils/media-url";
 
 export const metadata = {
   title: "Mzansi Market — Classified Ads | VerifyMzansi",
@@ -39,12 +40,13 @@ export default async function MzansiMarketPage() {
     title: l.title,
     description: l.description || "Exclusive verified listing.",
     location: l.location_city || l.location_province || "South Africa",
-    mediaUrl:
+    mediaUrl: normalizeMediaUrl(
       l.videos && l.videos.length > 0
         ? l.videos[0]
         : l.photos && l.photos.length > 0
           ? l.photos[0]
-          : "https://images.unsplash.com/photo-1593642632823-8f785ba67e45?w=1600&q=80",
+          : "https://images.unsplash.com/photo-1593642632823-8f785ba67e45?w=1600&q=80"
+    ),
     price: l.price_cents ? l.price_cents / 100 : null,
     promotions: [],
   }));

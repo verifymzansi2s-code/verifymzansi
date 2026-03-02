@@ -19,6 +19,11 @@ const nextConfig = {
     NEXT_PUBLIC_MEDIA_URL: process.env.NEXT_PUBLIC_MEDIA_URL || "https://media.verifymzansi.co.za",
   },
   images: {
+    // Cloudflare Workers does not support the default Next.js image
+    // optimisation endpoint (/_next/image). Setting unoptimized = true
+    // makes <Image> render a plain <img> so photos load correctly via
+    // the /api/media/serve proxy route.
+    unoptimized: true,
     remotePatterns: [
       {
         protocol: "https",
