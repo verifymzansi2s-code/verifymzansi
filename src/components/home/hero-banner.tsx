@@ -20,6 +20,7 @@ import {
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { normalizeMediaUrl } from "@/lib/utils/media-url";
+import { useVideoVisibility } from "@/hooks/use-video-visibility";
 import { PromoVideoSlide } from "./promo-video-slide";
 
 // Map types to their appropriate icon and styling
@@ -129,9 +130,9 @@ function extractLocation(loc: unknown): string {
  * Extracted to module scope so React doesn't unmount/remount on every render.
  */
 function MediaRender({ src, alt, className }: { src: string; alt?: string; className: string }) {
-  const videoRef = useRef<HTMLVideoElement>(null);
   const [isMuted, setIsMuted] = useState(true);
   const isVideo = isVideoUrl(src);
+  const { videoRef } = useVideoVisibility(isVideo ? src : undefined);
 
   const handleVideoClick = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -171,8 +172,6 @@ function MediaRender({ src, alt, className }: { src: string; alt?: string; class
       <div className="relative h-full w-full group/video">
         <video
           ref={videoRef}
-          src={src}
-          autoPlay
           loop
           muted={isMuted}
           playsInline

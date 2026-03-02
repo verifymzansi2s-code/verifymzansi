@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { MapPin, Play, Volume2, VolumeX, Maximize2, Zap } from "lucide-react";
 import Image from "next/image";
 import { normalizeMediaUrl } from "@/lib/utils/media-url";
+import { useVideoVisibility } from "@/hooks/use-video-visibility";
 
 interface AreaPreviewCardProps {
   href: string;
@@ -57,7 +58,7 @@ export function AreaPreviewCard({
 
   const isVideo = isVideoUrl(imageUrl);
   const normalizedImageUrl = imageUrl ? normalizeMediaUrl(imageUrl) : undefined;
-  const videoRef = useRef<HTMLVideoElement>(null);
+  const { videoRef } = useVideoVisibility(isVideo ? normalizedImageUrl : undefined);
   const [isMuted, setIsMuted] = useState(true);
 
   const handleVideoClick = (e: React.MouseEvent) => {
@@ -112,8 +113,7 @@ export function AreaPreviewCard({
             <div className="relative h-full w-full group/video">
               <video
                 ref={videoRef}
-                src={normalizedImageUrl}
-                autoPlay
+                preload="none"
                 loop
                 muted={isMuted}
                 playsInline

@@ -367,6 +367,13 @@ function ListingList({
                   <Pencil className="h-3.5 w-3.5" />
                 </Link>
               </Button>
+              <DeletePostButton
+                itemId={listing.id}
+                area={
+                  (listing.area as "MZANSI_MARKET" | "BUSINESS_ADS" | "MALL_SHOPS") ||
+                  "MZANSI_MARKET"
+                }
+              />
             </div>
           </CardContent>
         </Card>

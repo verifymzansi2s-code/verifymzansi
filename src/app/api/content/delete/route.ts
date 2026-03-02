@@ -24,7 +24,7 @@ const tableMap: Record<string, string> = {
 
 /**
  * POST /api/content/delete
- * Allows the seller to permanently delete their own rejected content.
+ * Allows the seller to permanently delete their own content.
  */
 export async function POST(request: Request) {
   try {
@@ -78,10 +78,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    if (item.status !== "rejected") {
-      return NextResponse.json({ error: "Only rejected content can be deleted" }, { status: 400 });
-    }
-
     // Delete the item
     const { error: deleteError } = await admin.from(table).delete().eq("id", itemId);
 
@@ -104,7 +100,7 @@ export async function POST(request: Request) {
       >[0]["action"],
       targetType,
       targetId: itemId,
-      metadata: { action: "seller_delete", area, previousStatus: "rejected" },
+      metadata: { action: "seller_delete", area, previousStatus: item.status },
     });
 
     return NextResponse.json({ success: true });

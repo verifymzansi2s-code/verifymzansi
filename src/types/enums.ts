@@ -31,6 +31,7 @@ export type ListingStatus =
   | "live"
   | "hidden"
   | "expired"
+  | "sold"
   | "rejected";
 
 export type ListingCategory =
