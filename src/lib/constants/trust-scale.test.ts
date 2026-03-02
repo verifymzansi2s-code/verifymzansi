@@ -46,6 +46,41 @@ describe("computeTrustLevel", () => {
     // @ts-expect-error testing unknown status
     expect(computeTrustLevel("unknown")).toBe(0);
   });
+
+  // Account penalty tests
+  it("returns 0 for banned account regardless of verification", () => {
+    expect(computeTrustLevel("verified", "pro", "banned")).toBe(0);
+    expect(computeTrustLevel("verified", null, "banned")).toBe(0);
+    expect(computeTrustLevel("pending_review", null, "banned")).toBe(0);
+  });
+
+  it("caps at 1 for suspended account", () => {
+    expect(computeTrustLevel("verified", "pro", "suspended")).toBe(1);
+    expect(computeTrustLevel("verified", null, "suspended")).toBe(1);
+    expect(computeTrustLevel("pending_review", null, "suspended")).toBe(1);
+    expect(computeTrustLevel("incomplete", null, "suspended")).toBe(1);
+  });
+
+  it("caps at 1 when legal hold is active", () => {
+    expect(computeTrustLevel("verified", "pro", "active", { legalHold: true })).toBe(1);
+    expect(computeTrustLevel("verified", null, null, { legalHold: true })).toBe(1);
+  });
+
+  it("caps at 1 when strikes >= 3", () => {
+    expect(computeTrustLevel("verified", "pro", "active", { strikes: 3 })).toBe(1);
+    expect(computeTrustLevel("verified", null, "active", { strikes: 5 })).toBe(1);
+  });
+
+  it("does not cap for < 3 strikes with active account", () => {
+    expect(computeTrustLevel("verified", "pro", "active", { strikes: 2 })).toBe(4);
+    expect(computeTrustLevel("verified", null, "active", { strikes: 0 })).toBe(3);
+  });
+
+  it("returns normal levels for active account with no penalties", () => {
+    expect(computeTrustLevel("verified", "pro", "active")).toBe(4);
+    expect(computeTrustLevel("verified", null, "active")).toBe(3);
+    expect(computeTrustLevel("pending_review", null, "active")).toBe(2);
+  });
 });
 
 describe("getTrustTier", () => {

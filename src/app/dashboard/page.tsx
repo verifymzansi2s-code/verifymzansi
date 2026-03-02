@@ -178,7 +178,12 @@ export default async function DashboardPage() {
   const conversionRate =
     (totalViews || 0) > 0 ? ((totalLeadCount / (totalViews || 1)) * 100).toFixed(1) : "0.0";
 
-  const trustLevel = computeTrustLevel(profile?.seller_verification_status ?? "incomplete");
+  const trustLevel = computeTrustLevel(
+    profile?.seller_verification_status ?? "incomplete",
+    undefined,
+    profile?.account_status,
+    { strikes: profile?.strikes ?? 0, legalHold: profile?.legal_hold ?? false }
+  );
 
   const verificationProgressSteps =
     verificationSteps?.map((s: { step_type: string; status: string }) => ({

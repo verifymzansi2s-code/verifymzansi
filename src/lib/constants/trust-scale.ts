@@ -4,7 +4,7 @@
    Maps DB status + entitlement tier → visual treatment.
    ══════════════════════════════════════════════════════════════ */
 
-import type { TrustLevel, SellerVerificationStatus, PlanTier } from "@/types/enums";
+import type { TrustLevel, SellerVerificationStatus, PlanTier, AccountStatus } from "@/types/enums";
 
 export interface TrustTier {
   level: TrustLevel;
@@ -71,14 +71,38 @@ export const TRUST_TIERS: Record<TrustLevel, TrustTier> = {
 };
 
 /**
- * Compute the trust level from seller verification status and plan tier.
+ * Compute the trust level from seller verification status, plan tier,
+ * and account penalties (strikes, suspension, ban, legal hold).
  */
 export function computeTrustLevel(
   verificationStatus: SellerVerificationStatus | null,
-  planTier?: PlanTier | null
+  planTier?: PlanTier | null,
+  accountStatus?: AccountStatus | null,
+  options?: { strikes?: number; legalHold?: boolean }
 ): TrustLevel {
   if (!verificationStatus) return 0;
 
+  // Banned accounts are always level 0
+  if (accountStatus === "banned") return 0;
+
+  // Suspended, legal-hold, or 3+ strikes caps at level 1
+  if (
+    accountStatus === "suspended" ||
+    options?.legalHold ||
+    (options?.strikes && options.strikes >= 3)
+  ) {
+    // Still compute the base level but cap it
+    const base = computeBaseLevel(verificationStatus, planTier);
+    return Math.min(base, 1) as TrustLevel;
+  }
+
+  return computeBaseLevel(verificationStatus, planTier);
+}
+
+function computeBaseLevel(
+  verificationStatus: SellerVerificationStatus,
+  planTier?: PlanTier | null
+): TrustLevel {
   switch (verificationStatus) {
     case "incomplete":
       return 1;
