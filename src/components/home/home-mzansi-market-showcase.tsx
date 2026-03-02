@@ -13,7 +13,7 @@ export async function HomeMzansiMarketShowcase() {
   const { data: listings } = await supabase
     .from("listings")
     .select(
-      "id, title, description, price_cents, photos, videos, location_province, location_city, boost_until"
+      "id, title, description, price_cents, photos, videos, video_thumbnail, location_province, location_city, boost_until"
     )
     .eq("status", "live")
     .eq("area", "MZANSI_MARKET")
@@ -50,11 +50,13 @@ export async function HomeMzansiMarketShowcase() {
             const videoUrl = l.videos?.[0];
             const displayUrl = videoUrl || l.photos?.[0];
             const isBoosted = l.boost_until ? new Date(l.boost_until) > new Date() : false;
+            const poster = l.video_thumbnail || l.photos?.[0] || undefined;
             return (
               <AreaPreviewCard
                 key={l.id}
                 href={`/listing/${l.id}`}
                 imageUrl={displayUrl}
+                posterUrl={poster}
                 title={l.title}
                 description={l.description}
                 price={l.price_cents ? l.price_cents / 100 : null}

@@ -229,6 +229,12 @@ function MediaRender({
             priority
           />
         )}
+        {/* Gradient fallback when no poster available */}
+        {!posterUrl && !videoReady && (
+          <div className="absolute inset-0 z-[1] bg-gradient-to-br from-warm-300 to-warm-400 dark:from-warm-700 dark:to-warm-800 flex items-center justify-center">
+            <Play className="h-12 w-12 text-white/50" />
+          </div>
+        )}
 
         {/* Video element */}
         {!isStopped && (
@@ -240,7 +246,7 @@ function MediaRender({
             preload="none"
             className={cn(
               "object-cover absolute inset-0 w-full h-full",
-              showPoster ? "opacity-0" : "opacity-100",
+              showPoster || (!posterUrl && !videoReady) ? "opacity-0" : "opacity-100",
               "transition-opacity duration-300 z-[2]"
             )}
           />

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { MapPin, Play, Volume2, VolumeX, Maximize2, Zap } from "lucide-react";
 import Image from "next/image";
@@ -10,6 +10,7 @@ import { useVideoVisibility } from "@/hooks/use-video-visibility";
 interface AreaPreviewCardProps {
   href: string;
   imageUrl?: string;
+  posterUrl?: string;
   title: string;
   city: string;
   provinceCode: string;
@@ -36,6 +37,7 @@ const accentBadge: Record<string, string> = {
 export function AreaPreviewCard({
   href,
   imageUrl,
+  posterUrl,
   title,
   city,
   provinceCode,
@@ -58,8 +60,19 @@ export function AreaPreviewCard({
 
   const isVideo = isVideoUrl(imageUrl);
   const normalizedImageUrl = imageUrl ? normalizeMediaUrl(imageUrl) : undefined;
+  const normalizedPosterUrl = posterUrl ? normalizeMediaUrl(posterUrl) : undefined;
   const { videoRef } = useVideoVisibility(isVideo ? normalizedImageUrl : undefined);
   const [isMuted, setIsMuted] = useState(true);
+  const [videoReady, setVideoReady] = useState(false);
+
+  // Track when video has loaded enough to show frames
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el) return;
+    const onPlaying = () => setVideoReady(true);
+    el.addEventListener("playing", onPlaying);
+    return () => el.removeEventListener("playing", onPlaying);
+  });
 
   const handleVideoClick = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -111,13 +124,27 @@ export function AreaPreviewCard({
         {normalizedImageUrl ? (
           isVideo ? (
             <div className="relative h-full w-full group/video">
+              {/* Poster / cover image — prevents blank space before video loads */}
+              {normalizedPosterUrl ? (
+                <Image
+                  src={normalizedPosterUrl}
+                  alt={title || "Video cover"}
+                  fill
+                  className={`object-cover absolute inset-0 z-[1] transition-opacity duration-300 ${videoReady ? "opacity-0" : "opacity-100"}`}
+                  sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+                />
+              ) : !videoReady ? (
+                <div className="absolute inset-0 z-[1] bg-gradient-to-br from-warm-200 to-warm-300 dark:from-warm-700 dark:to-warm-800 flex items-center justify-center">
+                  <Play className="h-8 w-8 text-white/60" />
+                </div>
+              ) : null}
               <video
                 ref={videoRef}
                 preload="none"
                 loop
                 muted={isMuted}
                 playsInline
-                className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
+                className={`h-full w-full object-cover transition-all duration-500 group-hover:scale-110 ${!videoReady ? "opacity-0" : "opacity-100"} z-[2] relative`}
               />
               <div className="absolute inset-0 z-10 flex sm:hidden flex-col justify-between p-2 bg-black/20">
                 <div className="flex justify-end w-full">

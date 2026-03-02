@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useSyncExternalStore, memo } from "react";
+import { useState, useCallback, useEffect, useSyncExternalStore, memo } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { MapPin, Clock, Eye, Heart, Volume2, VolumeX, Maximize2, Play } from "lucide-react";
@@ -18,6 +18,7 @@ interface ListingCardProps {
   price: number;
   negotiable?: boolean;
   imageUrl?: string;
+  posterUrl?: string;
   province: string;
   city: string;
   category: string;
@@ -46,6 +47,7 @@ export const ListingCard = memo(function ListingCard({
   price,
   negotiable,
   imageUrl,
+  posterUrl,
   province,
   city,
   category: _category,
@@ -60,8 +62,19 @@ export const ListingCard = memo(function ListingCard({
 }: ListingCardProps) {
   const isVideo = imageUrl ? /\.(mp4|webm|ogg)(\?|$)/i.test(imageUrl) : false;
   const normalizedImageUrl = imageUrl ? normalizeMediaUrl(imageUrl) : undefined;
+  const normalizedPosterUrl = posterUrl ? normalizeMediaUrl(posterUrl) : undefined;
   const { videoRef } = useVideoVisibility(isVideo ? normalizedImageUrl : undefined);
   const [isMuted, setIsMuted] = useState(true);
+  const [videoReady, setVideoReady] = useState(false);
+
+  // Track when video has loaded enough to show frames
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el) return;
+    const onPlaying = () => setVideoReady(true);
+    el.addEventListener("playing", onPlaying);
+    return () => el.removeEventListener("playing", onPlaying);
+  });
 
   const handleVideoActivate = useCallback(() => {
     if (videoRef.current) {
@@ -165,13 +178,27 @@ export const ListingCard = memo(function ListingCard({
           {normalizedImageUrl ? (
             isVideo ? (
               <div className="relative h-full w-full group/video">
+                {/* Poster / cover image — prevents blank space before video loads */}
+                {normalizedPosterUrl ? (
+                  <Image
+                    src={normalizedPosterUrl}
+                    alt={title || "Video cover"}
+                    fill
+                    className={`object-cover absolute inset-0 z-[1] transition-opacity duration-300 ${videoReady ? "opacity-0" : "opacity-100"}`}
+                    sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+                  />
+                ) : !videoReady ? (
+                  <div className="absolute inset-0 z-[1] bg-gradient-to-br from-warm-200 to-warm-300 dark:from-warm-700 dark:to-warm-800 flex items-center justify-center">
+                    <Play className="h-10 w-10 text-white/60" />
+                  </div>
+                ) : null}
                 <video
                   ref={videoRef}
                   preload="none"
                   loop
                   muted={isMuted}
                   playsInline
-                  className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
+                  className={`h-full w-full object-cover transition-all duration-500 group-hover:scale-110 ${!videoReady ? "opacity-0" : "opacity-100"} z-[2] relative`}
                 />
                 <div
                   role="button"

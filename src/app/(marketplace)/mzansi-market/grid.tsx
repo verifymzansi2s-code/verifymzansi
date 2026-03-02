@@ -28,6 +28,7 @@ interface ListingRow {
   created_at: string;
   photos: string[];
   videos: string[];
+  video_thumbnail: string | null;
   boost_until: string | null;
   featured: boolean;
   seller_id: string;
@@ -63,7 +64,7 @@ export function MzansiMarketGrid() {
         .select(
           `id, title, price_cents, price_negotiable, location_province,
          location_city, category, attributes, created_at, photos, videos,
-         boost_until, featured, seller_id`,
+         video_thumbnail, boost_until, featured, seller_id`,
           { count: "exact" }
         )
         .eq("status", "live")
@@ -327,6 +328,7 @@ export function MzansiMarketGrid() {
             listing.videos?.[0] ||
             listing.photos?.find((url: string) => url.match(/\.(mp4|webm|ogg)(\?.*)?$/i));
           const displayUrl = videoUrl || listing.photos?.[0];
+          const posterSrc = listing.video_thumbnail || listing.photos?.[0] || undefined;
           const seller = sellers.get(listing.seller_id);
           const trustLevel = computeTrustLevel(
             (seller?.seller_verification_status ?? null) as SellerVerificationStatus | null
@@ -351,6 +353,7 @@ export function MzansiMarketGrid() {
                 price={listing.price_cents ?? 0}
                 negotiable={listing.price_negotiable}
                 imageUrl={displayUrl}
+                posterUrl={posterSrc}
                 province={listing.location_province}
                 city={listing.location_city}
                 category={listing.category}

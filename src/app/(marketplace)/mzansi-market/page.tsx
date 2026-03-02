@@ -25,7 +25,7 @@ export default async function MzansiMarketPage() {
   const { data: listings } = await supabase
     .from("listings")
     .select(
-      "id, title, description, price_cents, photos, videos, location_province, location_city, boost_until"
+      "id, title, description, price_cents, photos, videos, video_thumbnail, location_province, location_city, boost_until"
     )
     .eq("status", "live")
     .eq("area", "MZANSI_MARKET")
@@ -47,6 +47,11 @@ export default async function MzansiMarketPage() {
           ? l.photos[0]
           : "https://images.unsplash.com/photo-1593642632823-8f785ba67e45?w=1600&q=80"
     ),
+    posterUrl: l.video_thumbnail
+      ? normalizeMediaUrl(l.video_thumbnail)
+      : l.photos && l.photos.length > 0
+        ? normalizeMediaUrl(l.photos[0])
+        : undefined,
     price: l.price_cents ? l.price_cents / 100 : null,
     promotions: [],
   }));
