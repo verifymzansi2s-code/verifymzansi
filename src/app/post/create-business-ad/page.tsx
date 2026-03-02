@@ -51,6 +51,7 @@ export default function CreateBusinessAdPage() {
   const [coverFile, setCoverFile] = useState<File[]>([]);
   const [galleryFiles, setGalleryFiles] = useState<File[]>([]);
   const [videoFile, setVideoFile] = useState<File[]>([]);
+  const [videoCoverFile, setVideoCoverFile] = useState<File[]>([]);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const router = useRouter();
@@ -125,6 +126,13 @@ export default function CreateBusinessAdPage() {
 
       const allPhotosAndVideos = [...galleryUrls, ...videoUrls];
 
+      // Upload video cover image
+      let videoThumbnailUrl: string | null = null;
+      if (videoCoverFile.length > 0) {
+        const coverThumbUrls = await uploadMedia(videoCoverFile, "business_cover");
+        videoThumbnailUrl = coverThumbUrls[0] || null;
+      }
+
       // Build Operating Hours
       const operatingHours = {
         Mon_Fri: hoursMonFri || "Closed",
@@ -155,6 +163,7 @@ export default function CreateBusinessAdPage() {
         website: website || null,
         social_links: socialLinks,
         category: category,
+        video_thumbnail: videoThumbnailUrl,
         status: "pending_moderation",
       });
 
@@ -291,6 +300,16 @@ export default function CreateBusinessAdPage() {
                         accept="image/*"
                       />
                     </div>
+                    {/* Video Cover Image — shown before video plays */}
+                    {videoFile.length > 0 && (
+                      <MediaUpload
+                        label="Video Cover Image (1 max) — Shown before video plays"
+                        maxFiles={1}
+                        files={videoCoverFile}
+                        onChange={setVideoCoverFile}
+                        accept="image/*"
+                      />
+                    )}
                   </CardContent>
                 </Card>
 

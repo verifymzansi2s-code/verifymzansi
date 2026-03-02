@@ -7,6 +7,7 @@ import { adminContentDecideSchema } from "@/lib/validations/admin";
 import { createLogger } from "@/lib/utils/logger";
 import { getRoleFromUser, isModeratorOrAdmin, asAdminRole } from "@/lib/auth/roles";
 import { checkLocalRateLimit } from "@/lib/utils/rate-limit";
+import { createNotification } from "@/lib/notifications";
 
 const log = createLogger("AdminContentDecide");
 
@@ -104,6 +105,65 @@ export async function POST(request: Request) {
       targetId: itemId,
       metadata: { decision, area, reason },
     });
+
+    // Notify the seller about the moderation decision
+    try {
+      // Get the seller's user_id and content title
+      const ownerField = table === "listings" ? "seller_id" : "owner_id";
+      const titleField =
+        table === "listings" ? "title" : table === "storefronts" ? "mall_name" : "business_name";
+      const { data: contentItem } = await admin
+        .from(table)
+        .select(`${ownerField}, ${titleField}`)
+        .eq("id", itemId)
+        .single();
+
+      if (contentItem) {
+        const record = contentItem as Record<string, unknown>;
+        const sellerId = record[ownerField] as string;
+        const contentTitle = (record[titleField] as string)?.slice(0, 40) || "your content";
+        const contentLabel =
+          table === "listings"
+            ? "Listing"
+            : table === "storefronts"
+              ? "Storefront"
+              : "Business profile";
+
+        if (decision === "approve") {
+          await createNotification({
+            userId: sellerId,
+            type: "success",
+            title: `${contentLabel} approved!`,
+            message: `"${contentTitle}" is now live and visible to buyers.`,
+            href:
+              table === "listings"
+                ? "/dashboard/listings"
+                : table === "storefronts"
+                  ? "/dashboard/storefronts"
+                  : "/dashboard/business-profiles",
+          });
+        } else {
+          await createNotification({
+            userId: sellerId,
+            type: "error",
+            title: `${contentLabel} rejected`,
+            message: reason
+              ? `"${contentTitle}" was rejected: ${reason.slice(0, 80)}`
+              : `"${contentTitle}" needs changes. Check the rejection reason.`,
+            href:
+              table === "listings"
+                ? "/dashboard/listings"
+                : table === "storefronts"
+                  ? "/dashboard/storefronts"
+                  : "/dashboard/business-profiles",
+          });
+        }
+      }
+    } catch (notifErr) {
+      log.warn("Failed to send notification (non-fatal)", {
+        error: notifErr instanceof Error ? notifErr.message : "Unknown",
+      });
+    }
 
     return NextResponse.json({ success: true, decision });
   } catch (err) {

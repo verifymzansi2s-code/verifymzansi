@@ -15,7 +15,9 @@ import {
   ShieldCheck,
   Volume2,
   VolumeX,
-  Maximize2,
+  Play,
+  Pause,
+  Square,
 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -81,6 +83,7 @@ interface HeroListing {
   videos?: string[];
   photos?: string[];
   price_cents?: number | null;
+  video_thumbnail?: string | null;
 }
 
 interface HeroSlide {
@@ -90,6 +93,7 @@ interface HeroSlide {
   description: string;
   location: string;
   mediaUrl: string;
+  posterUrl?: string;
   promotions: HeroPromotion[];
   price: number | null;
 }
@@ -129,33 +133,52 @@ function extractLocation(loc: unknown): string {
  * Renders media (video or image) for a hero slide.
  * Extracted to module scope so React doesn't unmount/remount on every render.
  */
-function MediaRender({ src, alt, className }: { src: string; alt?: string; className: string }) {
+function MediaRender({
+  src,
+  alt,
+  className,
+  posterUrl,
+}: {
+  src: string;
+  alt?: string;
+  className: string;
+  posterUrl?: string;
+}) {
   const [isMuted, setIsMuted] = useState(true);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [isStopped, setIsStopped] = useState(false);
+  const [videoReady, setVideoReady] = useState(false);
   const isVideo = isVideoUrl(src);
-  const { videoRef } = useVideoVisibility(isVideo ? src : undefined);
+  const { videoRef } = useVideoVisibility(isVideo && !isStopped ? src : undefined);
 
-  const handleVideoClick = (e: React.MouseEvent) => {
+  const togglePlayPause = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (videoRef.current) {
-      if (videoRef.current.paused) videoRef.current.play();
-      setIsMuted(false);
-      videoRef.current.muted = false;
-      try {
-        if (videoRef.current.requestFullscreen) {
-          videoRef.current.requestFullscreen();
-        } else if (
-          (videoRef.current as HTMLVideoElement & { webkitEnterFullscreen?: () => void })
-            .webkitEnterFullscreen
-        ) {
-          (
-            videoRef.current as HTMLVideoElement & { webkitEnterFullscreen?: () => void }
-          ).webkitEnterFullscreen?.();
-        }
-      } catch (err) {
-        console.error("Fullscreen API not supported", err);
-      }
+    if (!videoRef.current) return;
+
+    if (isStopped) {
+      setIsStopped(false);
+      videoRef.current.currentTime = 0;
+      videoRef.current.play().catch(() => {});
+      return;
     }
+
+    if (videoRef.current.paused) {
+      videoRef.current.play().catch(() => {});
+    } else {
+      videoRef.current.pause();
+    }
+  };
+
+  const handleStop = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!videoRef.current) return;
+    videoRef.current.pause();
+    videoRef.current.currentTime = 0;
+    setIsStopped(true);
+    setIsPlaying(false);
+    setVideoReady(false);
   };
 
   const toggleMute = (e: React.MouseEvent) => {
@@ -167,21 +190,64 @@ function MediaRender({ src, alt, className }: { src: string; alt?: string; class
     }
   };
 
+  // Sync isPlaying state with video events
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el) return;
+
+    const onPlay = () => {
+      setIsPlaying(true);
+      setIsStopped(false);
+    };
+    const onPause = () => setIsPlaying(false);
+    const onPlaying = () => setVideoReady(true);
+
+    el.addEventListener("play", onPlay);
+    el.addEventListener("pause", onPause);
+    el.addEventListener("playing", onPlaying);
+    return () => {
+      el.removeEventListener("play", onPlay);
+      el.removeEventListener("pause", onPause);
+      el.removeEventListener("playing", onPlaying);
+    };
+  });
+
   if (isVideo) {
+    // Show poster when video hasn't started playing yet, or when stopped
+    const showPoster = posterUrl && (isStopped || !videoReady);
+
     return (
       <div className="relative h-full w-full group/video">
-        <video
-          ref={videoRef}
-          loop
-          muted={isMuted}
-          playsInline
-          preload="none"
-          className={className.replace(
-            "object-cover",
-            "object-cover absolute inset-0 w-full h-full"
-          )}
-        />
-        <div className="absolute inset-0 z-10 flex sm:hidden flex-col justify-between p-3 bg-black/20 sm:opacity-0 sm:group-hover/video:opacity-100 transition-opacity">
+        {/* Poster / cover image — prevents blank space */}
+        {showPoster && (
+          <Image
+            src={posterUrl}
+            alt={alt || "Video cover"}
+            fill
+            className="object-cover absolute inset-0 w-full h-full z-[1]"
+            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 80vw, 800px"
+            priority
+          />
+        )}
+
+        {/* Video element */}
+        {!isStopped && (
+          <video
+            ref={videoRef}
+            loop
+            muted={isMuted}
+            playsInline
+            preload="none"
+            className={cn(
+              "object-cover absolute inset-0 w-full h-full",
+              showPoster ? "opacity-0" : "opacity-100",
+              "transition-opacity duration-300 z-[2]"
+            )}
+          />
+        )}
+
+        {/* Mobile controls (always visible) */}
+        <div className="absolute inset-0 z-10 flex sm:hidden flex-col justify-between p-3 bg-black/20">
           <div className="flex justify-end w-full">
             <button
               onClick={toggleMute}
@@ -191,18 +257,37 @@ function MediaRender({ src, alt, className }: { src: string; alt?: string; class
               {isMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
             </button>
           </div>
-          <div className="flex items-center justify-center flex-1">
+          <div className="flex items-center justify-center flex-1 gap-3">
             <button
-              onClick={handleVideoClick}
+              onClick={togglePlayPause}
               className="flex h-12 w-12 items-center justify-center rounded-full bg-black/60 text-white shadow-lg backdrop-blur-sm transition-transform hover:scale-110"
-              aria-label="Play fullscreen"
+              aria-label={isPlaying ? "Pause" : "Play"}
             >
-              <Maximize2 className="h-5 w-5" />
+              {isPlaying ? (
+                <Pause className="h-5 w-5 fill-white" />
+              ) : (
+                <Play className="h-5 w-5 fill-white" />
+              )}
             </button>
+            {!isStopped && (
+              <button
+                onClick={handleStop}
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-black/60 text-white shadow-lg backdrop-blur-sm transition-transform hover:scale-110"
+                aria-label="Stop"
+              >
+                <Square className="h-4 w-4 fill-white" />
+              </button>
+            )}
           </div>
         </div>
-        {/* Desktop: show on hover */}
-        <div className="absolute inset-0 z-10 hidden sm:group-hover/video:flex flex-col justify-between p-3 bg-black/20">
+
+        {/* Desktop controls (hover to show, always visible when paused/stopped) */}
+        <div
+          className={cn(
+            "absolute inset-0 z-10 hidden sm:flex flex-col justify-between p-3 bg-black/20 transition-opacity",
+            isPlaying ? "opacity-0 group-hover/video:opacity-100" : "opacity-100"
+          )}
+        >
           <div className="flex justify-end w-full">
             <button
               onClick={toggleMute}
@@ -212,19 +297,33 @@ function MediaRender({ src, alt, className }: { src: string; alt?: string; class
               {isMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
             </button>
           </div>
-          <div className="flex items-center justify-center flex-1">
+          <div className="flex items-center justify-center flex-1 gap-3">
             <button
-              onClick={handleVideoClick}
+              onClick={togglePlayPause}
               className="flex h-12 w-12 items-center justify-center rounded-full bg-black/60 text-white shadow-lg backdrop-blur-sm transition-transform hover:scale-110"
-              aria-label="Play fullscreen"
+              aria-label={isPlaying ? "Pause" : "Play"}
             >
-              <Maximize2 className="h-5 w-5" />
+              {isPlaying ? (
+                <Pause className="h-5 w-5 fill-white" />
+              ) : (
+                <Play className="h-5 w-5 fill-white" />
+              )}
             </button>
+            {!isStopped && (
+              <button
+                onClick={handleStop}
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-black/60 text-white shadow-lg backdrop-blur-sm transition-transform hover:scale-110"
+                aria-label="Stop"
+              >
+                <Square className="h-4 w-4 fill-white" />
+              </button>
+            )}
           </div>
         </div>
       </div>
     );
   }
+
   return (
     <Image
       src={src}
@@ -263,49 +362,63 @@ export function HeroBanner({
 
   const slides = useMemo<HeroSlide[]>(() => {
     const combined: HeroSlide[] = [
-      ...premiumShops.map((s) => ({
-        type: "storefront" as const,
-        id: s.id,
-        title: s.mall_name,
-        description: s.description || "Premium verified mall shop.",
-        location: extractLocation(s.location_city),
-        mediaUrl: normalizeMediaUrl(
-          s.cover_video || s.cover_photo || "/images/fallbacks/hero-shop.svg"
-        ),
-        promotions:
-          s.storefront_posts?.filter(
-            (p) => p.type === "special" && (!p.valid_until || new Date(p.valid_until) > new Date())
-          ) || [],
-        price: null,
-      })),
-      ...topBusinesses.map((b) => ({
-        type: "business" as const,
-        id: b.id,
-        title: b.business_name,
-        description: b.about || "Trusted local service provider.",
-        location: extractLocation(b.location_city),
-        mediaUrl: normalizeMediaUrl(
-          b.cover_video || b.cover_photo || "/images/fallbacks/hero-business.svg"
-        ),
-        promotions: [],
-        price: null,
-      })),
-      ...latestListings.map((l) => ({
-        type: "listing" as const,
-        id: l.id,
-        title: l.title,
-        description: l.description || "Exclusive verified listing.",
-        location: l.location_city || "South Africa",
-        mediaUrl: normalizeMediaUrl(
-          l.videos && l.videos.length > 0
-            ? l.videos[0]
-            : l.photos && l.photos.length > 0
-              ? l.photos[0]
-              : "/images/fallbacks/hero-listing.svg"
-        ),
-        promotions: [],
-        price: l.price_cents ? l.price_cents / 100 : null,
-      })),
+      ...premiumShops.map((s) => {
+        const usesVideo = !!s.cover_video;
+        return {
+          type: "storefront" as const,
+          id: s.id,
+          title: s.mall_name,
+          description: s.description || "Premium verified mall shop.",
+          location: extractLocation(s.location_city),
+          mediaUrl: normalizeMediaUrl(
+            s.cover_video || s.cover_photo || "/images/fallbacks/hero-shop.svg"
+          ),
+          posterUrl: usesVideo && s.cover_photo ? normalizeMediaUrl(s.cover_photo) : undefined,
+          promotions:
+            s.storefront_posts?.filter(
+              (p) =>
+                p.type === "special" && (!p.valid_until || new Date(p.valid_until) > new Date())
+            ) || [],
+          price: null,
+        };
+      }),
+      ...topBusinesses.map((b) => {
+        const usesVideo = !!b.cover_video;
+        return {
+          type: "business" as const,
+          id: b.id,
+          title: b.business_name,
+          description: b.about || "Trusted local service provider.",
+          location: extractLocation(b.location_city),
+          mediaUrl: normalizeMediaUrl(
+            b.cover_video || b.cover_photo || "/images/fallbacks/hero-business.svg"
+          ),
+          posterUrl: usesVideo && b.cover_photo ? normalizeMediaUrl(b.cover_photo) : undefined,
+          promotions: [],
+          price: null,
+        };
+      }),
+      ...latestListings.map((l) => {
+        const usesVideo = !!(l.videos && l.videos.length > 0);
+        const posterSrc = l.video_thumbnail || (l.photos && l.photos.length > 0 ? l.photos[0] : "");
+        return {
+          type: "listing" as const,
+          id: l.id,
+          title: l.title,
+          description: l.description || "Exclusive verified listing.",
+          location: l.location_city || "South Africa",
+          mediaUrl: normalizeMediaUrl(
+            usesVideo
+              ? l.videos![0]
+              : l.photos && l.photos.length > 0
+                ? l.photos[0]
+                : "/images/fallbacks/hero-listing.svg"
+          ),
+          posterUrl: usesVideo && posterSrc ? normalizeMediaUrl(posterSrc) : undefined,
+          promotions: [],
+          price: l.price_cents ? l.price_cents / 100 : null,
+        };
+      }),
     ];
 
     if (combined.length === 0) {
@@ -374,6 +487,7 @@ export function HeroBanner({
                     src={activeSlide.mediaUrl}
                     alt={activeSlide.title}
                     className="w-full h-full object-cover"
+                    posterUrl={activeSlide.posterUrl}
                   />
                 )}
               </div>

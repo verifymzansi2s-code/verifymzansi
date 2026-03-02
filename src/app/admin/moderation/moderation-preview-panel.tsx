@@ -24,6 +24,7 @@ export interface ModerationItem {
   description?: string;
   photos?: string[];
   videos?: string[];
+  video_thumbnail?: string | null;
   price_cents?: number | null;
   price_negotiable?: boolean;
   location_province?: string;
@@ -89,8 +90,11 @@ export function ModerationPreviewPanel({ item }: ModerationPreviewPanelProps) {
   );
   const [activeIndex, setActiveIndex] = useState(0);
 
-  // Use the first photo as the poster/cover for videos — loads instantly
-  const firstPhotoUrl = normalizeMediaUrls((item.photos ?? []).filter(Boolean))[0] || undefined;
+  // Use video_thumbnail if available, then fall back to first photo
+  const firstPhotoUrl =
+    (item.video_thumbnail ? normalizeMediaUrls([item.video_thumbnail])[0] : undefined) ||
+    normalizeMediaUrls((item.photos ?? []).filter(Boolean))[0] ||
+    undefined;
 
   const activeUrl = allMedia[activeIndex] || "";
   const isVideo = activeUrl ? isVideoUrl(activeUrl) : false;

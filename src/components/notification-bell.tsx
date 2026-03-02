@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { Bell, Check, CheckCheck, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,11 +16,38 @@ import Link from "next/link";
 
 /**
  * Notification bell with unread badge + dropdown panel.
- * Listens for Supabase Realtime `INSERT` events on the `notifications` table.
+ * Hydrates from the API on mount, then listens for Supabase Realtime `INSERT`
+ * events on the `notifications` table for live updates.
  */
 export function NotificationBell({ userId }: { userId?: string }) {
   const { notifications, unreadCount, addNotification, markRead, markAllRead, clearAll } =
     useNotificationStore();
+  const hydratedRef = useRef(false);
+
+  // Hydrate from API on mount
+  useEffect(() => {
+    if (!userId || hydratedRef.current) return;
+    hydratedRef.current = true;
+
+    fetch("/api/notifications?limit=25")
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.notifications && Array.isArray(data.notifications)) {
+          // Load existing notifications into the store (newest first)
+          for (const n of data.notifications.reverse()) {
+            addNotification({
+              type: n.type ?? "info",
+              title: n.title ?? "Notification",
+              message: n.message ?? undefined,
+              href: n.href ?? undefined,
+            });
+          }
+        }
+      })
+      .catch(() => {
+        // Silently fail — notifications are non-critical
+      });
+  }, [userId, addNotification]);
 
   // Subscribe to real-time notifications for the authenticated user
   useRealtime({

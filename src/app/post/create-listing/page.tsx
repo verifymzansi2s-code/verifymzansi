@@ -66,6 +66,7 @@ export default function CreateListingPage() {
   const [contactMethods, setContactMethods] = useState<string[]>(["call"]);
   const [photoFiles, setPhotoFiles] = useState<File[]>([]);
   const [videoFile, setVideoFile] = useState<File[]>([]);
+  const [videoCoverFile, setVideoCoverFile] = useState<File[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const router = useRouter();
@@ -212,6 +213,21 @@ export default function CreateListingPage() {
         }
       }
 
+      // Upload video cover image
+      let videoThumbnailUrl: string | null = null;
+      if (videoCoverFile.length > 0) {
+        const uploadData = new FormData();
+        uploadData.append("area", "listing");
+        uploadData.append("files", videoCoverFile[0]);
+        const uploadRes = await fetch("/api/media/upload", { method: "POST", body: uploadData });
+        if (uploadRes.ok) {
+          const uploadJson = await uploadRes.json();
+          if (uploadJson.urls && uploadJson.urls.length > 0) {
+            videoThumbnailUrl = uploadJson.urls[0];
+          }
+        }
+      }
+
       const { error } = await supabase.from("listings").insert({
         seller_id: user.id,
         title,
@@ -227,6 +243,7 @@ export default function CreateListingPage() {
         area: "MZANSI_MARKET",
         photos: photoUrls,
         videos: videoUrls,
+        video_thumbnail: videoThumbnailUrl,
         contact_methods: contactMethods,
       });
 
@@ -648,6 +665,17 @@ export default function CreateListingPage() {
                           accept="video/*"
                           disabled={!videoAllowed}
                         />
+
+                        {/* Video Cover Image — shown before video plays */}
+                        {videoFile.length > 0 && (
+                          <MediaUpload
+                            label="Video Cover Image (1 max) — Shown before video plays"
+                            maxFiles={1}
+                            files={videoCoverFile}
+                            onChange={setVideoCoverFile}
+                            accept="image/*"
+                          />
+                        )}
 
                         {/* Preview */}
                         {renderPreview()}

@@ -152,6 +152,7 @@ export default async function ListingDetailPage({ params }: ListingDetailPagePro
                 videos={listing.videos ?? []}
                 title={listing.title}
                 listingId={listing.id}
+                videoThumbnail={listing.video_thumbnail}
               />
 
               {/* Price & Details */}

@@ -68,6 +68,7 @@ export default function CreateMallShopPage() {
   // Media
   const [logoFile, setLogoFile] = useState<File[]>([]);
   const [coverFile, setCoverFile] = useState<File[]>([]);
+  const [coverThumbnailFile, setCoverThumbnailFile] = useState<File[]>([]);
   const [galleryFiles, setGalleryFiles] = useState<File[]>([]);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -138,7 +139,22 @@ export default function CreateMallShopPage() {
 
       // 2. Upload Cover
       const coverUrls = await uploadMedia(coverFile, "storefront_cover");
-      const finalCoverUrl = coverUrls[0] || null;
+      const rawCoverUrl = coverUrls[0] || null;
+
+      // 2b. When cover is a video, upload the thumbnail as the separate cover_photo
+      const coverIsVideo = coverFile.length > 0 && coverFile[0].type.startsWith("video/");
+      let finalCoverPhotoUrl = rawCoverUrl;
+      let finalCoverVideoUrl: string | null = null;
+
+      if (coverIsVideo && rawCoverUrl) {
+        finalCoverVideoUrl = rawCoverUrl;
+        if (coverThumbnailFile.length > 0) {
+          const thumbUrls = await uploadMedia(coverThumbnailFile, "storefront_cover");
+          finalCoverPhotoUrl = thumbUrls[0] || null;
+        } else {
+          finalCoverPhotoUrl = null;
+        }
+      }
 
       // 3. Upload Gallery
       const galleryUrls = await uploadMedia(galleryFiles, "storefront");
@@ -194,7 +210,8 @@ export default function CreateMallShopPage() {
         mall_name: shopName,
         description,
         logo_url: finalLogoUrl,
-        cover_photo: finalCoverUrl, // Note: backend can determine if video based on extension later
+        cover_photo: finalCoverPhotoUrl,
+        cover_video: finalCoverVideoUrl,
         photos: galleryUrls,
         store_number: storeNumber || "N/A",
         location_province: province || null,
@@ -322,6 +339,16 @@ export default function CreateMallShopPage() {
                         onChange={setCoverFile}
                       />
                     </div>
+                    {/* Cover Thumbnail — shown when cover is a video */}
+                    {coverFile.length > 0 && coverFile[0]?.type.startsWith("video/") && (
+                      <MediaUpload
+                        label="Cover Thumbnail Image (1 max) — Shown before video plays"
+                        maxFiles={1}
+                        files={coverThumbnailFile}
+                        onChange={setCoverThumbnailFile}
+                        accept="image/*"
+                      />
+                    )}
                     <div className="pt-2">
                       <MediaUpload
                         label={`Photo Gallery (max ${maxPhotos})`}

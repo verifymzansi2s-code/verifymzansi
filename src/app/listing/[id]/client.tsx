@@ -13,6 +13,7 @@ interface ListingDetailClientProps {
   videos: string[];
   title: string;
   listingId: string;
+  videoThumbnail?: string | null;
 }
 
 function isVideoUrl(url: string): boolean {
@@ -41,13 +42,17 @@ export function ListingDetailClient({
   videos,
   title,
   listingId,
+  videoThumbnail,
 }: ListingDetailClientProps) {
   const allMedia = [...normalizeMediaUrls(photos), ...normalizeMediaUrls(videos)].filter(Boolean);
   const [activeIndex, setActiveIndex] = useState(0);
   const [copied, setCopied] = useState(false);
 
-  // Use the first photo as the poster/cover for videos — loads instantly
-  const firstPhotoUrl = normalizeMediaUrls(photos.filter(Boolean))[0] || undefined;
+  // Use videoThumbnail if available, then fall back to first photo
+  const firstPhotoUrl =
+    (videoThumbnail ? normalizeMediaUrls([videoThumbnail])[0] : undefined) ||
+    normalizeMediaUrls(photos.filter(Boolean))[0] ||
+    undefined;
 
   const activeUrl = allMedia[activeIndex] || "";
   const isVideo = isVideoUrl(activeUrl);

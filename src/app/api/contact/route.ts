@@ -7,6 +7,7 @@ import { verifyTurnstileToken } from "@/lib/utils/turnstile";
 import { mapLegacyContactMethod } from "@/lib/utils/enum-compat";
 import { createLogger } from "@/lib/utils/logger";
 import { checkRateLimit, getClientIp } from "@/lib/utils/rate-limit";
+import { createNotification } from "@/lib/notifications";
 
 const log = createLogger("ContactRoute");
 
@@ -112,6 +113,27 @@ export async function POST(request: NextRequest) {
       if (leadsError) {
         log.error("Leads insert failed (non-fatal)", { error: leadsError.message });
       }
+    }
+
+    // Notify the seller about the new lead/contact
+    try {
+      const { data: listingInfo } = await admin
+        .from("listings")
+        .select("title")
+        .eq("id", parsed.data.listingId)
+        .single();
+
+      const listingTitle = listingInfo?.title?.slice(0, 40) || "your listing";
+
+      await createNotification({
+        userId: listing.seller_id,
+        type: "info",
+        title: "New lead received!",
+        message: `Someone is interested in \"${listingTitle}\".`,
+        href: "/dashboard/leads",
+      });
+    } catch {
+      // Non-fatal — contact was already created successfully
     }
 
     return NextResponse.json({ success: true });

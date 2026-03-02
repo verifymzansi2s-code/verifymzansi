@@ -16,6 +16,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { TrustBadge } from "@/components/trust/trust-badge";
+import { NotificationBell } from "@/components/notification-bell";
 import { MarketplaceSwitcher } from "./marketplace-switcher";
 import { useAuth } from "@/hooks/use-auth";
 import type { TrustLevel } from "@/types/enums";
@@ -122,6 +123,7 @@ export function Header({
 
           {isAuthenticated ? (
             <>
+              <NotificationBell userId={auth.user?.id} />
               {(trustLevelProp || auth.trustLevel) > 0 && (
                 <TrustBadge level={trustLevelProp || auth.trustLevel} size="sm" />
               )}
@@ -242,12 +244,13 @@ export function Header({
                         {initials}
                       </AvatarFallback>
                     </Avatar>
-                    <div className="flex flex-col">
+                    <div className="flex flex-col flex-1">
                       <span className="text-sm font-semibold">
                         {finalDisplayName || "My Account"}
                       </span>
                       {email && <span className="text-xs text-muted-foreground">{email}</span>}
                     </div>
+                    <NotificationBell userId={auth.user?.id} />
                   </div>
                   <Link
                     href="/dashboard"

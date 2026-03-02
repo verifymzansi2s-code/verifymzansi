@@ -65,7 +65,9 @@ export default async function HomePage() {
         .limit(3),
       supabase
         .from("listings")
-        .select("id, title, description, price_cents, photos, videos, location_city, category")
+        .select(
+          "id, title, description, price_cents, photos, videos, video_thumbnail, location_city, category"
+        )
         .eq("status", "live")
         .eq("area", "MZANSI_MARKET")
         .order("featured", { ascending: false })

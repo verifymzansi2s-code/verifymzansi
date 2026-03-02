@@ -7,6 +7,7 @@ import { adminVerificationDecideSchema } from "@/lib/validations/admin";
 import { createLogger } from "@/lib/utils/logger";
 import { getRoleFromUser, isModeratorOrAdmin, asAdminRole } from "@/lib/auth/roles";
 import { checkLocalRateLimit } from "@/lib/utils/rate-limit";
+import { createNotification } from "@/lib/notifications";
 
 const log = createLogger("AdminVerification");
 
@@ -190,6 +191,54 @@ export async function POST(request: Request) {
         seller_user_id: step.user_id,
       },
     });
+
+    // Notify the seller about the verification decision
+    try {
+      const stepLabel =
+        step.step_type === "id_doc"
+          ? "ID Document"
+          : step.step_type === "selfie"
+            ? "Selfie"
+            : step.step_type === "location"
+              ? "Location"
+              : step.step_type === "phone"
+                ? "Phone"
+                : step.step_type;
+
+      if (decision === "approved") {
+        await createNotification({
+          userId: step.user_id,
+          type: "success",
+          title: `${stepLabel} verification approved`,
+          message: `Your ${stepLabel.toLowerCase()} verification step has been approved.`,
+          href: "/verification",
+        });
+      } else if (decision === "needs_resubmission") {
+        await createNotification({
+          userId: step.user_id,
+          type: "warning",
+          title: `${stepLabel} needs resubmission`,
+          message: reasonNote
+            ? `Please resubmit your ${stepLabel.toLowerCase()}: ${reasonNote.slice(0, 80)}`
+            : `Please resubmit your ${stepLabel.toLowerCase()} verification.`,
+          href: "/verification",
+        });
+      } else {
+        await createNotification({
+          userId: step.user_id,
+          type: "error",
+          title: `${stepLabel} verification rejected`,
+          message: reasonNote
+            ? reasonNote.slice(0, 100)
+            : `Your ${stepLabel.toLowerCase()} verification was not accepted.`,
+          href: "/verification",
+        });
+      }
+    } catch (notifErr) {
+      log.warn("Failed to send notification (non-fatal)", {
+        error: notifErr instanceof Error ? notifErr.message : "Unknown",
+      });
+    }
 
     return NextResponse.json({ success: true, decision });
   } catch (err) {
