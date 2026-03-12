@@ -5,6 +5,7 @@ import { Footer } from "@/components/layout/footer";
 import { PageHeader } from "@/components/layout/page-header";
 import { PromotionDetailContent } from "@/components/listings/promotion-detail-content";
 import { ACCOUNT_PROFILE_TABLE, normalizeOwnerRecord, readOwnerId } from "@/lib/account/compat";
+import { getSocialCommentsForTarget, getSocialSummaryForTarget } from "@/lib/social";
 import type { Metadata } from "next";
 
 interface PromotionDetailPageProps {
@@ -33,6 +34,9 @@ export async function generateMetadata({ params }: PromotionDetailPageProps): Pr
 export default async function PromotionDetailPage({ params }: PromotionDetailPageProps) {
   const { id } = await params;
   const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
 
   // Fetch promotion
   const { data: rawPromotion } = await supabase
@@ -68,6 +72,11 @@ export default async function PromotionDetailPage({ params }: PromotionDetailPag
           .maybeSingle()
       ).data
     : null;
+
+  const [socialSummary, socialComments] = await Promise.all([
+    getSocialSummaryForTarget("promotion", promotion.id, user?.id),
+    getSocialCommentsForTarget("promotion", promotion.id),
+  ]);
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -111,6 +120,8 @@ export default async function PromotionDetailPage({ params }: PromotionDetailPag
             promotion={promotion}
             advertiserProfile={advertiserProfile}
             linkedBusiness={linkedBusiness}
+            socialSummary={socialSummary}
+            socialComments={socialComments}
           />
         </div>
       </main>

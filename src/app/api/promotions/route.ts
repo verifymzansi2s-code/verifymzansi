@@ -28,6 +28,7 @@ import {
 } from "@/lib/account/compat";
 import { createVerificationRequiredPayload, isVerifiedMember } from "@/app/post/_lib/post-access";
 import { isPlaceholderMarketplaceContent } from "@/lib/utils/placeholder-content";
+import { getSocialCountsMap } from "@/lib/social";
 
 const log = createLogger("PromotionsCRUD");
 const AREA: MarketplaceArea = "PROMOTIONS_EVENTS";
@@ -495,9 +496,23 @@ export async function GET(request: NextRequest) {
         display_name: accountProfile.display_name,
         trust: computeTrustLevel(readAccountVerificationStatus(accountProfile)),
       })) ?? [];
+    const socialCounts = await getSocialCountsMap(
+      filteredPromotions.map((promotion) => ({
+        targetType: "promotion" as const,
+        targetId: promotion.id,
+      }))
+    );
 
     return NextResponse.json({
-      promotions: filteredPromotions,
+      promotions: filteredPromotions.map((promotion) => {
+        const summary = socialCounts.get(`promotion:${promotion.id}`);
+        return {
+          ...promotion,
+          comments_count: summary?.commentsCount ?? 0,
+          ratings_count: summary?.ratingsCount ?? 0,
+          average_rating: summary?.averageRating ?? null,
+        };
+      }),
       accountProfiles: serializedAccountProfiles,
       sellers: serializedAccountProfiles,
       businesses: businesses ?? [],

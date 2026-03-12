@@ -34,6 +34,8 @@ import type {
   BusinessType,
   BusinessCategory,
   PromotionType,
+  SocialCommentStatus,
+  SocialTargetType,
 } from "./enums";
 import type { BusinessDetails } from "./business-details";
 
@@ -292,6 +294,36 @@ export interface Promotion {
   click_count: number;
   entitlement_id: string | null;
   published_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/* ── Social Engagement ───────────────────────────────────── */
+export interface Follow {
+  id: string;
+  follower_id: string;
+  target_type: SocialTargetType;
+  target_id: string;
+  created_at: string;
+}
+
+export interface SocialComment {
+  id: string;
+  author_id: string;
+  target_type: SocialTargetType;
+  target_id: string;
+  body: string;
+  status: SocialCommentStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Rating {
+  id: string;
+  author_id: string;
+  target_type: SocialTargetType;
+  target_id: string;
+  score: number;
   created_at: string;
   updated_at: string;
 }

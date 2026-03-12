@@ -33,6 +33,7 @@ export const reportSchema = z.object({
     "listing",
     "business",
     "promotion",
+    "comment",
     "account_profile",
     "storefront",
     "business_profile",

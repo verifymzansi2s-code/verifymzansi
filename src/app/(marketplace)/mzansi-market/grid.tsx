@@ -36,6 +36,9 @@ interface ListingRow {
   boost_until: string | null;
   featured: boolean;
   owner_id: string;
+  comments_count?: number;
+  ratings_count?: number;
+  average_rating?: number | null;
 }
 
 interface OwnerRow {
@@ -374,6 +377,9 @@ export function MzansiMarketGrid() {
                   ownerName={seller?.display_name}
                   boosted={isBoosted}
                   featured={listing.featured}
+                  commentsCount={listing.comments_count}
+                  ratingsCount={listing.ratings_count}
+                  averageRating={listing.average_rating}
                 />
               </div>
             );
@@ -417,6 +423,9 @@ export function MzansiMarketGrid() {
                   viewCount={undefined}
                   boosted={isBoosted}
                   featured={listing.featured}
+                  commentsCount={listing.comments_count}
+                  ratingsCount={listing.ratings_count}
+                  averageRating={listing.average_rating}
                 />
               </div>
             );

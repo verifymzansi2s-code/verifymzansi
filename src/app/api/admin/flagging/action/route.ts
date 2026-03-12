@@ -111,6 +111,19 @@ export async function POST(request: Request) {
         });
       }
       ownerId = promotion?.owner_id || null;
+    } else if (report.target_type === "comment") {
+      const { data: comment, error: commentErr } = await admin
+        .from("comments")
+        .select("author_id")
+        .eq("id", report.target_id)
+        .maybeSingle();
+      if (commentErr) {
+        log.warn("Target comment not found", {
+          targetId: report.target_id,
+          error: commentErr.message,
+        });
+      }
+      ownerId = comment?.author_id || null;
     }
 
     // Actions that target an account holder require a valid owner reference
@@ -139,10 +152,12 @@ export async function POST(request: Request) {
         storefront: "businesses",
         business_profile: "businesses",
         business: "businesses",
+        comment: "comments",
       };
       const table = tableMap[report.target_type];
       if (table) {
-        await admin.from(table).update({ status: "hidden" }).eq("id", report.target_id);
+        const payload = table === "comments" ? { status: "hidden" } : { status: "hidden" };
+        await admin.from(table).update(payload).eq("id", report.target_id);
       }
     } else if (action === "suspend" && ownerId) {
       const suspendUntil = new Date();

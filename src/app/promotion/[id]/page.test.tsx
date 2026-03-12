@@ -3,14 +3,32 @@ import { describe, expect, it, vi } from "vitest";
 import PromotionDetailPage from "./page";
 import { ACCOUNT_PROFILE_TABLE } from "@/lib/account/compat";
 
-const { mockCreateClient, mockNotFound } = vi.hoisted(() => ({
+const {
+  mockCreateClient,
+  mockNotFound,
+  mockGetSocialSummaryForTarget,
+  mockGetSocialCommentsForTarget,
+} = vi.hoisted(() => ({
   mockCreateClient: vi.fn(),
   mockNotFound: vi.fn(() => {
     throw new Error("notFound");
   }),
+  mockGetSocialSummaryForTarget: vi.fn(async () => ({
+    followersCount: 0,
+    commentsCount: 0,
+    ratingsCount: 0,
+    averageRating: null,
+    isFollowing: false,
+    myRating: null,
+  })),
+  mockGetSocialCommentsForTarget: vi.fn(async () => []),
 }));
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: mockCreateClient }));
+vi.mock("@/lib/social", () => ({
+  getSocialSummaryForTarget: mockGetSocialSummaryForTarget,
+  getSocialCommentsForTarget: mockGetSocialCommentsForTarget,
+}));
 vi.mock("next/navigation", () => ({ notFound: mockNotFound }));
 vi.mock("@/components/layout/header", () => ({
   Header: () => <header>Header</header>,
@@ -46,8 +64,12 @@ function buildClient(options?: {
   promotion?: Record<string, unknown> | null;
   advertiserProfile?: Record<string, unknown> | null;
   linkedBusiness?: Record<string, unknown> | null;
+  user?: { id: string } | null;
 }) {
   return {
+    auth: {
+      getUser: async () => ({ data: { user: options?.user ?? null } }),
+    },
     from: (table: string) => {
       if (table === "promotions") {
         return {

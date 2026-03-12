@@ -3,11 +3,25 @@ import { describe, expect, it, vi } from "vitest";
 import BusinessDetailPage from "./page";
 import { ACCOUNT_PROFILE_TABLE } from "@/lib/account/compat";
 
-const { mockCreateClient } = vi.hoisted(() => ({
-  mockCreateClient: vi.fn(),
-}));
+const { mockCreateClient, mockGetSocialSummaryForTarget, mockGetSocialCommentsForTarget } =
+  vi.hoisted(() => ({
+    mockCreateClient: vi.fn(),
+    mockGetSocialSummaryForTarget: vi.fn(async () => ({
+      followersCount: 0,
+      commentsCount: 0,
+      ratingsCount: 0,
+      averageRating: null,
+      isFollowing: false,
+      myRating: null,
+    })),
+    mockGetSocialCommentsForTarget: vi.fn(async () => []),
+  }));
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: mockCreateClient }));
+vi.mock("@/lib/social", () => ({
+  getSocialSummaryForTarget: mockGetSocialSummaryForTarget,
+  getSocialCommentsForTarget: mockGetSocialCommentsForTarget,
+}));
 vi.mock("next/image", () => ({
   // eslint-disable-next-line @next/next/no-img-element
   default: (props: React.ImgHTMLAttributes<HTMLImageElement>) => <img {...props} alt={props.alt} />,
@@ -61,9 +75,13 @@ function buildClient(
   business: Record<string, unknown>,
   options?: {
     promotions?: Array<Record<string, unknown>>;
+    user?: { id: string } | null;
   }
 ) {
   return {
+    auth: {
+      getUser: async () => ({ data: { user: options?.user ?? null } }),
+    },
     from: (table: string) => {
       if (table === "businesses") {
         return {

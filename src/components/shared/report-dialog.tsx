@@ -15,7 +15,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 
-type TargetType = "listing" | "business" | "promotion";
+type TargetType = "listing" | "business" | "promotion" | "comment";
 
 interface ReportDialogProps {
   targetId: string;

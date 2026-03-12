@@ -3,7 +3,17 @@
 import { memo } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { MapPin, Clock, Eye, Tag, Calendar, Percent, Sparkles } from "lucide-react";
+import {
+  MapPin,
+  Clock,
+  Eye,
+  Tag,
+  Calendar,
+  Percent,
+  Sparkles,
+  MessageSquare,
+  Star,
+} from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { TrustBadge } from "@/components/trust/trust-badge";
@@ -33,6 +43,9 @@ interface PromotionCardProps {
   startDate?: string | null;
   endDate?: string | null;
   businessName?: string;
+  commentsCount?: number;
+  ratingsCount?: number;
+  averageRating?: number | null;
 }
 
 const TYPE_COLORS: Record<PromotionType, string> = {
@@ -100,6 +113,9 @@ export const PromotionCard = memo(function PromotionCard({
   startDate,
   endDate,
   businessName,
+  commentsCount,
+  ratingsCount,
+  averageRating,
 }: PromotionCardProps) {
   const normalizedImageUrl = imageUrl ? normalizeMediaUrl(imageUrl) : undefined;
   const normalizedPosterUrl = posterUrl ? normalizeMediaUrl(posterUrl) : undefined;
@@ -289,6 +305,19 @@ export const PromotionCard = memo(function PromotionCard({
             <div className="flex items-center gap-1 text-xs text-muted-foreground">
               <Eye className="h-3 w-3" />
               {viewCount} views
+            </div>
+          )}
+
+          {(commentsCount !== undefined || ratingsCount !== undefined) && (
+            <div className="flex items-center gap-3 text-xs text-muted-foreground">
+              <span className="flex items-center gap-1">
+                <MessageSquare className="h-3 w-3" />
+                {commentsCount ?? 0}
+              </span>
+              <span className="flex items-center gap-1">
+                <Star className="h-3 w-3 text-amber-500" />
+                {averageRating != null ? averageRating.toFixed(1) : "0.0"} ({ratingsCount ?? 0})
+              </span>
             </div>
           )}
         </CardContent>

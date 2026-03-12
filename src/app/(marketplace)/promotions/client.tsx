@@ -66,6 +66,9 @@ interface PromotionRow {
   featured_until: string | null;
   view_count: number;
   created_at: string;
+  comments_count?: number;
+  ratings_count?: number;
+  average_rating?: number | null;
 }
 
 interface AccountProfileSummary {
@@ -773,6 +776,9 @@ export function PromotionsExplorer() {
                     startDate={promotion.start_date}
                     endDate={promotion.end_date}
                     businessName={businessName}
+                    commentsCount={promotion.comments_count}
+                    ratingsCount={promotion.ratings_count}
+                    averageRating={promotion.average_rating}
                   />
                 </div>
               );

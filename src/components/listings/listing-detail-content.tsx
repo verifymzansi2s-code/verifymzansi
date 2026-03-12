@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { TrustBadge } from "@/components/trust/trust-badge";
 import { ListingCard } from "@/components/listings/listing-card";
+import { SocialEngagement } from "@/components/social/social-engagement";
 import { computeTrustLevel } from "@/lib/constants/trust-scale";
 import { readOwnerId } from "@/lib/account/compat";
 import { formatZAR } from "@/lib/utils/format";
@@ -15,6 +16,7 @@ import { ListingDetailClient } from "@/app/listing/[id]/client";
 import { ListingContactActions } from "@/app/listing/[id]/listing-contact-actions";
 import { getListingConditionLabel } from "@/lib/constants/listing-condition";
 import type { AccountVerificationStatus } from "@/types/enums";
+import type { SocialCommentRecord, SocialSummary } from "@/lib/social";
 
 export interface ListingDetailRecord {
   id: string;
@@ -75,6 +77,15 @@ export function ListingDetailContent({
   showSimilarListings = true,
   similarItems = [],
   similarSellers = new Map<string, SimilarSellerRow>(),
+  socialSummary = {
+    followersCount: 0,
+    commentsCount: 0,
+    ratingsCount: 0,
+    averageRating: null,
+    isFollowing: false,
+    myRating: null,
+  },
+  socialComments = [],
 }: {
   listing: ListingDetailRecord;
   seller: ListingSellerRecord | null;
@@ -82,6 +93,8 @@ export function ListingDetailContent({
   showSimilarListings?: boolean;
   similarItems?: SimilarListingRow[];
   similarSellers?: Map<string, SimilarSellerRow>;
+  socialSummary?: SocialSummary;
+  socialComments?: SocialCommentRecord[];
 }) {
   const trustLevel = seller ? computeTrustLevel(seller.account_verification_status ?? null) : null;
   const createdAt = new Date(listing.created_at).toLocaleDateString("en-ZA", {
@@ -125,6 +138,16 @@ export function ListingDetailContent({
               </span>
             </div>
           </div>
+
+          <SocialEngagement
+            targetType="listing"
+            targetId={listing.id}
+            targetName={listing.title}
+            shareText={`Check out ${listing.title} on VerifyMzansi`}
+            initialSummary={socialSummary}
+            initialComments={socialComments}
+            discussionTitle="Customer discussion"
+          />
 
           <div className="flex flex-wrap items-center gap-2">
             {listing.category && (

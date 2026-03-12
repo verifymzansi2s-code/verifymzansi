@@ -184,4 +184,13 @@ describe("ListingCard", () => {
     const card = screen.getByTestId("card");
     expect(card).toBeTruthy();
   });
+
+  it("renders social metadata when provided", () => {
+    render(
+      <ListingCard {...defaultProps} commentsCount={6} ratingsCount={4} averageRating={4.5} />
+    );
+
+    expect(screen.getByText(/6/)).toBeTruthy();
+    expect(screen.getByText(/4\.5 \(4\)/)).toBeTruthy();
+  });
 });

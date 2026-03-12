@@ -22,6 +22,7 @@ import type { MarketplaceArea, PlanTier } from "@/types/enums";
 import { parseMarketplaceFiltersFromSearchParams } from "@/lib/utils/marketplace-query";
 import { createVerificationRequiredPayload, isVerifiedMember } from "@/app/post/_lib/post-access";
 import { isPlaceholderMarketplaceContent } from "@/lib/utils/placeholder-content";
+import { getSocialCountsMap } from "@/lib/social";
 
 const log = createLogger("ListingCreate");
 const AREA: MarketplaceArea = "MZANSI_MARKET";
@@ -286,9 +287,23 @@ export async function GET(request: NextRequest) {
         display_name: seller.display_name,
         account_verification_status: readAccountVerificationStatus(seller),
       })) ?? [];
+    const socialCounts = await getSocialCountsMap(
+      listings.map((listing) => ({
+        targetType: "listing" as const,
+        targetId: String(listing.id),
+      }))
+    );
 
     return NextResponse.json({
-      listings,
+      listings: listings.map((listing) => {
+        const summary = socialCounts.get(`listing:${String(listing.id)}`);
+        return {
+          ...listing,
+          comments_count: summary?.commentsCount ?? 0,
+          ratings_count: summary?.ratingsCount ?? 0,
+          average_rating: summary?.averageRating ?? null,
+        };
+      }),
       sellers: serializedSellers,
       total,
       page: filters.page,

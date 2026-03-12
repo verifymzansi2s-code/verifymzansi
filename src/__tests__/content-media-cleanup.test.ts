@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { NextRequest } from "next/server";
+import { resetOwnerColumnCacheForTesting } from "@/lib/account/compat";
 
 const { mockCreateClient, mockCreateAdminClient, mockLogAuditEvent, mockCheckRateLimit } =
   vi.hoisted(() => ({
@@ -47,6 +48,7 @@ function createRequest(url: string, method: string, body?: unknown): NextRequest
 
 beforeEach(() => {
   vi.clearAllMocks();
+  resetOwnerColumnCacheForTesting();
   mockCreateClient.mockResolvedValue({
     auth: {
       getUser: vi.fn().mockResolvedValue({
@@ -76,7 +78,7 @@ describe("content media cleanup queueing", () => {
         }
         if (table === "listings") {
           listingCallCount += 1;
-          if (listingCallCount === 1) {
+          if (listingCallCount <= 2) {
             return {
               select: vi.fn().mockReturnThis(),
               eq: vi.fn().mockReturnThis(),
@@ -167,7 +169,7 @@ describe("content media cleanup queueing", () => {
         }
         if (table === "promotions") {
           promotionCallCount += 1;
-          if (promotionCallCount === 1) {
+          if (promotionCallCount <= 2) {
             return {
               select: vi.fn().mockReturnThis(),
               eq: vi.fn().mockReturnThis(),
@@ -245,7 +247,7 @@ describe("content media cleanup queueing", () => {
       from: vi.fn((table: string) => {
         if (table === "businesses") {
           businessCallCount += 1;
-          if (businessCallCount === 1) {
+          if (businessCallCount <= 2) {
             return {
               select: vi.fn().mockReturnThis(),
               eq: vi.fn().mockReturnThis(),
@@ -336,7 +338,7 @@ describe("content media cleanup queueing", () => {
         }
         if (table === "businesses") {
           businessCallCount += 1;
-          if (businessCallCount === 1) {
+          if (businessCallCount <= 2) {
             return {
               select: vi.fn().mockReturnThis(),
               eq: vi.fn().mockReturnThis(),

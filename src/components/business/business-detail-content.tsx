@@ -23,9 +23,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
+import { SocialEngagement } from "@/components/social/social-engagement";
 import { TrustBadge } from "@/components/trust/trust-badge";
-import { ShareButton } from "@/components/shared/share-button";
-import { ReportDialog } from "@/components/shared/report-dialog";
 import { BusinessGallery } from "@/components/listings/business-gallery";
 import { BusinessPromoVideo } from "@/components/listings/business-promo-video";
 import { PromotionCard } from "@/components/listings/promotion-card";
@@ -44,6 +43,7 @@ import {
   WALK_IN_POLICY_LABELS,
 } from "@/lib/forms/business-type-details";
 import type { BusinessDetails } from "@/types/business-details";
+import type { SocialCommentRecord, SocialSummary } from "@/lib/social";
 
 const zarCurrency = new Intl.NumberFormat("en-ZA", {
   style: "currency",
@@ -526,6 +526,15 @@ export function BusinessDetailContent({
   promotions = [],
   showPromotions = true,
   showPublicActions = true,
+  socialSummary = {
+    followersCount: 0,
+    commentsCount: 0,
+    ratingsCount: 0,
+    averageRating: null,
+    isFollowing: false,
+    myRating: null,
+  },
+  socialComments = [],
 }: {
   business: BusinessDetailRecord;
   trustLevel: TrustLevel | null;
@@ -533,6 +542,8 @@ export function BusinessDetailContent({
   promotions?: BusinessPromotionRecord[];
   showPromotions?: boolean;
   showPublicActions?: boolean;
+  socialSummary?: SocialSummary;
+  socialComments?: SocialCommentRecord[];
 }) {
   const socialLinks = business.social_links;
   const opHours = business.operating_hours;
@@ -626,6 +637,19 @@ export function BusinessDetailContent({
             )}
           </div>
         </div>
+        {showPublicActions ? (
+          <div className="px-6 pb-6">
+            <SocialEngagement
+              targetType="business"
+              targetId={business.id}
+              targetName={business.business_name}
+              shareText={`Check out ${business.business_name} on VerifyMzansi`}
+              initialSummary={socialSummary}
+              initialComments={socialComments}
+              discussionTitle="Customer discussion"
+            />
+          </div>
+        ) : null}
       </div>
       <article className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
@@ -852,20 +876,6 @@ export function BusinessDetailContent({
               </div>
             </CardContent>
           </Card>
-
-          {showPublicActions ? (
-            <div className="flex items-center justify-between px-1">
-              <ShareButton
-                title={business.business_name}
-                text={`Check out ${business.business_name} on VerifyMzansi`}
-              />
-              <ReportDialog
-                targetId={business.id}
-                targetType="business"
-                targetName={business.business_name}
-              />
-            </div>
-          ) : null}
         </div>
       </article>
     </>

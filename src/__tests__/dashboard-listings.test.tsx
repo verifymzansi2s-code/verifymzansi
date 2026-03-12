@@ -41,8 +41,7 @@ describe("ListingsPage", () => {
     // Setup mock query resolution for listings
     const queryBuilderListings = {
       select: vi.fn().mockReturnThis(),
-      eq: vi.fn().mockReturnThis(),
-      order: vi.fn().mockResolvedValue({
+      eq: vi.fn().mockResolvedValue({
         data: [
           {
             id: "1",
@@ -60,6 +59,7 @@ describe("ListingsPage", () => {
           },
         ],
       }),
+      order: vi.fn().mockReturnThis(),
     };
 
     // Switch implementations based on requested tables
@@ -90,8 +90,8 @@ describe("ListingsPage", () => {
 
     const queryBuilderListings = {
       select: vi.fn().mockReturnThis(),
-      eq: vi.fn().mockReturnThis(),
-      order: vi.fn().mockResolvedValue({ data: [] }),
+      eq: vi.fn().mockResolvedValue({ data: [] }),
+      order: vi.fn().mockReturnThis(),
     };
 
     mockSupabase.from.mockImplementation((table) => {

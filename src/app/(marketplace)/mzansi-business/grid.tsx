@@ -29,6 +29,9 @@ interface BusinessRow {
   boost_until: string | null;
   featured_until: string | null;
   service_areas: Record<string, unknown> | null;
+  comments_count?: number;
+  ratings_count?: number;
+  average_rating?: number | null;
 }
 
 interface BusinessesResponse {
@@ -258,6 +261,9 @@ export function MzansiBusinessGrid() {
               boostUntil={business.boost_until}
               featuredUntil={business.featured_until}
               serviceAreas={business.service_areas}
+              commentsCount={business.comments_count}
+              ratingsCount={business.ratings_count}
+              averageRating={business.average_rating}
             />
           </div>
         ))}

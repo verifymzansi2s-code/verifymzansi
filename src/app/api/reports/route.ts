@@ -8,6 +8,8 @@ import { mapLegacyReportValues } from "@/lib/utils/enum-compat";
 import crypto from "crypto";
 import { createLogger } from "@/lib/utils/logger";
 import { checkRateLimit, getClientIp } from "@/lib/utils/rate-limit";
+import { getTargetArea } from "@/lib/social";
+import type { SocialTargetType } from "@/types/enums";
 
 const log = createLogger("Reports");
 
@@ -55,14 +57,30 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Use admin client for service-only insert
+    const admin = createAdminClient();
+
     // Map legacy request values to canonical DB enums
-    const { category, targetType, area } = mapLegacyReportValues({
+    const mappedReportValues = mapLegacyReportValues({
       reason: parsed.data.reason,
       targetType: parsed.data.targetType,
     });
+    let { category, targetType, area } = mappedReportValues;
 
-    // Use admin client for service-only insert
-    const admin = createAdminClient();
+    if (targetType === "comment") {
+      const { data: comment } = await admin
+        .from("comments")
+        .select("id, target_type")
+        .eq("id", parsed.data.targetId)
+        .maybeSingle();
+
+      if (!comment) {
+        return NextResponse.json({ error: "Comment not found" }, { status: 404 });
+      }
+
+      targetType = "comment";
+      area = getTargetArea(comment.target_type as SocialTargetType);
+    }
 
     // Compute IP hash for anonymous reports
     const forwardedFor = request.headers.get("x-forwarded-for");

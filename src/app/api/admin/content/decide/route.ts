@@ -8,6 +8,7 @@ import { createLogger } from "@/lib/utils/logger";
 import { getRoleFromUser, isModeratorOrAdmin, asAdminRole } from "@/lib/auth/roles";
 import { checkLocalRateLimit } from "@/lib/utils/rate-limit";
 import { createNotification } from "@/lib/notifications";
+import { notifyBusinessFollowersOfPublishedContent } from "@/lib/social";
 
 const log = createLogger("AdminContentDecide");
 
@@ -156,16 +157,30 @@ export async function POST(request: Request) {
             : table === "promotions"
               ? "title"
               : "business_name";
-      const { data: contentItem } = await admin
-        .from(table)
-        .select(`${ownerField}, ${titleField}`)
-        .eq("id", itemId)
-        .single();
+      const contentItemResult =
+        table === "promotions"
+          ? await admin
+              .from("promotions")
+              .select(`owner_id, title, business_id`)
+              .eq("id", itemId)
+              .single()
+          : await admin
+              .from(table)
+              .select(`${ownerField}, ${titleField}`)
+              .eq("id", itemId)
+              .single();
+      const contentItem = contentItemResult.data;
 
       if (contentItem) {
         const record = contentItem as Record<string, unknown>;
         const accountHolderId = record[ownerField] as string;
         const contentTitle = (record[titleField] as string)?.slice(0, 40) || "your content";
+        const businessId =
+          table === "promotions"
+            ? ((record.business_id as string | null | undefined) ?? null)
+            : table === "businesses"
+              ? itemId
+              : null;
         const contentLabel =
           table === "listings"
             ? "Listing"
@@ -195,6 +210,16 @@ export async function POST(request: Request) {
             message: `"${contentTitle}" is now live and visible to buyers.`,
             href: dashboardHref,
           });
+
+          if (businessId) {
+            await notifyBusinessFollowersOfPublishedContent({
+              businessId,
+              contentType: table === "promotions" ? "promotion" : "business",
+              contentTitle: `"${contentTitle}" is now live on VerifyMzansi.`,
+              actorId: accountHolderId,
+              href: table === "promotions" ? `/promotion/${itemId}` : `/mzansi-business/${itemId}`,
+            });
+          }
         } else {
           await createNotification({
             userId: accountHolderId,

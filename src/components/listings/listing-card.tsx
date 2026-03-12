@@ -3,7 +3,7 @@
 import { useCallback, useSyncExternalStore, memo } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { MapPin, Clock, Eye, Heart } from "lucide-react";
+import { MapPin, Clock, Eye, Heart, MessageSquare, Star } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { TrustBadge } from "@/components/trust/trust-badge";
@@ -33,6 +33,9 @@ interface ListingCardProps {
   boosted?: boolean;
   featured?: boolean;
   urgent?: boolean;
+  commentsCount?: number;
+  ratingsCount?: number;
+  averageRating?: number | null;
 }
 
 function getOwnerInitial(name?: string): string {
@@ -99,6 +102,9 @@ export const ListingCard = memo(function ListingCard({
   boosted,
   featured,
   urgent,
+  commentsCount,
+  ratingsCount,
+  averageRating,
 }: ListingCardProps) {
   const isVideo = isVideoUrl(imageUrl);
   const normalizedImageUrl = imageUrl ? normalizeMediaUrl(imageUrl) : undefined;
@@ -281,6 +287,19 @@ export const ListingCard = memo(function ListingCard({
             <div className="flex items-center gap-1 text-xs text-muted-foreground">
               <Eye className="h-3 w-3" />
               {viewCount} views
+            </div>
+          )}
+
+          {(commentsCount !== undefined || ratingsCount !== undefined) && (
+            <div className="flex items-center gap-3 text-xs text-muted-foreground">
+              <span className="flex items-center gap-1">
+                <MessageSquare className="h-3 w-3" />
+                {commentsCount ?? 0}
+              </span>
+              <span className="flex items-center gap-1">
+                <Star className="h-3 w-3 text-amber-500" />
+                {averageRating != null ? averageRating.toFixed(1) : "0.0"} ({ratingsCount ?? 0})
+              </span>
             </div>
           )}
         </CardContent>

@@ -75,6 +75,8 @@ export type BusinessCategory =
 /* ── Promotion Enums ────────────────────────────────────── */
 export type PromotionType = "product" | "service" | "event" | "deal" | "general";
 export type PromotionEventState = "upcoming" | "ongoing" | "ended";
+export type SocialTargetType = "business" | "listing" | "promotion";
+export type SocialCommentStatus = "live" | "hidden" | "deleted";
 
 export const PROMOTION_TYPE_LABELS: Record<PromotionType, string> = {
   product: "Product",

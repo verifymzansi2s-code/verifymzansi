@@ -20,6 +20,9 @@ vi.mock("@/lib/utils/rate-limit", () => ({
 vi.mock("@/lib/utils/logger", () => ({
   createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
 }));
+vi.mock("@/lib/social", () => ({
+  getSocialCountsMap: vi.fn(async () => new Map()),
+}));
 
 import { GET, POST } from "@/app/api/listings/route";
 

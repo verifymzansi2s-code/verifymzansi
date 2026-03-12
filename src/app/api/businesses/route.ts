@@ -21,6 +21,7 @@ import {
 import type { MarketplaceArea, PlanTier } from "@/types/enums";
 import { createVerificationRequiredPayload, isVerifiedMember } from "@/app/post/_lib/post-access";
 import { isPlaceholderMarketplaceContent } from "@/lib/utils/placeholder-content";
+import { getSocialCountsMap } from "@/lib/social";
 
 const log = createLogger("BusinessesCRUD");
 const AREA: MarketplaceArea = "MZANSI_BUSINESS";
@@ -385,8 +386,26 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Failed to fetch businesses" }, { status: 500 });
     }
 
+    const normalizedBusinesses = normalizeOwnerRecords(
+      businesses as Array<Record<string, unknown>>
+    );
+    const socialCounts = await getSocialCountsMap(
+      normalizedBusinesses.map((business) => ({
+        targetType: "business" as const,
+        targetId: String(business.id),
+      }))
+    );
+
     return NextResponse.json({
-      businesses: normalizeOwnerRecords(businesses as Array<Record<string, unknown>>),
+      businesses: normalizedBusinesses.map((business) => {
+        const summary = socialCounts.get(`business:${String(business.id)}`);
+        return {
+          ...business,
+          comments_count: summary?.commentsCount ?? 0,
+          ratings_count: summary?.ratingsCount ?? 0,
+          average_rating: summary?.averageRating ?? null,
+        };
+      }),
       total: count ?? 0,
       page,
       limit,

@@ -11,6 +11,7 @@ import {
   readOwnerId,
 } from "@/lib/account/compat";
 import { BusinessDetailContent } from "@/components/business/business-detail-content";
+import { getSocialCommentsForTarget, getSocialSummaryForTarget } from "@/lib/social";
 
 interface BusinessDetailPageProps {
   params: Promise<{ id: string }>;
@@ -38,6 +39,9 @@ export async function generateMetadata({ params }: BusinessDetailPageProps): Pro
 export default async function BusinessDetailPage({ params }: BusinessDetailPageProps) {
   const { id } = await params;
   const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
 
   const { data: rawBusiness } = await supabase
     .from("businesses")
@@ -74,6 +78,10 @@ export default async function BusinessDetailPage({ params }: BusinessDetailPageP
   const trustLevel = ownerProfile
     ? computeTrustLevel(readAccountVerificationStatus(ownerProfile))
     : null;
+  const [socialSummary, socialComments] = await Promise.all([
+    getSocialSummaryForTarget("business", business.id, user?.id),
+    getSocialCommentsForTarget("business", business.id),
+  ]);
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -104,6 +112,8 @@ export default async function BusinessDetailPage({ params }: BusinessDetailPageP
             trustLevel={trustLevel}
             ownerProfile={ownerProfile}
             promotions={promotions ?? []}
+            socialSummary={socialSummary}
+            socialComments={socialComments}
           />
         </div>
       </main>

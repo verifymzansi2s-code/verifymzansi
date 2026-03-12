@@ -7,6 +7,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { PromotionContactActions } from "@/app/promotion/[id]/promotion-contact-actions";
+import { SocialEngagement } from "@/components/social/social-engagement";
 import { TrustBadge } from "@/components/trust/trust-badge";
 import { formatZAR } from "@/lib/utils/format";
 import { normalizeMediaUrl } from "@/lib/utils/media-url";
@@ -19,6 +20,7 @@ import {
 import { getPromotionCategoryDisplayLabel } from "@/lib/utils/promotion-category";
 import { computeTrustLevel } from "@/lib/constants/trust-scale";
 import { readAccountVerificationStatus } from "@/lib/account/compat";
+import type { SocialCommentRecord, SocialSummary } from "@/lib/social";
 
 export interface PromotionDetailRecord {
   id: string;
@@ -95,12 +97,23 @@ export function PromotionDetailContent({
   linkedBusiness,
   showContactActions = true,
   showContactSummary = false,
+  socialSummary = {
+    followersCount: 0,
+    commentsCount: 0,
+    ratingsCount: 0,
+    averageRating: null,
+    isFollowing: false,
+    myRating: null,
+  },
+  socialComments = [],
 }: {
   promotion: PromotionDetailRecord;
   advertiserProfile: PromotionAdvertiserRecord | null;
   linkedBusiness: LinkedBusinessRecord | null;
   showContactActions?: boolean;
   showContactSummary?: boolean;
+  socialSummary?: SocialSummary;
+  socialComments?: SocialCommentRecord[];
 }) {
   const photos = promotion.photos ?? [];
   const videos = promotion.videos ?? [];
@@ -300,6 +313,16 @@ export function PromotionDetailContent({
             )}
           </CardContent>
         </Card>
+
+        <SocialEngagement
+          targetType="promotion"
+          targetId={promotion.id}
+          targetName={promotion.title}
+          shareText={`Check out ${promotion.title} on VerifyMzansi`}
+          initialSummary={socialSummary}
+          initialComments={socialComments}
+          discussionTitle="Promotion discussion"
+        />
       </div>
 
       <div className="space-y-4">

@@ -2,7 +2,17 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { Store, MapPin, Wrench, Camera, Truck, Globe, Home as HomeIcon } from "lucide-react";
+import {
+  Store,
+  MapPin,
+  Wrench,
+  Camera,
+  Truck,
+  Globe,
+  Home as HomeIcon,
+  MessageSquare,
+  Star,
+} from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { TrustBadge } from "@/components/trust/trust-badge";
 import { Badge } from "@/components/ui/badge";
@@ -33,6 +43,9 @@ interface BusinessCardProps {
   boostUntil?: string | null;
   featuredUntil?: string | null;
   serviceAreas?: Record<string, unknown> | null;
+  commentsCount?: number;
+  ratingsCount?: number;
+  averageRating?: number | null;
 }
 
 export function BusinessCard({
@@ -52,6 +65,9 @@ export function BusinessCard({
   boostUntil,
   featuredUntil,
   serviceAreas: _serviceAreas,
+  commentsCount,
+  ratingsCount,
+  averageRating,
 }: BusinessCardProps) {
   const categoryData = BUSINESS_CATEGORIES.find((c) => c.value === category);
   const isBoosted = boostUntil && new Date(boostUntil) > new Date();
@@ -232,6 +248,19 @@ export function BusinessCard({
                 {city}, {province}
               </span>
             </div>
+
+            {(commentsCount !== undefined || ratingsCount !== undefined) && (
+              <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                <span className="flex items-center gap-1">
+                  <MessageSquare className="h-3 w-3" />
+                  {commentsCount ?? 0}
+                </span>
+                <span className="flex items-center gap-1">
+                  <Star className="h-3 w-3 text-amber-500" />
+                  {averageRating != null ? averageRating.toFixed(1) : "0.0"} ({ratingsCount ?? 0})
+                </span>
+              </div>
+            )}
           </div>
         </CardContent>
       </Card>

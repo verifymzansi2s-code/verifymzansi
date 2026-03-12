@@ -17,6 +17,7 @@ import {
   readOwnerId,
   withOwnerColumn,
 } from "@/lib/account/compat";
+import { getSocialCommentsForTarget, getSocialSummaryForTarget } from "@/lib/social";
 
 interface ListingDetailPageProps {
   params: Promise<{ id: string }>;
@@ -45,6 +46,9 @@ export default async function ListingDetailPage({ params }: ListingDetailPagePro
   const { id } = await params;
   const supabase = await createClient();
   const listingOwnerColumn = await getOwnerColumn(supabase, "listings");
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
 
   // Fetch listing
   const { data: rawListing } = await supabase
@@ -115,6 +119,11 @@ export default async function ListingDetailPage({ params }: ListingDetailPagePro
     similarSellers = new Map((ownerData ?? []).map((s) => [s.user_id, s]));
   }
 
+  const [socialSummary, socialComments] = await Promise.all([
+    getSocialSummaryForTarget("listing", listing.id, user?.id),
+    getSocialCommentsForTarget("listing", listing.id),
+  ]);
+
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Product",
@@ -152,6 +161,8 @@ export default async function ListingDetailPage({ params }: ListingDetailPagePro
             seller={seller}
             similarItems={similarItems}
             similarSellers={similarSellers}
+            socialSummary={socialSummary}
+            socialComments={socialComments}
           />
         </div>
       </main>
