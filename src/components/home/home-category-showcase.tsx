@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { normalizeMediaUrl } from "@/lib/utils/media-url";
 import { isPlaceholderMarketplaceContent } from "./placeholder-content-filter";
 import { AutoScrollRail } from "./auto-scroll-rail";
+import { throwIfSupabaseError, withSafeHomeData } from "./safe-home-data";
 
 interface CategoryInfo {
   title: string;
@@ -18,41 +19,61 @@ interface CategoryInfo {
 }
 
 export async function HomeCategoryShowcase() {
-  const supabase = await createClient();
+  const fallback = {
+    marketResult: { data: [], count: 0 },
+    businessResult: { data: [], count: 0 },
+    promoResult: { data: [], count: 0 },
+  };
 
-  const [marketResult, businessResult, promoResult] = await Promise.all([
-    supabase
-      .from("listings")
-      .select("id, title, description, photos", { count: "exact" })
-      .eq("status", "live")
-      .eq("area", "MZANSI_MARKET")
-      .order("created_at", { ascending: false })
-      .limit(5),
-    supabase
-      .from("businesses")
-      .select("id, business_name, description, cover_photo", { count: "exact" })
-      .eq("status", "live")
-      .eq("area", "MZANSI_BUSINESS")
-      .order("created_at", { ascending: false })
-      .limit(5),
-    supabase
-      .from("promotions")
-      .select("id, title, photos", { count: "exact" })
-      .eq("status", "live")
-      .order("created_at", { ascending: false })
-      .limit(5),
-  ]);
+  const { marketResult, businessResult, promoResult } = await withSafeHomeData(
+    "category-showcase",
+    async () => {
+      const supabase = await createClient();
+
+      const [marketResult, businessResult, promoResult] = await Promise.all([
+        supabase
+          .from("listings")
+          .select("id, title, description, photos", { count: "exact" })
+          .eq("status", "live")
+          .eq("area", "MZANSI_MARKET")
+          .order("created_at", { ascending: false })
+          .limit(5),
+        supabase
+          .from("businesses")
+          .select("id, business_name, description, cover_photo", { count: "exact" })
+          .eq("status", "live")
+          .eq("area", "MZANSI_BUSINESS")
+          .order("created_at", { ascending: false })
+          .limit(5),
+        supabase
+          .from("promotions")
+          .select("id, title, photos", { count: "exact" })
+          .eq("status", "live")
+          .order("created_at", { ascending: false })
+          .limit(5),
+      ]);
+
+      throwIfSupabaseError("category-showcase", "listings", marketResult.error);
+      throwIfSupabaseError("category-showcase", "businesses", businessResult.error);
+      throwIfSupabaseError("category-showcase", "promotions", promoResult.error);
+
+      return {
+        marketResult: { data: marketResult.data ?? [], count: marketResult.count ?? 0 },
+        businessResult: { data: businessResult.data ?? [], count: businessResult.count ?? 0 },
+        promoResult: { data: promoResult.data ?? [], count: promoResult.count ?? 0 },
+      };
+    },
+    fallback
+  );
 
   // Find first non-placeholder item thumbnail for each category
-  const marketItems = (marketResult.data ?? []).filter(
+  const marketItems = marketResult.data.filter(
     (i) => !isPlaceholderMarketplaceContent(i.title, i.description)
   );
-  const businessItems = (businessResult.data ?? []).filter(
+  const businessItems = businessResult.data.filter(
     (i) => !isPlaceholderMarketplaceContent(i.business_name, i.description)
   );
-  const promoItems = (promoResult.data ?? []).filter(
-    (i) => !isPlaceholderMarketplaceContent(i.title)
-  );
+  const promoItems = promoResult.data.filter((i) => !isPlaceholderMarketplaceContent(i.title));
 
   const marketThumb = marketItems[0]?.photos?.[0];
   const businessThumb = businessItems[0]?.cover_photo;

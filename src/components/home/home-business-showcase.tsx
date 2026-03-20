@@ -6,25 +6,47 @@ import { AutoScrollRail } from "./auto-scroll-rail";
 import { SA_PROVINCES } from "@/lib/constants/sa-provinces";
 import type { BusinessType } from "@/types/enums";
 import { isPlaceholderMarketplaceContent } from "./placeholder-content-filter";
+import { throwIfSupabaseError, withSafeHomeData } from "./safe-home-data";
 
 function provinceCode(name: string): string {
   return SA_PROVINCES.find((p) => p.name.toLowerCase() === name?.toLowerCase())?.code ?? name;
 }
 
 export async function HomeBusinessShowcase() {
-  const supabase = await createClient();
-  const { data: businesses } = await supabase
-    .from("businesses")
-    .select(
-      "id, business_name, description, cover_photo, cover_video, video_thumbnail, logo_url, business_type, location_province, location_city, boost_until"
-    )
-    .eq("status", "live")
-    .eq("area", "MZANSI_BUSINESS")
-    .order("boost_until", { ascending: false, nullsFirst: false })
-    .order("created_at", { ascending: false })
-    .limit(16);
+  const businesses = await withSafeHomeData(
+    "business-showcase",
+    async () => {
+      const supabase = await createClient();
+      const result = await supabase
+        .from("businesses")
+        .select(
+          "id, business_name, description, cover_photo, cover_video, video_thumbnail, logo_url, business_type, location_province, location_city, boost_until"
+        )
+        .eq("status", "live")
+        .eq("area", "MZANSI_BUSINESS")
+        .order("boost_until", { ascending: false, nullsFirst: false })
+        .order("created_at", { ascending: false })
+        .limit(16);
 
-  const items = (businesses ?? [])
+      throwIfSupabaseError("business-showcase", "businesses", result.error);
+      return result.data ?? [];
+    },
+    [] as Array<{
+      id: string;
+      business_name: string;
+      description?: string | null;
+      cover_photo?: string | null;
+      cover_video?: string | null;
+      video_thumbnail?: string | null;
+      logo_url?: string | null;
+      business_type?: string | null;
+      location_province?: string | null;
+      location_city?: string | null;
+      boost_until?: string | null;
+    }>
+  );
+
+  const items = businesses
     .filter(
       (business) => !isPlaceholderMarketplaceContent(business.business_name, business.description)
     )

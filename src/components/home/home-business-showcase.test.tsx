@@ -102,6 +102,20 @@ describe("HomeBusinessShowcase", () => {
     expect(ui).toBeNull();
   });
 
+  it("returns null when the business query rejects", async () => {
+    vi.mocked(createClient).mockResolvedValue({
+      from: vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        order: vi.fn().mockReturnThis(),
+        limit: vi.fn().mockRejectedValue(new Error("supabase down")),
+      }),
+    } as never);
+
+    const ui = await HomeBusinessShowcase();
+    expect(ui).toBeNull();
+  });
+
   it("renders businesses inside the shared auto-scroll rail", async () => {
     vi.mocked(createClient).mockResolvedValue(
       createSupabaseMock([

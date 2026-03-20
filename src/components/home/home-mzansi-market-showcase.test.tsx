@@ -126,6 +126,20 @@ describe("HomeMzansiMarketShowcase", () => {
     expect(ui).toBeNull();
   });
 
+  it("returns null when the market query rejects", async () => {
+    vi.mocked(createClient).mockResolvedValue({
+      from: vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        order: vi.fn().mockReturnThis(),
+        limit: vi.fn().mockRejectedValue(new Error("supabase down")),
+      }),
+    } as never);
+
+    const ui = await HomeMzansiMarketShowcase();
+    expect(ui).toBeNull();
+  });
+
   it("filters placeholder listings before rendering the rail", async () => {
     const supabase = createSupabaseMock([
       {

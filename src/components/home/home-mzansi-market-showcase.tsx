@@ -5,26 +5,47 @@ import { MarketPreviewCard } from "./market-preview-card";
 import { AutoScrollRail } from "./auto-scroll-rail";
 import { SA_PROVINCES } from "@/lib/constants/sa-provinces";
 import { isPlaceholderMarketplaceContent } from "./placeholder-content-filter";
+import { throwIfSupabaseError, withSafeHomeData } from "./safe-home-data";
 
 function provinceCode(name: string): string {
   return SA_PROVINCES.find((p) => p.name.toLowerCase() === name?.toLowerCase())?.code ?? name;
 }
 
 export async function HomeMzansiMarketShowcase() {
-  const supabase = await createClient();
-  const { data: listings } = await supabase
-    .from("listings")
-    .select(
-      "id, title, description, price_cents, photos, videos, video_thumbnail, location_province, location_city, boost_until"
-    )
-    .eq("status", "live")
-    .eq("area", "MZANSI_MARKET")
-    .order("boost_until", { ascending: false, nullsFirst: false })
-    .order("featured", { ascending: false })
-    .order("created_at", { ascending: false })
-    .limit(16);
+  const listings = await withSafeHomeData(
+    "mzansi-market-showcase",
+    async () => {
+      const supabase = await createClient();
+      const result = await supabase
+        .from("listings")
+        .select(
+          "id, title, description, price_cents, photos, videos, video_thumbnail, location_province, location_city, boost_until"
+        )
+        .eq("status", "live")
+        .eq("area", "MZANSI_MARKET")
+        .order("boost_until", { ascending: false, nullsFirst: false })
+        .order("featured", { ascending: false })
+        .order("created_at", { ascending: false })
+        .limit(16);
 
-  const items = (listings ?? [])
+      throwIfSupabaseError("mzansi-market-showcase", "listings", result.error);
+      return result.data ?? [];
+    },
+    [] as Array<{
+      id: string;
+      title: string;
+      description?: string | null;
+      price_cents: number | null;
+      photos?: string[] | null;
+      videos?: string[] | null;
+      video_thumbnail?: string | null;
+      location_province?: string | null;
+      location_city?: string | null;
+      boost_until?: string | null;
+    }>
+  );
+
+  const items = listings
     .filter((listing) => !isPlaceholderMarketplaceContent(listing.title, listing.description))
     .slice(0, 8);
   if (items.length === 0) return null;
