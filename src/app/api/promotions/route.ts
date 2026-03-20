@@ -482,7 +482,7 @@ export async function GET(request: NextRequest) {
 
       error = result.error;
 
-      const message = result.error.message.toLowerCase();
+      const message = (result.error.message ?? "").toLowerCase();
       const canRetry = message.includes("category_key");
 
       if (!canRetry || attempt === attempts[attempts.length - 1]) {

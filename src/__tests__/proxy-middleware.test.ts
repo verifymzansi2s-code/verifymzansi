@@ -14,7 +14,7 @@ vi.mock("@supabase/ssr", () => ({
   }),
 }));
 
-import { middleware } from "@/middleware";
+import { proxy as middleware } from "@/proxy";
 import { routeRequest } from "@/proxy-handler";
 
 // ── Helpers ─────────────────────────────────────────────────────────────────

@@ -64,7 +64,7 @@ const nextConfig = {
   },
   async headers() {
     // Security headers (CSP, X-Frame-Options, etc.) are set per-request
-    // in src/middleware.ts via the shared proxy-handler nonce/CSP logic.
+    // in src/proxy.ts via the shared proxy-handler nonce/CSP logic.
     // Only cache headers remain here.
     return [
       {

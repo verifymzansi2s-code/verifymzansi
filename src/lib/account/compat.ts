@@ -154,10 +154,17 @@ export async function getOwnerColumn(
     return cached;
   }
 
-  const probe = detectOwnerColumn(client, table).catch((error) => {
-    ownerColumnCache.delete(table);
-    throw error;
-  });
+  const probe = detectOwnerColumn(client, table).then(
+    (result) => {
+      // Replace the in-flight promise with a resolved one for future callers
+      ownerColumnCache.set(table, Promise.resolve(result));
+      return result;
+    },
+    (error) => {
+      ownerColumnCache.delete(table);
+      throw error;
+    }
+  );
 
   ownerColumnCache.set(table, probe);
   return probe;
