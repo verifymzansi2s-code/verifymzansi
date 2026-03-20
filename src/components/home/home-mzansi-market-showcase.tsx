@@ -7,12 +7,25 @@ import { SA_PROVINCES } from "@/lib/constants/sa-provinces";
 import { isPlaceholderMarketplaceContent } from "./placeholder-content-filter";
 import { throwIfSupabaseError, withSafeHomeData } from "./safe-home-data";
 
+type MarketShowcaseRow = {
+  id: string;
+  title: string;
+  description: string | null;
+  price_cents: number | null;
+  photos: string[] | null;
+  videos: string[] | null;
+  video_thumbnail: string | null;
+  location_province: string | null;
+  location_city: string | null;
+  boost_until: string | null;
+};
+
 function provinceCode(name: string): string {
   return SA_PROVINCES.find((p) => p.name.toLowerCase() === name?.toLowerCase())?.code ?? name;
 }
 
 export async function HomeMzansiMarketShowcase() {
-  const listings = await withSafeHomeData(
+  const listings = await withSafeHomeData<MarketShowcaseRow[]>(
     "mzansi-market-showcase",
     async () => {
       const supabase = await createClient();
@@ -29,20 +42,9 @@ export async function HomeMzansiMarketShowcase() {
         .limit(16);
 
       throwIfSupabaseError("mzansi-market-showcase", "listings", result.error);
-      return result.data ?? [];
+      return (result.data ?? []) as MarketShowcaseRow[];
     },
-    [] as Array<{
-      id: string;
-      title: string;
-      description?: string | null;
-      price_cents: number | null;
-      photos?: string[] | null;
-      videos?: string[] | null;
-      video_thumbnail?: string | null;
-      location_province?: string | null;
-      location_city?: string | null;
-      boost_until?: string | null;
-    }>
+    []
   );
 
   const items = listings

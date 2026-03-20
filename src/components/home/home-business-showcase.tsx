@@ -8,12 +8,26 @@ import type { BusinessType } from "@/types/enums";
 import { isPlaceholderMarketplaceContent } from "./placeholder-content-filter";
 import { throwIfSupabaseError, withSafeHomeData } from "./safe-home-data";
 
+type BusinessShowcaseRow = {
+  id: string;
+  business_name: string;
+  description: string | null;
+  cover_photo: string | null;
+  cover_video: string | null;
+  video_thumbnail: string | null;
+  logo_url: string | null;
+  business_type: string | null;
+  location_province: string | null;
+  location_city: string | null;
+  boost_until: string | null;
+};
+
 function provinceCode(name: string): string {
   return SA_PROVINCES.find((p) => p.name.toLowerCase() === name?.toLowerCase())?.code ?? name;
 }
 
 export async function HomeBusinessShowcase() {
-  const businesses = await withSafeHomeData(
+  const businesses = await withSafeHomeData<BusinessShowcaseRow[]>(
     "business-showcase",
     async () => {
       const supabase = await createClient();
@@ -29,21 +43,9 @@ export async function HomeBusinessShowcase() {
         .limit(16);
 
       throwIfSupabaseError("business-showcase", "businesses", result.error);
-      return result.data ?? [];
+      return (result.data ?? []) as BusinessShowcaseRow[];
     },
-    [] as Array<{
-      id: string;
-      business_name: string;
-      description?: string | null;
-      cover_photo?: string | null;
-      cover_video?: string | null;
-      video_thumbnail?: string | null;
-      logo_url?: string | null;
-      business_type?: string | null;
-      location_province?: string | null;
-      location_city?: string | null;
-      boost_until?: string | null;
-    }>
+    []
   );
 
   const items = businesses
@@ -81,9 +83,9 @@ export async function HomeBusinessShowcase() {
             >
               <BusinessPreviewCard
                 href={`/mzansi-business/${b.id}`}
-                imageUrl={b.cover_video || b.cover_photo}
+                imageUrl={b.cover_video || b.cover_photo || undefined}
                 posterUrl={b.video_thumbnail || b.cover_photo || undefined}
-                logoUrl={b.logo_url}
+                logoUrl={b.logo_url || undefined}
                 title={b.business_name}
                 businessType={(b.business_type || "general_store") as BusinessType}
                 city={b.location_city ?? "South Africa"}
