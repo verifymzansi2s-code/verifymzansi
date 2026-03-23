@@ -100,7 +100,7 @@
     "eslint-config-next": "16.1.7",
     "eslint-config-prettier": "^10.1.8",
     "husky": "^9.1.7",
-    "jimp": "0.22.10",
+    "jimp": "1.6.0",
     "jsdom": "^28.1.0",
     "lint-staged": "^16.2.7",
     "png-to-ico": "^3.0.1",
