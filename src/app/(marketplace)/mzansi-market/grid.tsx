@@ -34,6 +34,7 @@ interface ListingRow {
   photos: string[];
   videos: string[];
   video_thumbnail: string | null;
+  logo_url: string | null;
   boost_until: string | null;
   featured: boolean;
   owner_id: string;
@@ -355,7 +356,7 @@ export function MzansiMarketGrid() {
       </div>
 
       {viewMode === "grid" ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
           {listings.map((listing, index) => {
             const videoUrl = listing.videos?.[0];
             const displayUrl = videoUrl || listing.photos?.[0];
@@ -380,6 +381,7 @@ export function MzansiMarketGrid() {
                   negotiable={listing.price_negotiable}
                   imageUrl={displayUrl}
                   posterUrl={posterSrc}
+                  logoUrl={listing.logo_url}
                   province={listing.location_province}
                   city={listing.location_city}
                   category={listing.category}
@@ -421,6 +423,7 @@ export function MzansiMarketGrid() {
                   negotiable={listing.price_negotiable}
                   imageUrl={displayUrl}
                   posterUrl={posterSrc}
+                  logoUrl={listing.logo_url}
                   province={listing.location_province}
                   city={listing.location_city}
                   category={listing.category}

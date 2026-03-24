@@ -1,31 +1,25 @@
 "use client";
 
-import { Building2, Calendar, Search, X } from "lucide-react";
+import { Building2, Calendar, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { BUSINESS_CATEGORIES } from "@/lib/constants/categories";
 import { getProvinceNames } from "@/lib/constants/sa-provinces";
 import {
+  getPromotionFilterTypeLabel,
+  type PromotionFilterType,
+} from "@/lib/promotions/type-taxonomy";
+import {
   PROMOTION_EVENT_STATE_LABELS,
   type BusinessCategory,
   type PromotionEventState,
-  type PromotionType,
 } from "@/types/enums";
 import { cn } from "@/lib/utils";
 
-const PROMOTION_TYPE_OPTIONS: Array<{ value: PromotionType; label: string }> = [
-  { value: "deal", label: "Deal" },
-  { value: "product", label: "Product" },
-  { value: "service", label: "Service" },
-  { value: "event", label: "Event" },
-  { value: "general", label: "Ad" },
-];
-
 export interface PromotionFilterState {
   query?: string;
-  type?: PromotionType;
+  type?: PromotionFilterType;
   category?: BusinessCategory;
   province?: string;
   city?: string;
@@ -37,8 +31,7 @@ interface PromotionFilterPanelProps {
   filters: PromotionFilterState;
   cities: string[];
   businessMap: Map<string, string>;
-  onQueryChange: (value: string) => void;
-  onTypeChange: (value: PromotionType | undefined) => void;
+  onTypeChange: (value: PromotionFilterType | undefined) => void;
   onCategoryChange: (value: BusinessCategory | undefined) => void;
   onProvinceChange: (value: string | undefined) => void;
   onCityChange: (value: string | undefined) => void;
@@ -56,7 +49,6 @@ export function PromotionFilterPanel({
   filters,
   cities,
   businessMap,
-  onQueryChange,
   onTypeChange,
   onCategoryChange,
   onProvinceChange,
@@ -87,51 +79,11 @@ export function PromotionFilterPanel({
       <div className="space-y-1">
         <p className="text-sm font-semibold tracking-tight">Refine what you see</p>
         <p className="text-xs leading-5 text-muted-foreground">
-          Search first, then filter by promotion type, category, and location.
+          Filter by category, location, and event timing.
         </p>
       </div>
 
       <div className="space-y-4">
-        <div className="space-y-1.5">
-          <Label htmlFor={mode === "mobile" ? "promotion-search-mobile" : "promotion-search"}>
-            Search
-          </Label>
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              key={`${mode}-${filters.query ?? ""}`}
-              id={mode === "mobile" ? "promotion-search-mobile" : "promotion-search"}
-              type="search"
-              placeholder="Search promotions, deals, or events"
-              className="pl-9"
-              defaultValue={filters.query ?? ""}
-              onChange={(event) => onQueryChange(event.target.value)}
-            />
-          </div>
-        </div>
-
-        <div className="space-y-1.5">
-          <Label htmlFor={mode === "mobile" ? "promotion-type-mobile" : "promotion-type"}>
-            Promotion type
-          </Label>
-          <select
-            id={mode === "mobile" ? "promotion-type-mobile" : "promotion-type"}
-            aria-label="Promotion type"
-            className={selectClassName}
-            value={filters.type || ""}
-            onChange={(event) =>
-              onTypeChange((event.target.value || undefined) as PromotionType | undefined)
-            }
-          >
-            <option value="">All types</option>
-            {PROMOTION_TYPE_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </div>
-
         <div className="space-y-1.5">
           <Label htmlFor={mode === "mobile" ? "promotion-category-mobile" : "promotion-category"}>
             Category
@@ -244,7 +196,7 @@ export function PromotionFilterPanel({
 
           {filters.type && (
             <Badge variant="secondary" className="gap-1">
-              {PROMOTION_TYPE_OPTIONS.find((option) => option.value === filters.type)?.label}
+              {getPromotionFilterTypeLabel(filters.type)}
               <button
                 type="button"
                 className="rounded-full p-0.5 transition-colors hover:bg-background/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

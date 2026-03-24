@@ -5,7 +5,7 @@ import { logAuditEvent } from "@/lib/services/audit";
 import { createLogger } from "@/lib/utils/logger";
 import { promotionSchema } from "@/lib/validations/promotion";
 import { getEntitlements, canCreateListing } from "@/lib/services/entitlements";
-import { checkRateLimit, getClientIp } from "@/lib/utils/rate-limit";
+import { checkLocalRateLimit, checkRateLimit, getClientIp } from "@/lib/utils/rate-limit";
 import { FREE_POST_CONFIG } from "@/lib/constants/pricing";
 import { isPostingLimitBypassEnabled } from "@/lib/utils/posting-limit-bypass";
 import {
@@ -15,6 +15,10 @@ import {
   type PromotionType,
 } from "@/types/enums";
 import { inferPromotionCategoryKey } from "@/lib/utils/promotion-category";
+import {
+  getStoredPromotionTypesForFilter,
+  parsePromotionFilterType,
+} from "@/lib/promotions/type-taxonomy";
 import { normalizeBusinessCategoryParam } from "@/lib/utils/marketplace-query";
 import { computeTrustLevel } from "@/lib/constants/trust-scale";
 import { getPromotionSocialAuthorizationWriteResult } from "@/lib/promotions/social-authorization";
@@ -50,6 +54,7 @@ type PromotionQueryOps = {
   eq: (column: string, value: unknown) => PromotionQueryOps;
   gt: (column: string, value: string) => PromotionQueryOps;
   lt: (column: string, value: string) => PromotionQueryOps;
+  in: (column: string, values: unknown[]) => PromotionQueryOps;
   or: (filters: string) => PromotionQueryOps;
 };
 
@@ -462,13 +467,10 @@ export async function POST(request: NextRequest) {
  */
 export async function GET(request: NextRequest) {
   try {
-    // Rate limit public reads by IP to prevent scraping
+    // Rate limit public reads by IP (local-only — external worker has wrong
+    // limits for read actions; 120 req/min is generous for normal browsing).
     const ip = getClientIp(request) || "unknown";
-    const rl = await checkRateLimit({
-      key: ip,
-      action: "promotions:read",
-      degradedMode: "local",
-    });
+    const rl = checkLocalRateLimit(ip, "promotions:read", 120);
     if (rl.limited) {
       return NextResponse.json(
         { error: "Too many requests. Please try again later." },
@@ -490,11 +492,8 @@ export async function GET(request: NextRequest) {
     }
 
     const query = parsedQuery.data;
-    const promotionType = query.type;
-    if (
-      promotionType &&
-      !["product", "service", "event", "deal", "general"].includes(promotionType)
-    ) {
+    const promotionType = query.type ? parsePromotionFilterType(query.type) : null;
+    if (query.type && !promotionType) {
       return NextResponse.json({ error: "Invalid promotion type" }, { status: 400 });
     }
 
@@ -524,7 +523,11 @@ export async function GET(request: NextRequest) {
         .or(`end_date.is.null,end_date.gte.${nowIso}`);
 
       if (promotionType) {
-        query = query.eq("promotion_type", promotionType);
+        const storedTypes = getStoredPromotionTypesForFilter(promotionType);
+        query =
+          storedTypes.length === 1
+            ? query.eq("promotion_type", storedTypes[0])
+            : query.in("promotion_type", storedTypes);
       }
       if (businessId) {
         query = query.eq("business_id", businessId);
@@ -637,7 +640,7 @@ export async function GET(request: NextRequest) {
     const { data: businesses } = businessIds.length
       ? await admin
           .from("businesses")
-          .select("id, business_name")
+          .select("id, business_name, logo_url")
           .eq("status", "live")
           .in("id", businessIds)
       : { data: [] };
