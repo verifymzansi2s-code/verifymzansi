@@ -1,4 +1,5 @@
-FROM node:22-bookworm-slim AS base
+FROM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS base
+ENV COREPACK_HOME=/opt/corepack
 RUN apt-get update && \
     apt-get install -y --no-install-recommends libc++1-14 && \
     rm -rf /var/lib/apt/lists/* && \
@@ -13,8 +14,10 @@ RUN pnpm install --frozen-lockfile
 
 # ── Development ──────────────────────────────────────────
 FROM base AS dev
-COPY --from=deps /app/node_modules ./node_modules
-COPY . .
+RUN mkdir -p /app/.next && chown node:node /app /app/.next
+COPY --from=deps --chown=node:node /app/node_modules ./node_modules
+COPY --chown=node:node . .
+USER node
 EXPOSE 3000
 ENV NODE_ENV=development
 CMD ["pnpm", "dev"]

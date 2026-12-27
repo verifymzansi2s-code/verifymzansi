@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, writeFile, mkdir, rm, cp, readFile } from "node:fs/promises";
+import { mkdtemp, writeFile, mkdir, rm, cp, readFile, link } from "node:fs/promises";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { pnpmInvocation } from "./lib/audit-runtime";
@@ -117,6 +117,32 @@ test("Cloudflare build hook sanitizes cached artifacts and blocks failed secret 
     );
     assert.equal(run().status, 99, "A stale source fingerprint must require a new build");
   }));
+test("the OpenNext patch preserves the handler and refuses shared files", async () =>
+  fixture(async (dir) => {
+    await mkdir(path.join(dir, "scripts"));
+    const script = path.join(dir, "scripts/patch-opennext-og-paths.js");
+    await cp(path.join(root, "scripts/patch-opennext-og-paths.js"), script);
+    const run = () => spawnSync(process.execPath, [script], { cwd: dir, encoding: "utf8" });
+    assert.equal(run().status, 0);
+    const target = ".open-next/server-functions/default";
+    const asset = "node_modules/next/dist/compiled/@vercel/og/yoga.wasm";
+    const handler = path.join(dir, target, "handler.mjs");
+    await mkdir(path.dirname(handler), { recursive: true });
+    const original = '// café\nexport default "/build/' + target + "/" + asset + '";\n';
+    await writeFile(handler, original);
+    const expected = original.replace("/build/" + target + "/", "./");
+    for (let i = 0; i < 2; i++) {
+      const result = run();
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(await readFile(handler, "utf8"), expected);
+    }
+    const shared = path.join(dir, "shared.mjs");
+    await writeFile(handler, original);
+    await link(handler, shared);
+    assert.notEqual(run().status, 0);
+    assert.equal(await readFile(shared, "utf8"), original);
+  }));
+
 test("Knip detects an unused export then accepts its removal", async () =>
   fixture(async (dir) => {
     await writeFile(path.join(dir, "package.json"), '{"name":"audit-fixture","private":true}');

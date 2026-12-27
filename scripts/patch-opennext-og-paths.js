@@ -6,25 +6,49 @@ const path = require("path");
 const repoRoot = path.join(__dirname, "..");
 const handlerPath = path.join(repoRoot, ".open-next", "server-functions", "default", "handler.mjs");
 
-if (!fs.existsSync(handlerPath)) {
+let handler;
+try {
+  handler = fs.openSync(handlerPath, fs.constants.O_RDWR | (fs.constants.O_NOFOLLOW ?? 0));
+} catch (error) {
+  if (error.code !== "ENOENT") throw error;
   console.log("- OpenNext handler not found; skipping @vercel/og path patch.");
   process.exit(0);
 }
 
-const original = fs.readFileSync(handlerPath, "utf8");
-const absoluteOgAssetPattern =
-  /(["'])[^"']*\/\.open-next\/server-functions\/default\/node_modules\/next\/dist\/compiled\/@vercel\/og\/([^"']+)\1/g;
+try {
+  const info = fs.fstatSync(handler);
+  if (
+    !info.isFile() ||
+    info.nlink !== 1 ||
+    fs.realpathSync(handlerPath) !==
+      path.join(fs.realpathSync(repoRoot), path.relative(repoRoot, handlerPath))
+  )
+    throw new Error("Unexpected OpenNext handler");
+  const original = fs.readFileSync(handler, "utf8");
+  const absoluteOgAssetPattern =
+    /(["'])[^"']*\/\.open-next\/server-functions\/default\/node_modules\/next\/dist\/compiled\/@vercel\/og\/([^"']+)\1/g;
 
-const patched = original.replace(
-  absoluteOgAssetPattern,
-  "$1./node_modules/next/dist/compiled/@vercel/og/$2$1"
-);
+  const patched = original.replace(
+    absoluteOgAssetPattern,
+    "$1./node_modules/next/dist/compiled/@vercel/og/$2$1"
+  );
 
-if (patched !== original) {
-  fs.writeFileSync(handlerPath, patched, "utf8");
-  console.log("✓ Rewrote absolute @vercel/og imports in OpenNext handler for Wrangler deploy.");
-} else {
-  console.log("- No absolute @vercel/og asset imports detected in OpenNext handler.");
+  if (patched !== original) {
+    // The read advanced the descriptor. Rewrite at offset zero and remove the old tail.
+    const bytes = Buffer.from(patched);
+    let offset = 0;
+    while (offset < bytes.length) {
+      const written = fs.writeSync(handler, bytes, offset, bytes.length - offset, offset);
+      if (!written) throw new Error("Incomplete OpenNext handler write");
+      offset += written;
+    }
+    fs.ftruncateSync(handler, bytes.length);
+    console.log("✓ Rewrote absolute @vercel/og imports in OpenNext handler for Wrangler deploy.");
+  } else {
+    console.log("- No absolute @vercel/og asset imports detected in OpenNext handler.");
+  }
+} finally {
+  fs.closeSync(handler);
 }
 
 // Ensure .wasm files are copied into the .open-next tree so Wrangler can resolve them

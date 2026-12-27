@@ -243,6 +243,9 @@ function normaliseRule(rule) {
     return {
       type: rule.type,
       approvals: parameters.required_approving_review_count,
+      dismissStale: parameters.dismiss_stale_reviews_on_push,
+      lastPush: parameters.require_last_push_approval,
+      resolveThreads: parameters.required_review_thread_resolution,
       codeOwners: parameters.require_code_owner_review,
       methods: [...(parameters.allowed_merge_methods ?? [])].sort(),
     };

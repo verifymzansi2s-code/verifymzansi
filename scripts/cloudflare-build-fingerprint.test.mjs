@@ -63,4 +63,12 @@ test("unexpected or escaping file paths cannot enter the build cache", () =>
   fixture((root) => {
     assert.throws(() => cloudflareBuildFingerprint(root, {}, () => "../secret\0"), /Unexpected/);
     assert.throws(() => cloudflareBuildFingerprint(root, {}, () => ""), /No build sources/);
+    assert.throws(
+      () => cloudflareBuildFingerprint(root, {}, () => "src\0"),
+      /Invalid|EISDIR|EPERM/
+    );
+    const outside = path
+      .relative(path.join(root, "src"), import.meta.filename)
+      .replaceAll("\\", "/");
+    assert.throws(() => cloudflareBuildFingerprint(root, {}, () => "src/" + outside + "\0"));
   }));

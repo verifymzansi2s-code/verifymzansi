@@ -18,7 +18,8 @@ function decrypt(result: ReturnType<typeof processIdentityNumber>, subject = own
   const cipher = createDecipheriv(
     "aes-256-gcm",
     Buffer.from(keys.numberEncryptionKey, "hex"),
-    Buffer.from(value.iv, "hex")
+    Buffer.from(value.iv, "hex"),
+    { authTagLength: 16 }
   );
   cipher.setAAD(Buffer.from(`${subject}:id_doc`));
   cipher.setAuthTag(Buffer.from(value.tag, "hex"));

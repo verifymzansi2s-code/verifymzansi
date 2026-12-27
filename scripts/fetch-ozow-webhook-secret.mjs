@@ -108,6 +108,7 @@ async function parseErrorResponse(response) {
 // ── Step 1: Get OAuth token ──────────────────────────────────────
 console.log("1. Requesting OAuth token...");
 const tokenRes = await fetch(`${baseUrl}/v1/token`, {
+  redirect: "error",
   method: "POST",
   headers: {
     "Content-Type": "application/x-www-form-urlencoded",
@@ -143,6 +144,7 @@ if (requestedWebhookId) {
 } else {
   console.log("2. Listing webhook subscriptions...");
   const webhooksRes = await fetch(`${baseUrl}/v1/webhooks`, {
+    redirect: "error",
     headers: buildHeaders(accessToken),
   });
 
@@ -173,8 +175,15 @@ if (webhookIds.length === 0) {
 }
 
 for (const webhookId of webhookIds) {
+  if (
+    (typeof webhookId !== "string" && !Number.isSafeInteger(webhookId)) ||
+    !/^[A-Za-z0-9_-]+$/.test(String(webhookId))
+  ) {
+    throw new Error("Invalid Ozow webhook ID");
+  }
   console.log(`3. Fetching secret for webhook ${webhookId}...`);
   const secretRes = await fetch(`${baseUrl}/v1/webhooks/${webhookId}/secret`, {
+    redirect: "error",
     headers: buildHeaders(accessToken),
   });
 

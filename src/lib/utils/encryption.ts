@@ -137,7 +137,7 @@ function decryptV2(encryptedData: Buffer): Buffer {
 
   const key = deriveKeyV2(masterKey, salt);
 
-  const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
+  const decipher = crypto.createDecipheriv(ALGORITHM, key, iv, { authTagLength: TAG_LENGTH });
   decipher.setAuthTag(tag);
 
   return Buffer.concat([decipher.update(encrypted), decipher.final()]);

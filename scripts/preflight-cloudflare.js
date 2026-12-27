@@ -198,9 +198,6 @@ function ensureMiddlewareForCloudflare() {
   // The build needs middleware.ts so the CSP and security-header logic
   // actually runs on Cloudflare's edge runtime.
   const middlewarePath = path.join(repoRoot, "src", "middleware.ts");
-  if (fs.existsSync(middlewarePath)) {
-    return;
-  }
 
   const content = [
     'import type { NextRequest } from "next/server";',
@@ -216,7 +213,12 @@ function ensureMiddlewareForCloudflare() {
     "",
   ].join("\n");
 
-  fs.writeFileSync(middlewarePath, content, "utf8");
+  try {
+    fs.writeFileSync(middlewarePath, content, { flag: "wx" });
+  } catch (error) {
+    if (error.code === "EEXIST" && fs.lstatSync(middlewarePath).isFile()) return;
+    throw error;
+  }
   console.log("✓ Created src/middleware.ts for Cloudflare edge deployment.");
 }
 
