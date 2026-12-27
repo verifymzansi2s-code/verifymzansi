@@ -3,8 +3,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 const PREVIEW_SIZES =
   "(min-width: 1280px) min(calc(100dvh * 0.5625), calc(100vw - 844px)), min(calc(100dvh * 0.5625), calc(100vw - 592px))";
-const BLANK_PREVIEW_DATA_URI =
-  "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
 /**
  * Responsive detail loading shell shared across business, market listing, and
@@ -69,7 +67,6 @@ export function PostDetailLoading({
                     sizes={PREVIEW_SIZES}
                   />
                   <img
-                    src={BLANK_PREVIEW_DATA_URI}
                     alt={previewTitle ?? ""}
                     decoding="async"
                     fetchPriority="high"
