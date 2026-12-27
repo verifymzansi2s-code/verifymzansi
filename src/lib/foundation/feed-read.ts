@@ -141,29 +141,35 @@ export async function foundationBrowseSequence(browse: FeedBrowse) {
 
 export async function foundationDirectSequence(ref: FeedRef) {
   if (!z.uuid().safeParse(ref.id).success) return null;
-  const post = await readFoundationPublicPost(foundationServerPublicApi(), { id: ref.id });
-  if (
-    !post ||
-    (ref.kind === "l" && post.kind !== "listing") ||
-    (ref.kind === "b" && post.kind !== "business") ||
-    (ref.kind === "p" && post.kind !== "event") ||
-    (ref.kind === "t" && post.area !== "tourism_events")
-  )
-    return null;
-  const result = await foundationBrowseSequence({
-    vertical: post.area === "tourism_events" ? "tourism" : post.area,
-    province: null,
-    category: null,
-    condition: null,
-    // What follows is more of the same: tourism after a stay or place, events after an event.
-    kind: post.area !== "tourism_events" ? "all" : post.kind === "event" ? "events" : "stays",
-    eventType: null,
-    sort: "recommended",
-    query: null,
-  });
-  return {
-    ...result,
-    refs: result.refs.filter((row) => row.id !== ref.id).slice(0, 120),
-    exhausted: result.exhausted && result.refs.filter((row) => row.id !== ref.id).length <= 120,
-  };
+  return withPublicEdgeDataCache(
+    `feed-direct:${ref.kind}|${ref.id.toLowerCase()}`,
+    async () => {
+      const post = await readFoundationPublicPost(foundationServerPublicApi(), { id: ref.id });
+      if (
+        !post ||
+        (ref.kind === "l" && post.kind !== "listing") ||
+        (ref.kind === "b" && post.kind !== "business") ||
+        (ref.kind === "p" && post.kind !== "event") ||
+        (ref.kind === "t" && post.area !== "tourism_events")
+      )
+        return null;
+      const result = await foundationBrowseSequence({
+        vertical: post.area === "tourism_events" ? "tourism" : post.area,
+        province: null,
+        category: null,
+        condition: null,
+        // What follows is more of the same: tourism after a stay or place, events after an event.
+        kind: post.area !== "tourism_events" ? "all" : post.kind === "event" ? "events" : "stays",
+        eventType: null,
+        sort: "recommended",
+        query: null,
+      });
+      return {
+        ...result,
+        refs: result.refs.filter((row) => row.id !== ref.id).slice(0, 120),
+        exhausted: result.exhausted && result.refs.filter((row) => row.id !== ref.id).length <= 120,
+      };
+    },
+    { ttlSeconds: 30, shouldCache: (value) => value !== null }
+  );
 }

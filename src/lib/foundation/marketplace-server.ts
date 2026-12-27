@@ -227,28 +227,55 @@ export async function restoredSharePreview(kind: FoundationPublicPostCore["kind"
   };
 }
 
+async function cachedPublicSeen(id: string) {
+  const load = async () =>
+    (await readPublicBusinessSeen(foundationServerPublicApi(), [id])).get(id) ?? null;
+  if (isPlaywrightTestMode()) return load().catch(() => null);
+  try {
+    return await withPublicEdgeDataCache(`public-seen:${id.toLowerCase()}`, load, {
+      ttlSeconds: 30,
+    });
+  } catch {
+    return null;
+  }
+}
+
+async function cachedPublicStickers(id: string, withExpiry = false) {
+  const load = async () =>
+    (
+      await readPublicBusinessStickers(
+        foundationServerPublicApi(),
+        [id],
+        withExpiry ? { withExpiry: true } : undefined
+      )
+    ).get(id) ?? null;
+  if (isPlaywrightTestMode()) return load();
+  return withPublicEdgeDataCache(
+    `public-stickers:${withExpiry ? "expiry" : "plain"}|${id.toLowerCase()}`,
+    load,
+    { ttlSeconds: 30 }
+  );
+}
+
 export const restoredListingDetail = cache(async (id: string) => {
   if (!z.uuid().safeParse(id).success) return null;
-  const [post, viewed] = await Promise.all([
-    restoredPublicDetail(id),
-    readPublicBusinessSeen(foundationServerPublicApi(), [id]).catch(() => new Map<string, never>()),
-  ]);
+  const [post, viewed] = await Promise.all([restoredPublicDetail(id), cachedPublicSeen(id)]);
   if (post?.kind !== "listing") return null;
-  return { ...restoredPublicRow(post, post), ...viewed.get(id) };
+  return { ...restoredPublicRow(post, post), ...(viewed ?? undefined) };
 });
 
 export const restoredBusinessDetail = cache(async (id: string) => {
   if (!z.uuid().safeParse(id).success) return null;
   const [post, stickerResult] = await Promise.all([
     restoredPublicDetail(id),
-    readPublicBusinessStickers(foundationServerPublicApi(), [id]).then(
+    cachedPublicStickers(id, false).then(
       (value) => ({ ok: true as const, value }),
       (error: unknown) => ({ ok: false as const, error })
     ),
   ]);
   if (post?.kind !== "business") return null;
   if (!stickerResult.ok) throw stickerResult.error;
-  const sticker = stickerResult.value.get(id);
+  const sticker = stickerResult.value ?? undefined;
   const business: BusinessDetailRecord = {
     ...restoredPublicRow(post, post),
     ...sticker,
@@ -271,8 +298,12 @@ export const restoredBusinessDetail = cache(async (id: string) => {
  */
 export const restoredStorefront = cache(async (id: string) => {
   if (!z.uuid().safeParse(id).success) return null;
+  const load = () => readFoundationStorefront(foundationServerPublicApi(), id);
   try {
-    return await readFoundationStorefront(foundationServerPublicApi(), id);
+    if (isPlaywrightTestMode()) return await load();
+    return await withPublicEdgeDataCache(`public-storefront:${id.toLowerCase()}`, load, {
+      ttlSeconds: 30,
+    });
   } catch (error) {
     log.warn("Storefront unavailable", {
       error: error instanceof Error ? error.message : "Unknown error",
@@ -287,30 +318,39 @@ export const restoredStorefront = cache(async (id: string) => {
  * date. Null without a storefront.
  */
 export async function restoredStorefrontSeller(id: string) {
-  const storefront = await restoredStorefront(id);
-  if (!storefront) return null;
-  const api = foundationServerPublicApi();
-  const [stickers, card] = await Promise.all([
-    readPublicBusinessStickers(api, [storefront.businessId]).catch(() => new Map<string, object>()),
-    // The business's logo, from its public card (owner decision 6: name and logo).
-    searchFoundationPresentedCards(api, { post_id: storefront.businessId, limit: 1 })
-      .then((page) => page.items[0] ?? null)
-      .catch(() => null),
-  ]);
-  const sticker = stickers.get(storefront.businessId) as Record<string, unknown> | undefined;
-  return {
-    id: storefront.businessId,
-    name: storefront.businessName,
-    logoUrl: card ? (restoredPublicRow(card, undefined, card.presentation).logo_url ?? null) : null,
-    seeAllLabel: `See all ${stockCount(storefront.categories, storefront.listings)}`,
-    cipcCheckedAt: stickerText(sticker?.cipc_verified_at),
+  if (!z.uuid().safeParse(id).success) return null;
+  const load = async () => {
+    const storefront = await restoredStorefront(id);
+    if (!storefront) return null;
+    const api = foundationServerPublicApi();
+    const [sticker, card] = await Promise.all([
+      cachedPublicStickers(storefront.businessId, false).catch(() => null),
+      // The business's logo, from its public card (owner decision 6: name and logo).
+      searchFoundationPresentedCards(api, { post_id: storefront.businessId, limit: 1 })
+        .then((page) => page.items[0] ?? null)
+        .catch(() => null),
+    ]);
+    const stickerObj = (sticker ?? undefined) as Record<string, unknown> | undefined;
+    return {
+      id: storefront.businessId,
+      name: storefront.businessName,
+      logoUrl: card
+        ? (restoredPublicRow(card, undefined, card.presentation).logo_url ?? null)
+        : null,
+      seeAllLabel: `See all ${stockCount(storefront.categories, storefront.listings)}`,
+      cipcCheckedAt: stickerText(stickerObj?.cipc_verified_at),
+    };
   };
+  if (isPlaywrightTestMode()) return load();
+  return withPublicEdgeDataCache(`public-storefront-seller:${id.toLowerCase()}`, load, {
+    ttlSeconds: 30,
+  });
 }
 
 /** The first page of a storefront's cards, newest first; null when it fails. */
 export async function restoredStorefrontFirstPage(storefront: StorefrontSummary, pageSize: number) {
   const trade = storefrontTrade(storefront.categories);
-  try {
+  const load = async () => {
     const { rows, total } = await readRestoredCollection(
       foundationServerPublicApi(),
       "listings",
@@ -322,6 +362,14 @@ export async function restoredStorefrontFirstPage(storefront: StorefrontSummary,
       { withEngagement: false }
     );
     return { cards: rows.map((row) => storefrontCard(trade, row)), total };
+  };
+  try {
+    if (isPlaywrightTestMode()) return await load();
+    return await withPublicEdgeDataCache(
+      `public-storefront-page:${storefront.businessId.toLowerCase()}|${pageSize}`,
+      load,
+      { ttlSeconds: 30 }
+    );
   } catch (error) {
     log.warn("Storefront stock unavailable", {
       error: error instanceof Error ? error.message : "Unknown error",
@@ -359,15 +407,13 @@ export async function restoredEventHostBusiness(
 > {
   if (typeof id !== "string" || !z.uuid().safeParse(id).success) return null;
   try {
-    const [post, stickers] = await Promise.all([
+    const [post, stickerRaw] = await Promise.all([
       restoredPublicDetail(id),
-      readPublicBusinessStickers(foundationServerPublicApi(), [id], {
-        withExpiry: true,
-      }),
+      cachedPublicStickers(id, true),
     ]);
     if (post?.kind !== "business") return null;
     const row = restoredPublicRow(post, post);
-    const sticker = (stickers.get(post.id) ?? {}) as Record<string, unknown>;
+    const sticker = (stickerRaw ?? {}) as Record<string, unknown>;
     return {
       id: post.id,
       owner_id: null,

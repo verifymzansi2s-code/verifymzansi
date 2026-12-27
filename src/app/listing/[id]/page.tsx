@@ -8,9 +8,10 @@ import {
 } from "@/lib/foundation/marketplace-server";
 import { readRestoredCollection } from "@/lib/foundation/marketplace-read";
 import { foundationServerPublicApi } from "@/lib/foundation/server-public";
+import { readRestoredBusinessAffiliations } from "@/lib/foundation/public-business-affiliations";
+import { withPublicEdgeDataCache } from "@/lib/cache/public-ssr-data-cache";
 import { notFound } from "next/navigation";
 import { StreamedBusinessAffiliations } from "@/components/organisations/streamed-business-affiliations";
-import { readRestoredBusinessAffiliations } from "@/lib/foundation/public-business-affiliations";
 import { ContactActionTracker } from "@/components/analytics/contact-action-tracker";
 import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
@@ -57,7 +58,13 @@ export default async function ListingDetailPage({ params }: ListingDetailPagePro
   // (the proxy has already answered 404 for a missing post).
   const sellerBusinessRead = restoredStorefrontSeller(id);
   const affiliationsRead = Promise.resolve()
-    .then(() => readRestoredBusinessAffiliations(foundationServerPublicApi(), [id]))
+    .then(() =>
+      withPublicEdgeDataCache(
+        `public-affiliations:${id.toLowerCase()}`,
+        () => readRestoredBusinessAffiliations(foundationServerPublicApi(), [id]),
+        { ttlSeconds: 60 }
+      )
+    )
     .catch(() => []);
   sellerBusinessRead.catch(() => {
     // Only marks it handled: the page awaits it below and meets any error
@@ -103,11 +110,17 @@ export default async function ListingDetailPage({ params }: ListingDetailPagePro
     : null;
 
   const sellerBusiness = await sellerBusinessRead;
-  const similarCollectionRead = readRestoredCollection(
-    foundationServerPublicApi(),
-    "listings",
-    new URLSearchParams({ category: listing.category ?? "", limit: "5" }),
-    { withEngagement: false }
+  const similarCategory = (listing.category ?? "").trim();
+  const similarCollectionRead = withPublicEdgeDataCache(
+    `public-similar:listings|${similarCategory.toLowerCase()}`,
+    () =>
+      readRestoredCollection(
+        foundationServerPublicApi(),
+        "listings",
+        new URLSearchParams({ category: listing.category ?? "", limit: "5" }),
+        { withEngagement: false }
+      ),
+    { ttlSeconds: 60 }
   ).catch(() => ({ rows: [] }));
   const listingViewCount = listing.view_count ?? 0;
 

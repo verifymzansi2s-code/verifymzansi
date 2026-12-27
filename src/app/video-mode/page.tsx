@@ -8,6 +8,7 @@ import { defaultBrowse, parseBrowse, type FeedBrowse } from "@/lib/feed/browse";
 import { encodeRef, refKey } from "@/lib/feed/refs";
 import { readPosition } from "@/lib/feed/video-mode";
 import { foundationBrowseSequence, foundationFeedSlides } from "@/lib/foundation/feed-read";
+import { withPublicEdgeDataCache } from "@/lib/cache/public-ssr-data-cache";
 import { checkPublicReadLimit } from "@/lib/utils/rate-limit";
 
 export const metadata: Metadata = {
@@ -48,15 +49,33 @@ async function firstPost(browse: FeedBrowse): Promise<VideoModeStart | null> {
 }
 
 async function readFirstPost(browse: FeedBrowse): Promise<VideoModeStart | null> {
+  const cacheKey = `video-mode-start:${JSON.stringify([
+    browse.vertical,
+    browse.province ?? "",
+    browse.category ?? "",
+    browse.condition ?? "",
+    browse.kind ?? "",
+    browse.eventType ?? "",
+    browse.sort,
+    browse.query ?? "",
+  ])}`;
   try {
-    const sequence = await foundationBrowseSequence(browse);
-    const first = sequence.refs[0];
-    const slide = first ? ((await foundationFeedSlides([first])).get(refKey(first)) ?? null) : null;
-    return {
-      refs: sequence.refs.map(encodeRef),
-      terminal: sequence.exhausted ? "exhausted" : "session_limit",
-      slide,
-    };
+    return await withPublicEdgeDataCache(
+      cacheKey,
+      async () => {
+        const sequence = await foundationBrowseSequence(browse);
+        const first = sequence.refs[0];
+        const slide = first
+          ? ((await foundationFeedSlides([first])).get(refKey(first)) ?? null)
+          : null;
+        return {
+          refs: sequence.refs.map(encodeRef),
+          terminal: sequence.exhausted ? "exhausted" : "session_limit",
+          slide,
+        };
+      },
+      { ttlSeconds: 30, shouldCache: (value) => value !== null && value.slide !== null }
+    );
   } catch {
     return null;
   }
