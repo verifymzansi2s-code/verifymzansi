@@ -263,6 +263,25 @@ describe("TurnstileWidget", () => {
     }
   });
 
+  it("synchronously removes the Turnstile iframe on pagehide and restores on persisted pageshow", async () => {
+    const { container } = render(<TurnstileWidget onSuccess={vi.fn()} />);
+    await waitFor(() => expect(mockTurnstileRender).toHaveBeenCalledTimes(1));
+    const host = container.firstElementChild as HTMLElement;
+    host.innerHTML = "<iframe title='turnstile'></iframe>";
+
+    // Fire pagehide synchronously (without waiting for React effects) to match Chrome's bfcache snapshot.
+    window.dispatchEvent(new Event("pagehide"));
+    expect(mockTurnstileRemove).toHaveBeenCalledWith("widget-id");
+    expect(host.innerHTML).toBe("");
+
+    const persistedShow = new Event("pageshow") as PageTransitionEvent;
+    Object.defineProperty(persistedShow, "persisted", { value: true });
+    await act(async () => {
+      window.dispatchEvent(persistedShow);
+    });
+    await waitFor(() => expect(mockTurnstileRender).toHaveBeenCalledTimes(2));
+  });
+
   afterEach(() => {
     vi.useRealTimers();
   });

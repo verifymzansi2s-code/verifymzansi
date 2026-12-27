@@ -150,5 +150,8 @@ describe("desktop viewer gate", () => {
     expect(img).toBeInTheDocument();
     expect(img).toHaveAttribute("alt", "Mzansi Listing");
     expect(img).toHaveAttribute("fetchpriority", "high");
+    const source = container.querySelector("picture source");
+    expect(source).toHaveAttribute("media", "(min-width: 1024px)");
+    expect(source?.getAttribute("srcset")).toContain("800w");
   });
 });

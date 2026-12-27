@@ -406,8 +406,24 @@ export function TurnstileWidget({
       }
     });
 
+    // Remove the Turnstile iframe synchronously during pagehide so Chrome's
+    // bfcache check sees no active subframe/MediaStreamTrack, and re-render
+    // cleanly if the browser restores the page from bfcache.
+    const onPageHide = () => {
+      renderAttemptRef.current += 1;
+      cleanupWidget();
+    };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted && !cancelled && widgetIdRef.current === null) {
+        void renderWidget();
+      }
+    };
+    window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("pageshow", onPageShow);
     return () => {
       cancelled = true;
+      window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("pageshow", onPageShow);
       cleanupWidget();
     };
   }, [cleanupWidget, isConfigured, renderWidget, retryToken]);

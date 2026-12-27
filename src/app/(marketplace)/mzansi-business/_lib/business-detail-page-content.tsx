@@ -4,11 +4,12 @@ import {
   restoredStorefront,
   restoredStorefrontFirstPage,
 } from "@/lib/foundation/marketplace-server";
+import { readRestoredBusinessAffiliations } from "@/lib/foundation/public-business-affiliations";
+import { foundationServerPublicApi } from "@/lib/foundation/server-public";
+import { withPublicEdgeDataCache } from "@/lib/cache/public-ssr-data-cache";
 import { BusinessStorefront } from "@/components/business/business-storefront";
 import { STOREFRONT_PAGE_SIZE, type StorefrontSummary } from "@/lib/presentation/storefront";
 import reference from "@/lib/domains/taxonomy/reference.json";
-import { readRestoredBusinessAffiliations } from "@/lib/foundation/public-business-affiliations";
-import { foundationServerPublicApi } from "@/lib/foundation/server-public";
 import { publicPageMetadata } from "@/lib/sharing/page-metadata";
 import type { Metadata } from "next";
 import { StreamedBusinessAffiliations } from "@/components/organisations/streamed-business-affiliations";
@@ -114,7 +115,13 @@ export async function generateBusinessDetailMetadata(
  * immersive viewer; the stock page itself streams below the fold). */
 function businessSideReads(id: string) {
   const affiliations = Promise.resolve()
-    .then(() => readRestoredBusinessAffiliations(foundationServerPublicApi(), [id]))
+    .then(() =>
+      withPublicEdgeDataCache(
+        `public-affiliations:${id.toLowerCase()}`,
+        () => readRestoredBusinessAffiliations(foundationServerPublicApi(), [id]),
+        { ttlSeconds: 60 }
+      )
+    )
     .catch(() => []);
   const storefront = restoredStorefront(id).catch(() => null);
   return [affiliations, storefront] as const;
