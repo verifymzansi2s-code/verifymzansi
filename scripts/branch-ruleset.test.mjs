@@ -140,6 +140,16 @@ test("comparison reports a live ruleset that lacks the reviewed rules", () => {
   assert.ok(differences.includes("missing live rule: pull_request"));
   assert.ok(differences.includes("missing live rule: required_status_checks"));
   assert.deepEqual(compareRulesets(ruleset, structuredClone(ruleset)), []);
+  for (const key of [
+    "dismiss_stale_reviews_on_push",
+    "require_last_push_approval",
+    "required_review_thread_resolution",
+  ]) {
+    const live = structuredClone(ruleset);
+    const review = live.rules.find((rule) => rule.type === "pull_request").parameters;
+    review[key] = !review[key];
+    assert.deepEqual(compareRulesets(ruleset, live), ["rule differs: pull_request"]);
+  }
 });
 
 // The slow lanes skip draft pull requests. GitHub counts a skipped or green

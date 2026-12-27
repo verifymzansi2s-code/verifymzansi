@@ -1,6 +1,6 @@
 import { claimFixtureLegalName } from "./foundation-account-profile-fixture.mjs";
 import assert from "node:assert/strict";
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { processIdentityNumber } from "../../src/lib/domains/verification/identity-processing.ts";
 import { validateSaIdChecksum } from "../../src/lib/utils/sa-id-validation.ts";
 
@@ -123,7 +123,7 @@ export function createTrustedPostingFixture({ rpc, sql, reviewer }) {
   };
   const phone = async (owner) => {
     uuid(owner.id);
-    const value = "+277" + String(randomBytes(4).readUInt32BE(0) % 100000000).padStart(8, "0"),
+    const value = "+277" + String(randomInt(100_000_000)).padStart(8, "0"),
       hash = randomBytes(32).toString("hex");
     const challenge = await call(
       "create_verification_phone_challenge",

@@ -56,12 +56,15 @@ async function stopProcessTree(child: ReturnType<typeof spawn>): Promise<void> {
 }
 
 async function run(): Promise<void> {
-  const pnpmCmd = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
-  const child = spawn(`${pnpmCmd} exec next dev --port ${port}`, {
-    shell: true,
-    stdio: ["ignore", "pipe", "pipe"],
-    env: process.env,
-  });
+  const child = spawn(
+    process.execPath,
+    ["node_modules/next/dist/bin/next", "dev", "--hostname", "127.0.0.1", "--port", String(port)],
+    {
+      shell: false,
+      stdio: ["ignore", "pipe", "pipe"],
+      env: process.env,
+    }
+  );
 
   let sawReady = false;
   let sawLoaderWarning = false;

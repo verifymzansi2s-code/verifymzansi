@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomInt } from "node:crypto";
 import { createFoundationPostDraft } from "../../src/lib/foundation/post-draft.ts";
 import {
   readFoundationPostContacts,
@@ -293,7 +293,7 @@ export async function testPostContactPreferences(world) {
     /^Error: Verify your account phone before using Call or WhatsApp$/
   );
   const hash = randomBytes(32).toString("hex"),
-    phone = "+278" + String(randomBytes(4).readUInt32BE(0) % 100000000).padStart(8, "0");
+    phone = "+278" + String(randomInt(100_000_000)).padStart(8, "0");
   const challenge = await call(
     "create_verification_phone_challenge",
     { p_owner: owner.id, p_phone: phone, p_hash: hash },

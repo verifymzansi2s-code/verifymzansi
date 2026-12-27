@@ -126,6 +126,9 @@ it("preserves operator production settings while clearing development bypasses",
   expect(production).toContain("PRIVATE_LOCAL_SETTING=fixture-value");
   expect(production).toContain("TEST_PHONE_NUMBERS=\n");
   expect(production).not.toContain("fixture-phone");
+  expect(fs.readFileSync(path.join(root, "src/middleware.ts"), "utf8")).toBe(
+    "// Existing fixture entry; do not generate source.\n"
+  );
 });
 
 describe("Cloudflare build preflight source safety", () => {

@@ -57,6 +57,15 @@ describe("encryption", () => {
       await expect(decryptData(encrypted)).rejects.toThrow();
     });
 
+    it("rejects altered and shortened v2 authentication tags", async () => {
+      const data = await encryptData(Buffer.from("fixture with enough ciphertext"));
+      const tagOffset = 1 + 64 + 12;
+      const shortened = Buffer.concat([data.subarray(0, tagOffset), data.subarray(tagOffset + 1)]);
+      await expect(decryptData(shortened)).rejects.toThrow();
+      data[tagOffset] ^= 1;
+      await expect(decryptData(data)).rejects.toThrow();
+    });
+
     it("refuses data without the v2 magic byte", async () => {
       const encrypted = await encryptData(Buffer.from("format check"));
       encrypted[0] = 0x01;

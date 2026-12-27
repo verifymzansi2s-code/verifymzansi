@@ -12,23 +12,16 @@ function normalizeLineEndings(value: string): string {
   return value.replace(/\r\n/g, "\n");
 }
 
-function runPnpmCommand(args: string[]): void {
-  const result =
-    process.platform === "win32"
-      ? spawnSync(process.env.ComSpec ?? "cmd.exe", ["/c", "pnpm", ...args], {
-          stdio: "inherit",
-        })
-      : spawnSync("pnpm", args, {
-          stdio: "inherit",
-        });
-
-  if (result.status !== 0) {
-    throw new Error(`pnpm ${args.join(" ")} exited with code ${result.status ?? "unknown"}`);
-  }
-}
-
 function runOpenApiGeneration(): void {
-  runPnpmCommand(["exec", "openapi-typescript", openApiPath, "-o", tempTypesPath]);
+  const cli = path.resolve("node_modules/openapi-typescript/bin/cli.js");
+  const result = spawnSync(process.execPath, [cli, openApiPath, "-o", tempTypesPath], {
+    stdio: "inherit",
+    shell: false,
+  });
+  if (result.error) throw result.error;
+  if (result.status !== 0) {
+    throw new Error(`openapi-typescript exited with code ${result.status ?? "unknown"}`);
+  }
 }
 
 async function main(): Promise<void> {

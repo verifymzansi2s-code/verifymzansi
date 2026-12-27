@@ -1,6 +1,14 @@
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { readFileSync, realpathSync, statSync } from "node:fs";
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  openSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+} from "node:fs";
 import path from "node:path";
 const roots = [
   "src",
@@ -35,9 +43,27 @@ export function cloudflareBuildFingerprint(
       throw new Error("Unexpected build source");
     const actual = realpathSync(path.resolve(base, file)),
       relative = path.relative(base, actual);
-    if (relative.startsWith("..") || path.isAbsolute(relative) || !statSync(actual).isFile())
+    if (relative.startsWith("..") || path.isAbsolute(relative))
       throw new Error("Build source escapes the workspace");
-    hash.update(file).update("\0").update(readFileSync(actual)).update("\0");
+    // Validate and hash the same open file, including on Windows without O_NOFOLLOW.
+    const fd = openSync(
+      actual,
+      constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)
+    );
+    try {
+      const opened = fstatSync(fd, { bigint: true });
+      const current = statSync(actual, { bigint: true });
+      if (
+        !opened.isFile() ||
+        opened.dev !== current.dev ||
+        opened.ino !== current.ino ||
+        realpathSync(actual) !== actual
+      )
+        throw new Error("Invalid or changed build source");
+      hash.update(file).update("\0").update(readFileSync(fd)).update("\0");
+    } finally {
+      closeSync(fd);
+    }
   }
   const client = Object.fromEntries(
     Object.entries(environment)
