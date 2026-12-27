@@ -174,4 +174,22 @@ describe("the contact check card", () => {
       Object.defineProperty(document, "fullscreenElement", { value: null, configurable: true });
     }
   });
+
+  it("unmounts Turnstile on pagehide for bfcache eligibility and restores on pageshow", () => {
+    render(<ContactChallengeHost />);
+    act(() => {
+      arm();
+    });
+    expect(screen.getByText("Turnstile")).toBeInTheDocument();
+
+    act(() => {
+      window.dispatchEvent(new Event("pagehide"));
+    });
+    expect(screen.queryByText("Turnstile")).toBeNull();
+
+    act(() => {
+      window.dispatchEvent(new Event("pageshow"));
+    });
+    expect(screen.getByText("Turnstile")).toBeInTheDocument();
+  });
 });

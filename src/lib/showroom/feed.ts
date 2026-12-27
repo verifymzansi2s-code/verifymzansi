@@ -20,6 +20,7 @@ import {
 import { normalizeProvinceName, resolveCityName } from "@/lib/constants/sa-provinces";
 import { resolveIpGeolocation } from "@/lib/services/ip-geolocation";
 import type { CarouselItem } from "@/components/showrooms/showroom-card-carousel";
+import { withPublicEdgeDataCache } from "@/lib/cache/public-ssr-data-cache";
 import { createLogger } from "@/lib/utils/logger";
 
 const log = createLogger("ShowroomFeed");
@@ -154,26 +155,32 @@ async function fairCards(
   const now = Date.now();
   const kept = orders.get(key);
   if (kept && now - kept.at < CACHE_MS) return kept.cards;
-  let cards: CachedShowroomCard[] | null = null;
   const request = { showroom: surface, ...area };
-  try {
-    const api = foundationServerPublicApi();
-    try {
-      cards = await loadFoundationPresentedShowroom(api, request);
-    } catch (error) {
-      if (error instanceof FoundationPostsUnavailableError) throw error;
-      log.warn("Fair showroom cards refused their presentations; showing them without", {
-        surface,
-        error: error instanceof Error ? error.message : "Unknown error",
-      });
-      cards = await loadFoundationShowroom(api, request);
-    }
-  } catch (error) {
-    log.warn("Fair showroom unavailable; showing the newest posts for a minute", {
-      surface,
-      error: error instanceof Error ? error.message : "Unknown error",
-    });
-  }
+  const cards = await withPublicEdgeDataCache<CachedShowroomCard[] | null>(
+    `showroom:${key}`,
+    async () => {
+      try {
+        const api = foundationServerPublicApi();
+        try {
+          return await loadFoundationPresentedShowroom(api, request);
+        } catch (error) {
+          if (error instanceof FoundationPostsUnavailableError) throw error;
+          log.warn("Fair showroom cards refused their presentations; showing them without", {
+            surface,
+            error: error instanceof Error ? error.message : "Unknown error",
+          });
+          return await loadFoundationShowroom(api, request);
+        }
+      } catch (error) {
+        log.warn("Fair showroom unavailable; showing the newest posts for a minute", {
+          surface,
+          error: error instanceof Error ? error.message : "Unknown error",
+        });
+        return null;
+      }
+    },
+    { ttlSeconds: 60, shouldCache: (value) => value !== null }
+  );
   remember(orders, key, { at: now, cards }, CACHE_ENTRIES);
   return cards;
 }

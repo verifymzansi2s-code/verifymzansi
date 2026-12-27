@@ -29,6 +29,7 @@ import {
   RequestBodyTooLargeError,
 } from "@/lib/utils/request-body";
 const log = createLogger("FoundationMediaUpload");
+const MAX_CONCURRENT_FILE_UPLOADS = 3;
 
 export { resetIsolateVideoUploadBudgetForTests };
 
@@ -126,9 +127,12 @@ export async function uploadFoundationMediaRequest(request: NextRequest) {
         ? await openImagesAllowance()
         : undefined;
       try {
+        // Reserve daily photo quota in deterministic order before launching
+        // bounded parallel uploads so a mid-batch quota hit stops cleanly.
+        const allowedFiles: UploadFile[] = [];
+        let quotaError: string | null = null;
+        let quotaStatus: number | null = null;
         for (const file of files) {
-          // Counted before the photo is processed, which happens before the
-          // database checks the storage allowance.
           if (isReencodableImageType(file.type)) {
             const photo = await checkRateLimit({
               key: caller.accountId,
@@ -136,37 +140,71 @@ export async function uploadFoundationMediaRequest(request: NextRequest) {
               degradedMode: "block",
             });
             if (photo.limited) {
-              status = photo.degraded ? 503 : 429;
-              errors.push(
-                photo.degraded
-                  ? "Uploads are not available right now. Please try again in a few minutes."
-                  : "You have reached today's limit for photo uploads. Please try again tomorrow."
-              );
+              quotaStatus = photo.degraded ? 503 : 429;
+              quotaError = photo.degraded
+                ? "Uploads are not available right now. Please try again in a few minutes."
+                : "You have reached today's limit for photo uploads. Please try again tomorrow.";
               break;
             }
           }
-          try {
-            objects.push(
-              await uploadFoundationMedia(
-                caller.api,
-                createFoundationServiceApi(),
-                file,
-                undefined,
-                process.env,
-                videoReport,
-                sharedAllowance
-              )
-            );
-          } catch (error) {
-            status = error instanceof FoundationMediaError ? error.status : 503;
-            errors.push(
-              error instanceof FoundationMediaError && error.reason === "images_allowance_exhausted"
-                ? IMAGES_ALLOWANCE_EXHAUSTED_MESSAGE
-                : error instanceof FoundationMediaError && error.detail
-                  ? error.detail
-                  : "A file could not be uploaded. Check the format and storage allowance."
-            );
+          allowedFiles.push(file);
+        }
+
+        const outcomes: Array<
+          | { ok: true; object: FoundationUploadedMedia }
+          | { ok: false; status: number; message: string }
+        > = new Array(allowedFiles.length);
+        if (allowedFiles.length > 0) {
+          const serviceApi = createFoundationServiceApi();
+          let nextIndex = 0;
+          const workerCount = Math.min(MAX_CONCURRENT_FILE_UPLOADS, allowedFiles.length);
+
+          await Promise.all(
+            Array.from({ length: workerCount }, async () => {
+              while (nextIndex < allowedFiles.length) {
+                const index = nextIndex++;
+                const file = allowedFiles[index]!;
+                try {
+                  const uploaded = await uploadFoundationMedia(
+                    caller.api,
+                    serviceApi,
+                    file,
+                    undefined,
+                    process.env,
+                    videoReport,
+                    sharedAllowance
+                  );
+                  outcomes[index] = { ok: true, object: uploaded };
+                } catch (error) {
+                  outcomes[index] = {
+                    ok: false,
+                    status: error instanceof FoundationMediaError ? error.status : 503,
+                    message:
+                      error instanceof FoundationMediaError &&
+                      error.reason === "images_allowance_exhausted"
+                        ? IMAGES_ALLOWANCE_EXHAUSTED_MESSAGE
+                        : error instanceof FoundationMediaError && error.detail
+                          ? error.detail
+                          : "A file could not be uploaded. Check the format and storage allowance.",
+                  };
+                }
+              }
+            })
+          );
+        }
+
+        for (const outcome of outcomes) {
+          if (!outcome) continue;
+          if (outcome.ok) {
+            objects.push(outcome.object);
+          } else {
+            status = outcome.status;
+            errors.push(outcome.message);
           }
+        }
+        if (quotaError) {
+          status = quotaStatus ?? 429;
+          errors.push(quotaError);
         }
       } finally {
         await sharedAllowance?.save();

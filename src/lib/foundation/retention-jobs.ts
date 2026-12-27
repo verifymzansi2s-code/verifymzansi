@@ -144,8 +144,8 @@ const purgedKeys = (row: { object_key: string }) => [
   row.object_key,
   ...videoCopyKeys(row.object_key),
 ];
-/** Objects one purge request covers (each takes its key and its light copy's). */
-const PURGE_OBJECT_LIMIT = Math.floor(PURGE_PREFIX_LIMIT / 2);
+/** Objects one purge request covers (media host key + light copy + app proxy prefix = 3 prefixes). */
+const PURGE_OBJECT_LIMIT = Math.floor(PURGE_PREFIX_LIMIT / 3);
 /**
  * Purge requests one round may send (each is one subrequest, reserved before
  * the claim). After that many failures, or one setup error, the round's
@@ -209,14 +209,26 @@ export function cloudflareEdgePurge(env = process.env): EdgePurge | null {
     return null;
   }
   if (!token || !zone || !/^[0-9a-f]{32}$/.test(zone) || !MEDIA_HOSTS.has(host)) return null;
+  // Production photos are also served and cached via verifymzansi.com/api/media/serve/<key>.
+  // Purge that prefix on the same zone alongside media.verifymzansi.com/<key> so removed
+  // media cannot stay cached on the proxy path until its 7-day TTL expires.
+  const proxyPrefixHost = host === "media.verifymzansi.com" ? "verifymzansi.com" : null;
   return {
     async purge(objectKeys, signal) {
+      const prefixes = objectKeys.map((key) => `${host}/${key}`);
+      if (proxyPrefixHost) {
+        for (const key of objectKeys) {
+          if (!key.endsWith(".light.mp4")) {
+            prefixes.push(`${proxyPrefixHost}/api/media/serve/${key}`);
+          }
+        }
+      }
       const response = await fetch(
         `https://api.cloudflare.com/client/v4/zones/${zone}/purge_cache`,
         {
           method: "POST",
           headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ prefixes: objectKeys.map((key) => `${host}/${key}`) }),
+          body: JSON.stringify({ prefixes }),
           signal,
         }
       );

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -36,6 +36,7 @@ import {
   type CheckTone,
 } from "@/lib/business-verification/check-status";
 import { cn } from "@/lib/utils";
+import { resizeImageClient } from "@/lib/media/resize-image-client";
 import { withCsrfHeaders } from "@/lib/utils/csrf-client";
 
 type Message = { id: string; from: string; mine: boolean; body: string; createdAt: string };
@@ -512,16 +513,48 @@ function CipcUpload({ businessId, onSubmitted }: { businessId: string; onSubmitt
   const [representative, setRepresentative] = useState<boolean | null>(null);
   const [applicant, setApplicant] = useState<File | null>(null);
   const [director, setDirector] = useState<File | null>(null);
+  const idPickSeqRef = useRef({ applicant: 0, director: 0 });
   const [consent, setConsent] = useState(false);
-  function chooseId(file: File | undefined, update: (file: File | null) => void) {
+  function chooseId(
+    slot: "applicant" | "director",
+    file: File | undefined,
+    update: (file: File | null) => void
+  ) {
+    const seq = ++idPickSeqRef.current[slot];
     setConsent(false);
-    const invalid =
-      file &&
-      (file.size === 0 ||
-        file.size > MAX_UPLOAD_BYTES ||
-        !["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(file.type));
-    update(invalid ? null : (file ?? null));
-    setError(invalid ? "Choose an ID photo or PDF up to 5 MB." : null);
+    if (!file) {
+      update(null);
+      setError(null);
+      return;
+    }
+    const allowedType = ["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(
+      file.type
+    );
+    if (!allowedType || file.size === 0) {
+      update(null);
+      setError("Choose an ID photo or PDF up to 5 MB.");
+      return;
+    }
+    // Keep PDFs and small images synchronous; shrink large phone camera ID photos
+    // to 2000px (crisp text) before enforcing the 5 MB ceiling.
+    if (file.type === "application/pdf" || file.size <= 600_000) {
+      const tooLarge = file.size > MAX_UPLOAD_BYTES;
+      update(tooLarge ? null : file);
+      setError(tooLarge ? "Choose an ID photo or PDF up to 5 MB." : null);
+      return;
+    }
+    update(null);
+    setError(null);
+    void resizeImageClient(file, {
+      maxEdge: 2000,
+      quality: 0.88,
+      minBytesToResize: 600_000,
+    }).then(({ file: prepared }) => {
+      if (idPickSeqRef.current[slot] !== seq) return;
+      const tooLarge = prepared.size === 0 || prepared.size > MAX_UPLOAD_BYTES;
+      update(tooLarge ? null : prepared);
+      setError(tooLarge ? "Choose an ID photo or PDF up to 5 MB." : null);
+    });
   }
   const [useOffice, setUseOffice] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -530,6 +563,8 @@ function CipcUpload({ businessId, onSubmitted }: { businessId: string; onSubmitt
 
   async function read(selected: File) {
     setPreview(null);
+    idPickSeqRef.current.applicant += 1;
+    idPickSeqRef.current.director += 1;
     setRepresentative(null);
     setDirector(null);
     setApplicant(null);
@@ -810,6 +845,7 @@ function CipcUpload({ businessId, onSubmitted }: { businessId: string; onSubmitt
                   name="cipc-role"
                   checked={representative === rep}
                   onChange={() => {
+                    idPickSeqRef.current.director += 1;
                     setRepresentative(rep);
                     setDirector(null);
                     setConsent(false);
@@ -831,7 +867,7 @@ function CipcUpload({ businessId, onSubmitted }: { businessId: string; onSubmitt
                 id="applicant-id"
                 type="file"
                 accept="image/jpeg,image/png,image/webp,application/pdf"
-                onChange={(e) => chooseId(e.target.files?.[0], setApplicant)}
+                onChange={(e) => chooseId("applicant", e.target.files?.[0], setApplicant)}
               />
               {representative && (
                 <>
@@ -842,7 +878,7 @@ function CipcUpload({ businessId, onSubmitted }: { businessId: string; onSubmitt
                     id="director-id"
                     type="file"
                     accept="image/jpeg,image/png,image/webp,application/pdf"
-                    onChange={(e) => chooseId(e.target.files?.[0], setDirector)}
+                    onChange={(e) => chooseId("director", e.target.files?.[0], setDirector)}
                   />
                   <p>We’ll also check your work email and call the company to confirm your role.</p>
                 </>

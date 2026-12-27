@@ -301,6 +301,7 @@ function MediaColumn({
                     alt=""
                     aria-hidden="true"
                     fill
+                    priority={activeMediaIndex === 0}
                     // Blur backdrop is desktop-only: full-width Gaussian blur is a
                     // severe mobile GPU cost (see video-card-player SmartFitBackdrop).
                     className="absolute inset-0 scale-110 object-cover opacity-75 blur-none brightness-100 md:blur-2xl md:brightness-75 md:motion-reduce:blur-none"
