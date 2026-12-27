@@ -167,6 +167,13 @@ export function registerKeyboardA11yChecks() {
       await expect(page.getByRole("button", { name: /^(Pause|Play) slides$/ })).toHaveCount(0);
       await expect(live).toHaveAttribute("aria-live", "off");
 
+      // The carousel's layout effect has run: the page is hydrated. Focus sent
+      // before that reaches no handler.
+      await expect(page.locator("[data-showroom-index]").first()).toHaveAttribute(
+        "style",
+        /(?:^|;)\s*transform:/
+      );
+
       // Focus on the slides holds them, so the visitor's own moves are announced.
       await slides.focus();
       await expect(live).toHaveAttribute("aria-live", "polite");

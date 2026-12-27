@@ -99,10 +99,10 @@ preflight then reports the database ahead, and a forward fix is preferred.
 
 ## Posting routes: settings and records, switched off, 26 December 2026
 
-`20261226024500_posting_route_base.sql` is pending: it has NOT been applied to
-any hosted project (see the [applied register](#applied-register)). It adds the
-base for two further ways to be allowed to post, `shop_visit` and `company`.
-Both are off, and nobody's right to post changes.
+`20261226024500_posting_route_base.sql` is applied (see the
+[applied register](#applied-register)). It adds the base for two further ways to
+be allowed to post, `shop_visit` and `company`. Both are off, and nobody's right
+to post changes.
 
 - **Settings.** `private.posting_route_settings` (no row means `off`) and the
   append-only `private.posting_route_mode_events`. Check constraints on both
@@ -11226,6 +11226,12 @@ Dates and times must be real (CI rejects, for example, `2026-02-30`).
   `update not applied`; production fingerprint read at 14:58 UTC
   (fingerprint.sql, read-only) matched the full replay (except the known schema
   grant difference)
-- `20261226024500_posting_route_base.sql`: pending
+- `20261226024500_posting_route_base.sql`: applied 2026-12-27 19:04 UTC;
+  apply-first, owner-approved, before PR #636 merged (19:49 UTC); staging first;
+  whole file run in one transaction in the Supabase SQL editor, its text checked
+  against the file's SHA-256 before the run; read-only preflight before:
+  `update not applied`, after: `already applied`, all counts 0; production
+  fingerprint read at 19:51 UTC (fingerprint.sql, read-only) matched the full
+  replay (except the known schema grant difference)
 
 <!-- applied-register:end -->
