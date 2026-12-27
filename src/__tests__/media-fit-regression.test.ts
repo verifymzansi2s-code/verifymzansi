@@ -7,6 +7,8 @@ const ALLOWLIST = new Set([
   path.join("components", "showrooms", "showroom-card-carousel.tsx"),
   path.join("components", "showrooms", "showroom-section-shell.tsx"),
   path.join("components", "business", "layouts", "unified-layout.tsx"),
+  // Extracted client media column of UnifiedLayout (blurred backdrop + square gallery thumbs).
+  path.join("components", "business", "layouts", "business-media-column.tsx"),
   // Only the blurred backdrop fill crops; the photo itself is shown whole (object-contain).
   path.join("components", "immersive", "immersive-stage.tsx"),
   path.join("components", "video-mode", "video-mode-media.tsx"),
