@@ -121,10 +121,12 @@ export async function assertCameraPhoto(
   file: File,
   captureMethod: FormDataEntryValue | null,
   purpose: "id_front" | "selfie"
-) {
+): Promise<Uint8Array> {
   if (captureMethod !== "camera") throw new CameraRequiredError();
-  const problem = cameraPhotoProblem(new Uint8Array(await file.arrayBuffer()), purpose);
+  const raw = new Uint8Array(await file.arrayBuffer());
+  const problem = cameraPhotoProblem(raw, purpose);
   if (problem) throw new CameraRequiredError(problem);
+  return raw;
 }
 
 /**
@@ -175,7 +177,6 @@ export async function storeReservedVerificationUpload({
     throw new Error("Upload target changed");
   let score: number | undefined;
   if (selfie) {
-    await beforeSelfie?.();
     const fp = z
       .string()
       .regex(/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/)
@@ -184,12 +185,15 @@ export async function storeReservedVerificationUpload({
       .string()
       .regex(/^[a-f0-9]{64}$/)
       .parse(target.document_sha256);
-    const assessed = await service.rpc("assess_identity_upload", {
-      p_owner: ownerId,
-      p_fingerprint: fp,
-      p_document_sha256: documentHash,
-      p_selfie_sha256: hash(bytes),
-    });
+    const [, assessed] = await Promise.all([
+      beforeSelfie?.(),
+      service.rpc("assess_identity_upload", {
+        p_owner: ownerId,
+        p_fingerprint: fp,
+        p_document_sha256: documentHash,
+        p_selfie_sha256: hash(bytes),
+      }),
+    ]);
     if (assessed.error) rpcFailure(assessed.error);
     const risk = z
       .object({ blocked: z.boolean(), risk_score: z.number().int().min(0).max(100) })
@@ -371,7 +375,7 @@ export async function handleRestoredVerificationUpload(request: NextRequest) {
     // Photos are taken with the camera on the page only (no file or gallery
     // upload). This refuses what the page never sends; it cannot prove a live
     // camera.
-    await assertCameraPhoto(file, form.get("captureMethod"), purpose);
+    const rawFileBytes = await assertCameraPhoto(file, form.get("captureMethod"), purpose);
     assertCaptureToken(form.get("captureToken"), {
       accountId: caller.accountId,
       kind: purpose,
@@ -384,7 +388,7 @@ export async function handleRestoredVerificationUpload(request: NextRequest) {
       .update("wizard-upload-v1\0")
       .update(caller.accountId)
       .update(JSON.stringify([purpose, rawNumber, firstName, lastName, file.type]))
-      .update(Buffer.from(await file.arrayBuffer()))
+      .update(Buffer.from(rawFileBytes.buffer, rawFileBytes.byteOffset, rawFileBytes.byteLength))
       .digest("hex");
     const reserved = await caller.api.rpc("reserve_frontend_verification_upload", {
       p_request: requestId.data,

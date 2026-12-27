@@ -1,7 +1,7 @@
 "use client";
 
 import { PostVideo } from "@/components/ui/post-video";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { Loader2, Play, RotateCcw } from "lucide-react";
 import { BrandShield } from "@/components/shared/brand-shield";
@@ -20,28 +20,28 @@ import { mediaTop } from "@/components/video-mode/letterbox";
  * left over is at the bottom for the action bar; other shapes stay centred
  * (mediaTop). Returns the style and a size callback.
  */
-function usePinnedTop(image: string | null | undefined) {
-  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
-  const [stage, setStage] = useState<{ width: number; height: number } | null>(null);
+interface MediaSize {
+  width: number;
+  height: number;
+}
+
+function usePinnedTop(initialSize?: MediaSize | null) {
+  const [measuredSize, setMeasuredSize] = useState<MediaSize | null>(null);
+  const size = measuredSize ?? initialSize ?? null;
+  const [stage, setStage] = useState<MediaSize | null>(null);
   useEffect(() => {
     const read = () => setStage({ width: window.innerWidth, height: window.innerHeight });
     read();
     window.addEventListener("resize", read);
     return () => window.removeEventListener("resize", read);
   }, []);
-  // The photo or the video's cover image gives the size first (also when it
-  // came from the cache before the page was ready), so a video's cover and
-  // the photo under it line up; the video's own size replaces it once known.
-  useEffect(() => {
-    if (!image) return;
-    const probe = new window.Image();
-    probe.onload = () =>
-      setSize((known) => known ?? { width: probe.naturalWidth, height: probe.naturalHeight });
-    probe.src = image;
-    return () => {
-      probe.onload = null;
-    };
-  }, [image]);
+  const onSize = useCallback((width: number, height: number) => {
+    if (width > 0 && height > 0) {
+      setMeasuredSize((prev) =>
+        prev && prev.width === width && prev.height === height ? prev : { width, height }
+      );
+    }
+  }, []);
   const top = size && stage ? mediaTop(stage.width, stage.height, size.width, size.height) : 0;
   // The middle of the picture, for the play button (null: the middle of the screen).
   const centre =
@@ -54,9 +54,7 @@ function usePinnedTop(image: string | null | undefined) {
       // Full-screen pictures are pinned to the top; every other shape stays centred.
       objectPosition: top > 0 ? "50% 50%" : "50% 0",
     },
-    onSize: (width: number, height: number) => {
-      if (width > 0 && height > 0) setSize({ width, height });
-    },
+    onSize,
   };
 }
 
@@ -131,16 +129,41 @@ function Still({
   alt,
   priority,
   measured = false,
+  onMeasured,
 }: {
   src: string;
   alt: string;
   priority: boolean;
   /** The photo (or video cover) on screen: the viewer measures it to place the title under it. */
   measured?: boolean;
+  onMeasured?: (width: number, height: number) => void;
 }) {
-  const pinned = usePinnedTop(cloudflareImageLoader({ src: normalizeMediaUrl(src), width: 800 }));
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const { onSize, style } = usePinnedTop();
+  const onMeasuredRef = useRef(onMeasured);
+  useEffect(() => {
+    onMeasuredRef.current = onMeasured;
+  });
+  const reportSize = useCallback(
+    (width: number, height: number) => {
+      if (width > 0 && height > 0) {
+        onSize(width, height);
+        onMeasuredRef.current?.(width, height);
+      }
+    },
+    [onSize]
+  );
+  // Read already-cached image dimensions directly from the mounted <img>
+  // instead of spawning a duplicate new window.Image() probe request.
+  useEffect(() => {
+    const img = imgRef.current;
+    if (img && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0) {
+      reportSize(img.naturalWidth, img.naturalHeight);
+    }
+  }, [src, reportSize]);
   return (
     <Image
+      ref={imgRef}
       src={src}
       alt={alt}
       fill
@@ -148,10 +171,10 @@ function Still({
       priority={priority}
       fetchPriority={priority ? "high" : undefined}
       className="object-contain object-top"
-      style={pinned.style}
+      style={style}
       data-vm-active-photo={measured ? "" : undefined}
       onLoad={(event) =>
-        pinned.onSize(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight)
+        reportSize(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight)
       }
     />
   );
@@ -212,6 +235,22 @@ export function VideoModeMedia({
   const still = stillOf(item);
   const alt =
     slide.media.length > 1 ? `${slide.title}, ${index + 1} of ${slide.media.length}` : slide.title;
+  const [posterSize, setPosterSize] = useState<(MediaSize & { url: string }) | null>(null);
+  const activePosterSize =
+    still && posterSize && posterSize.url === still
+      ? { width: posterSize.width, height: posterSize.height }
+      : null;
+  const handleStillMeasured = useCallback(
+    (width: number, height: number) => {
+      if (!still) return;
+      setPosterSize((prev) =>
+        prev && prev.url === still && prev.width === width && prev.height === height
+          ? prev
+          : { url: still, width, height }
+      );
+    },
+    [still]
+  );
 
   if (!item) return <Fallback slide={slide} />;
   // Keep the still/poster mounted stably at the same tree position across
@@ -221,10 +260,12 @@ export function VideoModeMedia({
     <div className="absolute inset-0 bg-black">
       {still ? (
         <Still
+          key={still}
           src={still}
           alt={item.kind === "video" && active ? "" : alt}
           priority={active}
           measured={active}
+          onMeasured={handleStillMeasured}
         />
       ) : (
         <Fallback slide={slide} />
@@ -246,6 +287,7 @@ export function VideoModeMedia({
             slide={slide}
             item={item}
             index={index}
+            initialSize={activePosterSize}
             muted={muted}
             held={held}
             constrained={constrained}
@@ -265,6 +307,7 @@ function ActiveVideo({
   slide,
   item,
   index,
+  initialSize,
   muted,
   held,
   constrained,
@@ -277,6 +320,7 @@ function ActiveVideo({
   slide: FeedSlide;
   item: FeedMediaItem;
   index: number;
+  initialSize: MediaSize | null;
   muted: boolean;
   held: boolean;
   constrained: boolean;
@@ -298,9 +342,9 @@ function ActiveVideo({
     report.current = { onPlayingChange, onSoundBlocked };
   });
   // Paused by the visitor; blocked by the browser; waiting for a tap on slow data.
-  const pinned = usePinnedTop(
-    item.poster ? cloudflareImageLoader({ src: normalizeMediaUrl(item.poster), width: 800 }) : null
-  );
+  // Starts with the measured still/poster dimensions so cover and video align from frame 0;
+  // video metadata replaces them once loaded.
+  const pinned = usePinnedTop(initialSize);
   const [paused, setPaused] = useState(false);
   const [blocked, setBlocked] = useState(false);
   const [started, setStarted] = useState(false);

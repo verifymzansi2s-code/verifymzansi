@@ -2,7 +2,9 @@
 
 import {
   Component,
+  createContext,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -16,12 +18,46 @@ import { PostDetailLoading } from "@/components/immersive/post-detail-loading";
 import { IMMERSIVE_MIN_WIDTH_QUERY } from "@/lib/feed/session";
 import type { FeedSlide } from "@/lib/feed/types";
 
+interface PreviewMedia {
+  image: string | null;
+  title: string;
+}
+
+const PreviewMediaContext = createContext<PreviewMedia | null>(null);
+
+function DynamicPostDetailLoading() {
+  const preview = useContext(PreviewMediaContext);
+  return (
+    <PostDetailLoading
+      desktopOnly
+      previewImage={preview?.image ?? null}
+      previewTitle={preview?.title}
+    />
+  );
+}
+
+function firstPictureOf(slide: FeedSlide): string | null {
+  const item = slide.media?.[0];
+  if (!item) return null;
+  return item.kind === "photo" ? item.url : (item.poster ?? null);
+}
+
+// Start fetching the desktop viewer chunk immediately on desktop viewports so
+// chunk download overlaps with React hydration instead of waiting for effects.
+if (
+  typeof window !== "undefined" &&
+  typeof window.matchMedia === "function" &&
+  window.matchMedia(IMMERSIVE_MIN_WIDTH_QUERY).matches
+) {
+  void import("@/components/immersive/immersive-viewer").catch(() => {});
+}
+
 // Loaded only on desktop; a failed download falls back to the classic page.
 const ImmersiveViewer = dynamic(
   () => import("@/components/immersive/immersive-viewer").then((module) => module.ImmersiveViewer),
   {
     ssr: false,
-    loading: () => <PostDetailLoading desktopOnly />,
+    loading: DynamicPostDetailLoading,
   }
 );
 
@@ -142,6 +178,11 @@ export function ImmersiveDetailGate({
     setMode("classic");
   }, []);
 
+  const previewMedia: PreviewMedia = {
+    image: firstPictureOf(initialSlide),
+    title: initialSlide.title,
+  };
+
   return (
     <ClassicSuppressionProvider value={isSuppressed}>
       <div ref={wrapperRef} className={mode === "immersive" ? "min-h-[200vh]" : undefined}>
@@ -152,6 +193,18 @@ export function ImmersiveDetailGate({
         >
           {children}
         </div>
+        {/* Desktop SSR preview: paints the 9:16 stage hero image immediately at
+            first paint (hidden on mobile and no-JS via CSS) instead of waiting
+            behind a blank curtain while the interactive viewer chunk loads. */}
+        {mode === "pending" && previewMedia.image ? (
+          <div data-immersive-pending-preview="" aria-hidden="true">
+            <PostDetailLoading
+              desktopOnly
+              previewImage={previewMedia.image}
+              previewTitle={previewMedia.title}
+            />
+          </div>
+        ) : null}
         {/* Keep main-column height while the portaled viewer covers the screen so
             the sibling footer never jumps upward into the viewport (CLS). */}
         {mode === "immersive" ? (
@@ -163,14 +216,16 @@ export function ImmersiveDetailGate({
             // Context passes through portals: without this reset the viewer's own
             // videos read the classic page's suppression and never get a source.
             <ClassicSuppressionProvider value={notSuppressed}>
-              <ViewerBoundary onFail={fallBack}>
-                <ImmersiveViewer
-                  initialSlide={initialSlide}
-                  onActiveHrefChange={(href) => {
-                    activeHref.current = href;
-                  }}
-                />
-              </ViewerBoundary>
+              <PreviewMediaContext.Provider value={previewMedia}>
+                <ViewerBoundary onFail={fallBack}>
+                  <ImmersiveViewer
+                    initialSlide={initialSlide}
+                    onActiveHrefChange={(href) => {
+                      activeHref.current = href;
+                    }}
+                  />
+                </ViewerBoundary>
+              </PreviewMediaContext.Provider>
             </ClassicSuppressionProvider>,
             document.body
           )

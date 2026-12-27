@@ -52,13 +52,13 @@ export function useFaceLiveness() {
   const [status, setStatus] = useState<LivenessStatus>(initialStatus);
   const generationRef = useRef(0);
   const modelRef = useRef<FaceLandmarkerLike | null>(null);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestFrameAt = useRef(0);
   const latestPassed = useRef(false);
 
   const stop = useCallback(() => {
     generationRef.current += 1;
-    if (timerRef.current) clearInterval(timerRef.current);
+    if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = null;
     modelRef.current?.close();
     modelRef.current = null;
@@ -136,7 +136,15 @@ export function useFaceLiveness() {
           instruction: SELFIE_LINES["face-in-oval"],
           cue: "face-in-oval",
         });
-        timerRef.current = setInterval(() => {
+        // Sequential adaptive loop: schedule the next frame only AFTER detection
+        // finishes so budget Android CPU delegates never stack overlapping inference
+        // tasks and freeze touch/voice responsiveness.
+        const scheduleNext = (delayMs: number) => {
+          if (!isCurrent()) return;
+          timerRef.current = setTimeout(tick, delayMs);
+        };
+        const tick = () => {
+          if (!isCurrent()) return;
           const now = performance.now();
           if (
             document.hidden ||
@@ -154,11 +162,16 @@ export function useFaceLiveness() {
                 instruction: "Keep the camera active to continue your face check.",
               });
             }
+            scheduleNext(100);
             return;
           }
           lastVideoTime = video.currentTime;
+          let nextDelay = 100;
           try {
+            const frameStart = performance.now();
             const faces = model.detectForVideo(video, now).faceLandmarks ?? [];
+            const elapsed = Math.max(0, performance.now() - frameStart);
+            nextDelay = Math.min(350, Math.max(100, Math.round(elapsed * 1.5)));
             const points = faces[0];
             let framingCue: SelfieCue | null = null;
             let trackingOk = false;
@@ -212,9 +225,12 @@ export function useFaceLiveness() {
             if (errors >= 10) {
               stop();
               setStatus({ ...initialStatus, phase: "unsupported", supported: false });
+              return;
             }
           }
-        }, 100);
+          scheduleNext(nextDelay);
+        };
+        scheduleNext(100);
       } catch {
         if (isCurrent()) setStatus({ ...initialStatus, phase: "unsupported", supported: false });
       } finally {

@@ -12,6 +12,7 @@ import {
   restoredPublicRow,
   type PublicCollection,
 } from "./marketplace-read";
+import { withPublicEdgeDataCache } from "../cache/public-ssr-data-cache";
 import { searchFoundationPostIds } from "./post-search";
 import { restoredPostEngagement, restoredPublicDetailWithoutTotals } from "./marketplace-server";
 
@@ -79,47 +80,63 @@ export async function foundationFeedSlides(refs: FeedRef[]) {
 }
 
 export async function foundationBrowseSequence(browse: FeedBrowse) {
-  const collections: PublicCollection[] =
-    browse.vertical === "market"
-      ? ["listings"]
-      : browse.vertical === "business"
-        ? ["businesses"]
-        : browse.kind === "events" || browse.eventType
-          ? ["promotions"]
-          : browse.kind === "stays" || browse.category
+  const cacheKey = `feed-browse:${JSON.stringify([
+    browse.vertical,
+    browse.province ?? "",
+    browse.category ?? "",
+    browse.condition ?? "",
+    browse.kind ?? "",
+    browse.eventType ?? "",
+    browse.sort,
+    browse.query ?? "",
+  ])}`;
+  return withPublicEdgeDataCache(
+    cacheKey,
+    async () => {
+      const collections: PublicCollection[] =
+        browse.vertical === "market"
+          ? ["listings"]
+          : browse.vertical === "business"
             ? ["businesses"]
-            : ["businesses", "promotions"];
-  const sequences = await Promise.all(
-    collections.map(async (collection) => {
-      const params = new URLSearchParams({ sort: browse.sort });
-      if (browse.province) params.set("province", browse.province);
-      if (browse.query) params.set("q", browse.query);
-      if (browse.condition) params.set("condition", browse.condition);
-      if (browse.vertical === "tourism" && collection === "businesses") {
-        params.set("category", "tourism_hospitality");
-        if (browse.category) params.set("subcategory", browse.category);
-      } else if (browse.category) params.set("category", browse.category);
-      if (browse.eventType) params.set("event_type", browse.eventType);
-      // The first 200 in the list's order, ids only, in one database read.
-      const { input } = restoredCollectionSearch(collection, params);
-      if (!input) return { refs: [], total: 0 };
-      const { ids, total } = await searchFoundationPostIds(foundationServerPublicApi(), {
-        ...input,
-        offset: 0,
-        limit: 200,
-      });
-      const kind = collection === "listings" ? "l" : collection === "businesses" ? "b" : "p";
-      return { refs: ids.map((id): FeedRef => ({ kind, id })), total };
-    })
+            : browse.kind === "events" || browse.eventType
+              ? ["promotions"]
+              : browse.kind === "stays" || browse.category
+                ? ["businesses"]
+                : ["businesses", "promotions"];
+      const sequences = await Promise.all(
+        collections.map(async (collection) => {
+          const params = new URLSearchParams({ sort: browse.sort });
+          if (browse.province) params.set("province", browse.province);
+          if (browse.query) params.set("q", browse.query);
+          if (browse.condition) params.set("condition", browse.condition);
+          if (browse.vertical === "tourism" && collection === "businesses") {
+            params.set("category", "tourism_hospitality");
+            if (browse.category) params.set("subcategory", browse.category);
+          } else if (browse.category) params.set("category", browse.category);
+          if (browse.eventType) params.set("event_type", browse.eventType);
+          // The first 200 in the list's order, ids only, in one database read.
+          const { input } = restoredCollectionSearch(collection, params);
+          if (!input) return { refs: [], total: 0 };
+          const { ids, total } = await searchFoundationPostIds(foundationServerPublicApi(), {
+            ...input,
+            offset: 0,
+            limit: 200,
+          });
+          const kind = collection === "listings" ? "l" : collection === "businesses" ? "b" : "p";
+          return { refs: ids.map((id): FeedRef => ({ kind, id })), total };
+        })
+      );
+      const refs: FeedRef[] = [];
+      for (let i = 0; i < Math.max(0, ...sequences.map((row) => row.refs.length)); i++) {
+        for (const sequence of sequences) if (sequence.refs[i]) refs.push(sequence.refs[i]!);
+      }
+      return {
+        refs: refs.slice(0, 200),
+        exhausted: sequences.reduce((total, row) => total + row.total, 0) <= 200,
+      };
+    },
+    { ttlSeconds: 30, shouldCache: (res) => res.refs.length > 0 }
   );
-  const refs: FeedRef[] = [];
-  for (let i = 0; i < Math.max(0, ...sequences.map((row) => row.refs.length)); i++) {
-    for (const sequence of sequences) if (sequence.refs[i]) refs.push(sequence.refs[i]!);
-  }
-  return {
-    refs: refs.slice(0, 200),
-    exhausted: sequences.reduce((total, row) => total + row.total, 0) <= 200,
-  };
 }
 
 export async function foundationDirectSequence(ref: FeedRef) {

@@ -60,14 +60,12 @@ async function cipcForm(request: Request, allowed: readonly string[]) {
   return { form, file };
 }
 
-async function recordCipcFile(
+async function recordCipcParseSummary(
   caller: { accountId: string; sessionId: string },
   receipt: z.infer<typeof reserved>,
   file: CipcFile,
   reference?: string
 ) {
-  if (receipt.completed) return;
-  await storeBusinessEvidence(receipt, receipt.case_id, Buffer.from(file.bytes), "registration");
   // Redact incidental ID numbers in names, office lines and reference fields too.
   const parsed = file.stored;
   const redact = <T>(value: T): T => JSON.parse(maskIdNumbers(JSON.stringify(value))) as T;
@@ -98,6 +96,17 @@ async function recordCipcFile(
     ),
     accepted.refine((v) => v.caseId === receipt.case_id)
   );
+}
+
+async function recordCipcFile(
+  caller: { accountId: string; sessionId: string },
+  receipt: z.infer<typeof reserved>,
+  file: CipcFile,
+  reference?: string
+) {
+  if (receipt.completed) return;
+  await storeBusinessEvidence(receipt, receipt.case_id, Buffer.from(file.bytes), "registration");
+  await recordCipcParseSummary(caller, receipt, file, reference);
 }
 
 async function requireReviewedBusiness(api: FoundationAuthenticatedApi, id: string) {
@@ -191,24 +200,31 @@ export function submitNativeCipc(request: NextRequest, id: string) {
           400,
           "Confirm permission and check whose ID is needed."
         );
-      const ids: { kind: string; file: CipcFile; digest: string }[] = [];
-      for (const field of route === "representative"
-        ? ["applicantId", "directorId"]
-        : ["applicantId"]) {
+      const idFields =
+        route === "representative"
+          ? (["applicantId", "directorId"] as const)
+          : (["applicantId"] as const);
+      const idUploads = idFields.map((field) => {
         const upload = input.form.get(field);
         if (!(upload instanceof File))
           throw new FoundationStaffCommandError(
             400,
             field === "applicantId" ? "Attach your ID." : "Attach the listed director’s ID."
           );
-        const file = await readCipcFile(upload, { identityOnly: true });
+        return { field, upload };
+      });
+      const parsedIds = await Promise.all(
+        idUploads.map(async ({ field, upload }) => ({
+          field,
+          file: await readCipcFile(upload, { identityOnly: true }),
+        }))
+      );
+      const cipcDigest = fileHash(input.file);
+      const ids: { kind: string; file: CipcFile; digest: string }[] = [];
+      for (const { field, file } of parsedIds) {
         if (isIntakeError(file)) throw new FoundationStaffCommandError(file.status, file.error);
         const digest = fileHash(file);
-        if (
-          file.activeContent ||
-          digest === fileHash(input.file) ||
-          ids.some((id) => id.digest === digest)
-        )
+        if (file.activeContent || digest === cipcDigest || ids.some((id) => id.digest === digest))
           throw new FoundationStaffCommandError(
             400,
             "Choose separate, safe files for the company and each person."
@@ -231,34 +247,43 @@ export function submitNativeCipc(request: NextRequest, id: string) {
         ),
         reserved.refine((value) => value.owner_id === caller.accountId)
       );
-      if (!receipt.completed)
-        for (const id of ids) {
-          const reservedId = await settleStaffCommand(
-            caller.api.rpc(
-              "reserve_cipc_identity",
-              {
-                p_case: receipt.case_id,
-                p_kind: id.kind,
-                p_digest: id.digest,
-                p_mime: id.file.contentType,
-              },
-              { get: false }
-            ),
-            reserved.refine(
-              (v) =>
-                v.owner_id === caller.accountId &&
-                v.case_id === receipt.case_id &&
-                v.artifact_id !== receipt.artifact_id
-            )
-          );
-          await storeBusinessEvidence(
-            reservedId,
+      if (!receipt.completed) {
+        await Promise.all([
+          ...ids.map(async (id) => {
+            const reservedId = await settleStaffCommand(
+              caller.api.rpc(
+                "reserve_cipc_identity",
+                {
+                  p_case: receipt.case_id,
+                  p_kind: id.kind,
+                  p_digest: id.digest,
+                  p_mime: id.file.contentType,
+                },
+                { get: false }
+              ),
+              reserved.refine(
+                (v) =>
+                  v.owner_id === caller.accountId &&
+                  v.case_id === receipt.case_id &&
+                  v.artifact_id !== receipt.artifact_id
+              )
+            );
+            await storeBusinessEvidence(
+              reservedId,
+              receipt.case_id,
+              Buffer.from(id.file.bytes),
+              "registration"
+            );
+          }),
+          storeBusinessEvidence(
+            receipt,
             receipt.case_id,
-            Buffer.from(id.file.bytes),
+            Buffer.from(input.file.bytes),
             "registration"
-          );
-        }
-      await recordCipcFile(caller, receipt, input.file);
+          ),
+        ]);
+        await recordCipcParseSummary(caller, receipt, input.file);
+      }
       return NextResponse.json({ caseId: receipt.case_id, status: "pending" }, { status: 201 });
     }
   );

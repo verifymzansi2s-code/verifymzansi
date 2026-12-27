@@ -164,4 +164,53 @@ describe("face model lifecycle", () => {
     expect(result.current.canCapture()).toBe(false);
     expect(result.current.status.livenessPassed).toBe(false);
   });
+
+  it("paces detection adaptively after slow frames instead of stacking fixed intervals", async () => {
+    let clock = 1000;
+    const nowSpy = vi.spyOn(performance, "now").mockImplementation(() => clock);
+    const model = {
+      close: vi.fn(),
+      detectForVideo: vi.fn(() => {
+        // Simulate a 200 ms budget-Android CPU delegate frame.
+        clock += 200;
+        return { faceLandmarks: [] };
+      }),
+    };
+    mocks.create.mockResolvedValueOnce(model);
+    const camera = video();
+    let cameraTime = 1;
+    Object.defineProperties(camera, {
+      videoWidth: { value: 720 },
+      videoHeight: { value: 960 },
+      clientWidth: { value: 360 },
+      clientHeight: { value: 600 },
+      readyState: { value: 4 },
+      paused: { value: false },
+      currentTime: { get: () => cameraTime },
+    });
+    try {
+      const { result } = renderHook(() => useFaceLiveness());
+      await act(async () => {
+        await result.current.start(camera);
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+      expect(model.detectForVideo).toHaveBeenCalledTimes(1);
+
+      // Next frame is paced to 200 * 1.5 = 300 ms, so advancing 200 ms must not fire again yet.
+      cameraTime += 0.2;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(200);
+      });
+      expect(model.detectForVideo).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+      expect(model.detectForVideo).toHaveBeenCalledTimes(2);
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
 });

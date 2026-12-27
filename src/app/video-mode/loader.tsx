@@ -1,15 +1,42 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { createContext, useContext, useEffect, useState } from "react";
+import { useEffect, useState, type ComponentType } from "react";
 import { areaBrowse, type FeedBrowse } from "@/lib/feed/browse";
 import { listHrefForBrowse, readRememberedArea } from "@/lib/feed/video-mode";
 import { VIDEO_MODE_DESKTOP_QUERY } from "@/lib/feed/video-mode-keys";
 import type { VideoModeStart } from "@/components/video-mode/use-video-mode-feed";
 
-const FirstPictureContext = createContext<string | null>(null);
+type VideoModeViewerComponent = ComponentType<{
+  initialBrowse: FeedBrowse;
+  start?: VideoModeStart | null;
+}>;
+
+let viewerPromise: Promise<VideoModeViewerComponent> | null = null;
+
+function loadVideoModeViewer(): Promise<VideoModeViewerComponent> {
+  if (!viewerPromise) {
+    viewerPromise = import("@/components/video-mode/video-mode-viewer")
+      .then((module) => module.VideoModeViewer)
+      .catch((error: unknown) => {
+        viewerPromise = null;
+        throw error;
+      });
+  }
+  return viewerPromise;
+}
+
+// Start fetching the interactive viewer chunk on mobile as soon as this module
+// evaluates, overlapping chunk download with React hydration instead of waiting
+// for a post-hydration effect. Desktops redirect without downloading it.
+if (
+  typeof window !== "undefined" &&
+  typeof window.matchMedia === "function" &&
+  !window.matchMedia(VIDEO_MODE_DESKTOP_QUERY).matches
+) {
+  void loadVideoModeViewer().catch(() => {});
+}
 
 function firstPictureOf(start: VideoModeStart | null): string | null {
   const item = start?.slide?.media[0];
@@ -52,45 +79,10 @@ export function BrandLoading({
   );
 }
 
-function DynamicBrandLoading() {
-  const firstPicture = useContext(FirstPictureContext);
-  return <BrandLoading firstPicture={firstPicture} />;
-}
-
-// Browser only: the viewer reads the address, storage and the screen before its first render.
-const VideoModeViewer = dynamic(
-  () =>
-    import("@/components/video-mode/video-mode-viewer").then((module) => module.VideoModeViewer),
-  { ssr: false, loading: DynamicBrandLoading }
-);
-
-function Viewer({
-  browse,
-  start,
-  startVertical,
-}: {
-  browse: FeedBrowse | null;
-  start: VideoModeStart | null;
-  startVertical?: FeedBrowse["vertical"];
-}) {
-  const router = useRouter();
-  // Without a section in the address, open the one used last (Market at first).
-  const [initial] = useState(() => browse ?? areaBrowse(readRememberedArea()));
-  // Desktops keep the lists and the desktop post viewer: go there before loading anything.
-  const [desktop] = useState(() => window.matchMedia(VIDEO_MODE_DESKTOP_QUERY).matches);
-  useEffect(() => {
-    if (desktop) router.replace(listHrefForBrowse(initial));
-  }, [desktop, initial, router]);
-  // Reuse the server-preloaded first post whenever the opened vertical matches
-  // what the server read (including bare /video-mode opening Market).
-  const matchingStart =
-    start && (browse || (startVertical && initial.vertical === startVertical)) ? start : null;
-  if (desktop) return <BrandLoading />;
-  return (
-    <FirstPictureContext.Provider value={firstPictureOf(matchingStart)}>
-      <VideoModeViewer initialBrowse={initial} start={matchingStart} />
-    </FirstPictureContext.Provider>
-  );
+interface ReadyViewerState {
+  Viewer: VideoModeViewerComponent;
+  initialBrowse: FeedBrowse;
+  matchingStart: VideoModeStart | null;
 }
 
 export function VideoModeLoader({
@@ -102,12 +94,72 @@ export function VideoModeLoader({
   start: VideoModeStart | null;
   startVertical?: FeedBrowse["vertical"];
 }) {
-  const [hydrated, setHydrated] = useState(false);
+  const router = useRouter();
+  const [ready, setReady] = useState<ReadyViewerState | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
-    queueMicrotask(() => setHydrated(true));
-  }, []);
-  if (!hydrated) {
-    return <BrandLoading firstPicture={firstPictureOf(start)} />;
+    let cancelled = false;
+    // Without a section in the address, open the one used last (Market at first).
+    const initial = browse ?? areaBrowse(readRememberedArea());
+    // Desktops keep the lists and the desktop post viewer: go there before loading anything.
+    const desktop =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia(VIDEO_MODE_DESKTOP_QUERY).matches;
+    if (desktop) {
+      router.replace(listHrefForBrowse(initial));
+      return;
+    }
+    // Reuse the server-preloaded first post whenever the opened vertical matches
+    // what the server read (including bare /video-mode opening Market).
+    const matchingStart =
+      start && (browse || (startVertical && initial.vertical === startVertical)) ? start : null;
+
+    loadVideoModeViewer()
+      .then((Viewer) => {
+        if (!cancelled) {
+          setReady({ Viewer, initialBrowse: initial, matchingStart });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setLoadFailed(true);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [browse, router, start, startVertical, attempt]);
+
+  if (ready) {
+    const { Viewer, initialBrowse, matchingStart } = ready;
+    return <Viewer initialBrowse={initialBrowse} start={matchingStart} />;
   }
-  return <Viewer browse={browse} start={start} startVertical={startVertical} />;
+
+  if (loadFailed) {
+    return (
+      <div
+        id="main-content"
+        className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-brand-green-950 px-6 text-center text-white"
+      >
+        <p className="text-sm text-white/80">Video mode could not load. Check your connection.</p>
+        <button
+          type="button"
+          onClick={() => {
+            setLoadFailed(false);
+            setAttempt((value) => value + 1);
+          }}
+          className="h-11 rounded-full bg-white px-5 text-sm font-semibold text-brand-green-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold-300"
+        >
+          Try again
+        </button>
+      </div>
+    );
+  }
+
+  // Keep a single stable BrandLoading tree mounted from SSR until the viewer
+  // chunk resolves (eliminates the double-unmount LCP reset during hydration).
+  return <BrandLoading firstPicture={firstPictureOf(start)} />;
 }

@@ -264,6 +264,8 @@
     inset: 0;
     z-index: -1;
     pointer-events: none;
+    contain: strict;
+    transform: translateZ(0);
     background-color: hsl(var(--pattern-ink));
     opacity: var(--pattern-strength);
     -webkit-mask-image:
@@ -399,6 +401,10 @@
   }
 }
 
+[data-immersive-pending-preview] {
+  display: none;
+}
+
 @media (min-width: 1024px) and (scripting: enabled) {
   [data-immersive-pending] {
     animation: immersive-pending-reveal 0s linear 3s both;
@@ -410,6 +416,14 @@
     inset: 0;
     z-index: 50;
     background: hsl(var(--background));
+    animation: immersive-pending-cover 0s linear 3s both;
+  }
+
+  [data-immersive-pending-preview] {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 51;
     animation: immersive-pending-cover 0s linear 3s both;
   }
 }

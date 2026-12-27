@@ -108,7 +108,7 @@ function getAnimatedMediaClassName(
   );
 }
 
-function SmartFitBackdrop({ src }: { src?: string }) {
+function SmartFitBackdrop({ src, priority = false }: { src?: string; priority?: boolean }) {
   const useUnoptimized = src ? src.startsWith("blob:") || src.startsWith("data:") : false;
 
   if (!src) {
@@ -125,10 +125,11 @@ function SmartFitBackdrop({ src }: { src?: string }) {
   return (
     <>
       {/*
-        The blurred duplicate behind smart-fit media is purely decorative, so it
-        must never compete with the foreground LCP image or preload at full size.
-        On mobile-sized viewports blur is skipped so small screens composite
-        cheaply. Reduced-motion users also skip the blur entirely.
+        The blurred duplicate behind smart-fit media shares the canonical image
+        URL with the foreground media. When `priority` is set (front hero card),
+        it loads eagerly at high priority so it reuses the head preload and never
+        delays LCP; off-hero cards stay lazy/low. On mobile-sized viewports blur
+        is skipped so small screens composite cheaply.
       */}
       <Image
         src={src}
@@ -136,9 +137,9 @@ function SmartFitBackdrop({ src }: { src?: string }) {
         aria-hidden="true"
         fill
         className="absolute inset-0 scale-110 object-cover blur-none saturate-100 brightness-95 md:blur-2xl md:brightness-90 md:saturate-150 md:dark:brightness-110 md:motion-reduce:blur-none md:motion-reduce:saturate-100"
-        sizes="128px"
-        loading="lazy"
-        fetchPriority="low"
+        sizes={priority ? "(max-width: 767px) 260px, (max-width: 1023px) 300px, 440px" : "128px"}
+        loading={priority ? "eager" : "lazy"}
+        fetchPriority={priority ? "high" : "low"}
         unoptimized={useUnoptimized ? true : undefined}
       />
       <div className="absolute inset-0 bg-black/10" />
@@ -609,7 +610,7 @@ function ImageCardPlayer({
   return (
     <div className={cn("relative h-full w-full", className)} data-media-fit="smart">
       {canHover ? (
-        <SmartFitBackdrop src={normalizedPoster || normalizedSrc} />
+        <SmartFitBackdrop src={normalizedPoster || normalizedSrc} priority={priority} />
       ) : (
         <SmartFitStaticBackdrop />
       )}
@@ -1004,7 +1005,7 @@ function VideoCardPlayerInner({
           data-media-fit={usesSmartFit ? "smart" : "cover"}
         >
           {showSmartFitBackdrop ? (
-            <SmartFitBackdrop src={backgroundMediaSrc} />
+            <SmartFitBackdrop src={backgroundMediaSrc} priority={priority} />
           ) : (
             <SmartFitStaticBackdrop />
           )}
@@ -1053,7 +1054,9 @@ function VideoCardPlayerInner({
         className={cn("relative h-full w-full", className)}
         data-media-fit={usesSmartFit ? "smart" : "cover"}
       >
-        {showSmartFitBackdrop ? <SmartFitBackdrop src={backgroundMediaSrc} /> : null}
+        {showSmartFitBackdrop ? (
+          <SmartFitBackdrop src={backgroundMediaSrc} priority={priority} />
+        ) : null}
 
         {hasUsablePoster ? (
           <RetryOnceImage
@@ -1161,7 +1164,9 @@ function VideoCardPlayerInner({
       className={cn("relative h-full w-full group/video", className)}
       data-media-fit={usesSmartFit ? "smart" : "cover"}
     >
-      {showSmartFitBackdrop ? <SmartFitBackdrop src={backgroundMediaSrc} /> : null}
+      {showSmartFitBackdrop ? (
+        <SmartFitBackdrop src={backgroundMediaSrc} priority={priority} />
+      ) : null}
 
       {hasUsablePoster ? (
         <RetryOnceImage
@@ -1439,7 +1444,7 @@ function HoverVideoPlayer({
           className={cn("relative h-full w-full", className)}
           data-media-fit={usesSmartFit ? "smart" : "cover"}
         >
-          <SmartFitBackdrop src={backgroundMediaSrc} />
+          <SmartFitBackdrop src={backgroundMediaSrc} priority={priority} />
           <RetryOnceImage
             src={normalizedPoster}
             alt={alt}
@@ -1483,7 +1488,7 @@ function HoverVideoPlayer({
       className={cn("relative h-full w-full", className)}
       data-media-fit={usesSmartFit ? "smart" : "cover"}
     >
-      {usesSmartFit ? <SmartFitBackdrop src={backgroundMediaSrc} /> : null}
+      {usesSmartFit ? <SmartFitBackdrop src={backgroundMediaSrc} priority={priority} /> : null}
 
       {hasUsablePoster ? (
         <RetryOnceImage

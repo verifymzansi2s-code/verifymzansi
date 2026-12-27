@@ -451,6 +451,14 @@ export function CameraCapture({
       // Still inside the tap: phones only allow sound that a tap started.
       if (requireLiveness) beginVoice();
 
+      // Overlap the server capture-token request with camera permission & sensor
+      // startup so the member doesn't pay both latencies back-to-back.
+      const tokenPromise: Promise<string | null> | null = getCaptureToken
+        ? Promise.resolve()
+            .then(() => getCaptureToken())
+            .catch(() => null)
+        : null;
+
       // Try with full constraints first, then progressively relax (silently).
       let stream: MediaStream | null = null;
       // Keep the camera's native field of view. Requesting a portrait width/height
@@ -491,13 +499,8 @@ export function CameraCapture({
       // Closing the camera must stop the tracks even while the token is in flight.
       streamRef.current = stream;
       captureTokenRef.current = null;
-      if (getCaptureToken) {
-        let token: string | null = null;
-        try {
-          token = await getCaptureToken();
-        } catch {
-          token = null;
-        }
+      if (tokenPromise) {
+        const token = await tokenPromise;
         if (session !== sessionRef.current || !token) {
           if (session === sessionRef.current) {
             stopStream();

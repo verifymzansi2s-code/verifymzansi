@@ -961,12 +961,12 @@ describe("edge cache purge of removed media", () => {
     }
   });
 
-  it("claims at most 50 objects a round (Cloudflare's 100 prefixes, two per object) and counts the purge in the budget", async () => {
+  it("claims at most 33 objects a round (Cloudflare's 100 prefixes, three per object) and counts the purge in the budget", async () => {
     const world = createWorld({ media: 300 });
     const edge = recordingPurge(world);
     await runWith(world, edge, { subrequests: 400, mediaClaimPerRound: 150 });
-    for (const [, args] of world.claims()) expect(args.p_limit).toBeLessThanOrEqual(50);
-    for (const [keys] of edge.purge.mock.calls) expect(keys.length).toBeLessThanOrEqual(100);
+    for (const [, args] of world.claims()) expect(args.p_limit).toBeLessThanOrEqual(33);
+    for (const [keys] of edge.purge.mock.calls) expect(keys.length).toBeLessThanOrEqual(66);
     expect(world.subrequests() + edge.purge.mock.calls.length).toBeLessThanOrEqual(400);
 
     const small = createWorld({ media: 500 });
@@ -997,9 +997,12 @@ describe("edge cache purge of removed media", () => {
     expect(init.method).toBe("POST");
     expect(init.headers).toMatchObject({ Authorization: "Bearer purge-token-fixture" });
     expect(JSON.parse(String(init.body))).toEqual({
-      prefixes: world.objects.flatMap((o) =>
-        purged(o.key).map((key) => `media.verifymzansi.com/${key}`)
-      ),
+      prefixes: [
+        ...world.objects.flatMap((o) =>
+          purged(o.key).map((key) => `media.verifymzansi.com/${key}`)
+        ),
+        ...world.objects.map((o) => `verifymzansi.com/api/media/serve/${o.key}`),
+      ],
     });
     expect(init.signal).toBeInstanceOf(AbortSignal);
   });

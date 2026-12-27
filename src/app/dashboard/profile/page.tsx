@@ -57,6 +57,7 @@ import {
   PHONE_CHANGE_COOLDOWN_MS,
   EMAIL_CHANGE_COOLDOWN_MS,
 } from "@/lib/account/identity-policy";
+import { resizeImageClient } from "@/lib/media/resize-image-client";
 import { withCsrfHeaders } from "@/lib/utils/csrf-client";
 import { MEMBER_TWO_STEP_PATH } from "@/lib/foundation/auth-navigation";
 import {
@@ -341,13 +342,15 @@ export default function ProfilePage() {
   }, [router]);
 
   async function handleAvatarChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const picked = e.target.files?.[0];
+    if (!picked) return;
 
     const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
+    const HEIC_TYPES = ["image/heic", "image/heif"];
     const MAX_SIZE = 2 * 1024 * 1024; // 2 MB
+    const rawType = picked.type.split(";")[0]?.trim().toLowerCase() ?? "";
 
-    if (!ALLOWED_TYPES.includes(file.type)) {
+    if (!ALLOWED_TYPES.includes(rawType) && !HEIC_TYPES.includes(rawType)) {
       toast({
         title: "Invalid file type",
         description: "Please upload a JPEG, PNG, or WebP image.",
@@ -355,19 +358,47 @@ export default function ProfilePage() {
       });
       return;
     }
-    if (file.size > MAX_SIZE) {
-      toast({
-        title: "File too large",
-        description: "Avatar must be under 2 MB.",
-        variant: "destructive",
-      });
-      return;
-    }
 
     setIsUploadingAvatar(true);
     try {
+      let uploadFile: File = picked;
+      if (HEIC_TYPES.includes(rawType)) {
+        try {
+          const heic2any = (await import("heic2any")).default;
+          const converted = await heic2any({ blob: picked, toType: "image/jpeg", quality: 0.9 });
+          const blob = Array.isArray(converted) ? converted[0] : converted;
+          uploadFile = new File([blob], "avatar.jpg", {
+            type: "image/jpeg",
+            lastModified: picked.lastModified,
+          });
+        } catch {
+          toast({
+            title: "Conversion failed",
+            description: "Please save your photo as JPEG or PNG and try again.",
+            variant: "destructive",
+          });
+          return;
+        }
+      }
+
+      const resized = await resizeImageClient(uploadFile, {
+        maxEdge: 512,
+        quality: 0.86,
+        minBytesToResize: 150_000,
+      });
+      uploadFile = resized.file;
+
+      if (uploadFile.size > MAX_SIZE) {
+        toast({
+          title: "File too large",
+          description: "Avatar must be under 2 MB.",
+          variant: "destructive",
+        });
+        return;
+      }
+
       const formData = new FormData();
-      formData.append("file", file);
+      formData.append("file", uploadFile);
       if (profileRevision !== null) formData.append("expectedRevision", String(profileRevision));
 
       const res = await fetch("/api/profile/avatar", {
