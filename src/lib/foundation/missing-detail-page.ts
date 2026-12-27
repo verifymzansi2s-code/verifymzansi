@@ -2,6 +2,10 @@ import "server-only";
 import type { DetailPage } from "@/lib/routing/detail-pages";
 import { readFoundationPublicOrganisation } from "./organisations";
 import { readFoundationPublicPost } from "./public-post";
+import {
+  invalidatePublicEdgeDataCache,
+  withPublicEdgeDataCache,
+} from "@/lib/cache/public-ssr-data-cache";
 import { foundationServerPublicApi } from "./server-public";
 
 /**
@@ -89,19 +93,33 @@ export async function isMissingDetailPage(
   reads: MissingDetailPageReads = defaultReads,
   now: () => number = Date.now
 ): Promise<boolean> {
+  const useEdgeCache = reads === defaultReads;
   try {
     if (page.area === "organisation") {
       const key = `organisation:${page.slug}`;
       if (recall(key, now())) return false;
-      const listed = await withinTimeout(() => reads.organisationListed(page.slug));
+      const listed = useEdgeCache
+        ? await withPublicEdgeDataCache(
+            `detail-exists:${key}`,
+            () => withinTimeout(() => reads.organisationListed(page.slug)),
+            { ttlSeconds: 60, shouldCache: (v) => v === true }
+          )
+        : await withinTimeout(() => reads.organisationListed(page.slug));
       if (listed) remember(key, "listed", now());
       return !listed;
     }
 
-    const key = `post:${page.id.toLowerCase()}`;
+    const idLower = page.id.toLowerCase();
+    const key = `post:${idLower}`;
     let kind = recall(key, now());
     if (kind === null) {
-      kind = await withinTimeout(() => reads.postKind(page.id));
+      kind = useEdgeCache
+        ? await withPublicEdgeDataCache(
+            `detail-exists:${key}`,
+            () => withinTimeout(() => reads.postKind(page.id)),
+            { ttlSeconds: 60, shouldCache: (v) => v !== null }
+          )
+        : await withinTimeout(() => reads.postKind(page.id));
       if (kind === null) return true;
       remember(key, kind, now());
     }
@@ -114,7 +132,11 @@ export async function isMissingDetailPage(
 /** A post this server instance just deleted: forget that it existed, so its
  * address answers 404 at once here rather than after the minute. */
 export function forgetDetailPagePost(id: string) {
-  remembered.delete(`post:${id.toLowerCase()}`);
+  const idLower = id.toLowerCase();
+  remembered.delete(`post:${idLower}`);
+  invalidatePublicEdgeDataCache(`detail-exists:post:${idLower}`);
+  invalidatePublicEdgeDataCache(`public-detail:totals|${idLower}`);
+  invalidatePublicEdgeDataCache(`public-detail:plain|${idLower}`);
 }
 
 /** Tests only: forget remembered answers. */

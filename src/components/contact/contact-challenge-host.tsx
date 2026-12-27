@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import { X } from "lucide-react";
 import { TurnstileWidget } from "@/components/ui/turnstile-widget";
@@ -47,11 +47,31 @@ export function ContactChallengeHost() {
     return () => window.clearTimeout(timer);
   }, [waiting, inView, round]);
   const interactive = wanted && (state === "interactive" || inView) && waiting;
+  // Tear down the hidden Turnstile iframe on pagehide so browsers can store
+  // the page cleanly in bfcache instead of forcing a cold reload on Back, and
+  // re-arm fresh on pageshow when restored.
+  const [pageHidden, setPageHidden] = useState(false);
+  useEffect(() => {
+    const onPageHide = () => {
+      cancelCheck();
+      tokenExpired();
+      setPageHidden(true);
+    };
+    const onPageShow = () => {
+      setPageHidden(false);
+    };
+    window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("pageshow", onPageShow);
+    return () => {
+      window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("pageshow", onPageShow);
+    };
+  }, []);
   // A full-screen video hides everything outside it, this card included.
   useEffect(() => {
     if (interactive) leaveFullscreen();
   }, [interactive]);
-  if (!wanted) return null;
+  if (!wanted || pageHidden) return null;
   return (
     <div
       data-contact-challenge

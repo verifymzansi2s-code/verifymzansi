@@ -50,6 +50,8 @@ const FFMPEG_TIMEOUT_MS = { hd: 10 * 60_000, light: 2 * 60_000, cover: 60_000, c
 const MAX_COVER_BYTES = 5_242_880;
 
 const COMMON = ["-hide_banner", "-nostdin", "-loglevel", "error", "-y"];
+/** Restrict ffmpeg/ffprobe input handling to local files and the MP4/MOV demuxer family. */
+const INPUT_GUARD = ["-protocol_whitelist", "file", "-f", "mov,mp4,m4a,3gp,3g2,mj2"];
 // prettier-ignore
 const OUTPUT = [
   "-map", "0:v:0", "-map", "0:a:0?",
@@ -127,6 +129,7 @@ function probeVideo(input) {
     [
       "-v",
       "error",
+      ...INPUT_GUARD,
       "-select_streams",
       "v:0",
       "-show_entries",
@@ -157,7 +160,7 @@ function probeVideo(input) {
 function probeSeconds(input) {
   const probe = spawnSync(
     "ffprobe",
-    ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", input],
+    ["-v", "error", ...INPUT_GUARD, "-show_entries", "format=duration", "-of", "csv=p=0", input],
     { encoding: "utf8", timeout: 30_000 }
   );
   return Number.parseFloat(probe.stdout ?? "") || 0;
@@ -234,6 +237,7 @@ async function sizeOf(file) {
 async function coverFrame(input, output) {
   const args = (seek) => [
     ...COMMON,
+    ...INPUT_GUARD,
     ...(seek ? ["-ss", "1"] : []),
     "-i",
     input,
@@ -265,11 +269,15 @@ async function convert(request, response, url) {
     try {
       if (cover) await coverFrame(input, output);
       else if (mode === "clean")
-        await ffmpeg([...COMMON, "-i", input, ...MODES.clean, output], FFMPEG_TIMEOUT_MS.clean);
+        await ffmpeg(
+          [...COMMON, ...INPUT_GUARD, "-i", input, ...MODES.clean, output],
+          FFMPEG_TIMEOUT_MS.clean
+        );
       else
         await ffmpeg(
           [
             ...COMMON,
+            ...INPUT_GUARD,
             "-i",
             input,
             ...videoFilters(mode, input),

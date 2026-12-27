@@ -194,6 +194,8 @@ describe("the container's encoder settings", () => {
     expect(server).toContain('"-crf", "23", "-maxrate", "3000k", "-bufsize", "750k"');
     expect(server).toContain("r=pc,format=yuvj420p");
     expect(server).toContain("pin=bt2020");
+    expect(server).toContain('"-protocol_whitelist", "file"');
+    expect(server).toContain('"-f", "mov,mp4,m4a,3gp,3g2,mj2"');
   });
 });
 

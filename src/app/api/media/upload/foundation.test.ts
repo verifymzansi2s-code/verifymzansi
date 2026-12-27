@@ -481,4 +481,28 @@ describe("uploadFoundationMediaRequest", () => {
     releaseFirst();
     await first;
   });
+
+  it("uploads multi-photo batches with bounded concurrency while preserving input order", async () => {
+    let inFlight = 0;
+    let maxConcurrent = 0;
+    vi.mocked(uploadFoundationMedia).mockImplementation(async (_api, _svc, uploadFile) => {
+      inFlight += 1;
+      maxConcurrent = Math.max(maxConcurrent, inFlight);
+      const name = (uploadFile as File).name;
+      const idx = Number(name.replace(".png", ""));
+      // Deliberately finish later files faster to verify output order matches input order.
+      await new Promise((resolve) => setTimeout(resolve, (7 - idx) * 8));
+      inFlight -= 1;
+      return object(idx);
+    });
+
+    const batch = [1, 2, 3, 4, 5, 6].map((n) => file(`${n}.png`));
+    const response = await uploadFoundationMediaRequest(request(batch));
+    const answer = await json(response);
+
+    expect(answer.status).toBe(200);
+    expect(maxConcurrent).toBeGreaterThanOrEqual(2);
+    expect(maxConcurrent).toBeLessThanOrEqual(3);
+    expect(answer.body.objects).toEqual([1, 2, 3, 4, 5, 6].map(object));
+  });
 });

@@ -1,5 +1,3 @@
-"use client";
-
 import { Info, Globe, MapPin, Star } from "lucide-react";
 
 import { Button } from "@/components/ui/button";

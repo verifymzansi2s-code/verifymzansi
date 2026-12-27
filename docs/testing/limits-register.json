@@ -18751,6 +18751,26 @@
       "file": "database/foundation/current/functions/internal/profile_public_name.sql",
       "contains": "while surname_start > 2 and lower(words[surname_start - 1]) = any (array[",
       "reason": "public name rule: keeps the first name out of the surname while gathering surname prefixes (du, van der); limits nothing"
+    },
+    {
+      "file": "src/components/ui/media-upload.tsx",
+      "contains": "const MAX_RAW_IMAGE_DECODE_BYTES = 30 * 1024 * 1024;",
+      "reason": "internal browser RAM guard preventing multi-ten-megabyte bitmap decoding from crashing mobile tabs before client resize; larger files still hit the normal 5 MB upload check instead of an out-of-memory tab crash"
+    },
+    {
+      "file": "src/lib/cache/public-ssr-data-cache.ts",
+      "contains": "const MAX_EDGE_DATA_BYTES = 256 * 1024;",
+      "reason": "internal cache eligibility threshold preventing unusually large public SSR JSON payloads from entering caches.default; oversized payloads are still computed and returned unchanged"
+    },
+    {
+      "file": "src/lib/media/resize-image-client.ts",
+      "contains": "const DEFAULT_MIN_BYTES_TO_RESIZE = 350_000;",
+      "reason": "internal optimization threshold skipping client-side canvas re-encoding for already-small photos so they avoid unnecessary re-compression; never rejects any file"
+    },
+    {
+      "file": "src/lib/media/resize-image-client.ts",
+      "contains": "const DEFAULT_MAX_RAW_BYTES = 30 * 1024 * 1024;",
+      "reason": "internal browser RAM guard skipping client-side bitmap decode above 30 MB so mobile tabs do not crash; oversized files fall through to the normal upload validation"
     }
   ]
 }

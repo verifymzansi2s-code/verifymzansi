@@ -1,6 +1,7 @@
 import { act, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ImmersiveDetailGate } from "./immersive-detail-gate";
+import { PostDetailLoading } from "./post-detail-loading";
 import { useClassicSuppressed } from "./classic-suppression";
 import { useTrackContentView } from "@/hooks/use-track-content-view";
 import type { FeedSlide } from "@/lib/feed/types";
@@ -135,5 +136,19 @@ describe("desktop viewer gate", () => {
     } finally {
       consoleError.mockRestore();
     }
+  });
+
+  it("renders the desktop stage preview image in PostDetailLoading when provided", () => {
+    const { container } = render(
+      <PostDetailLoading
+        desktopOnly
+        previewImage="/api/media/serve/media/00000000-0000-4000-8000-000000000123.jpg"
+        previewTitle="Mzansi Listing"
+      />
+    );
+    const img = container.querySelector("img");
+    expect(img).toBeInTheDocument();
+    expect(img).toHaveAttribute("alt", "Mzansi Listing");
+    expect(img).toHaveAttribute("fetchpriority", "high");
   });
 });

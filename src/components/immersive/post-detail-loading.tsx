@@ -1,4 +1,8 @@
+import Image from "next/image";
 import { Skeleton } from "@/components/ui/skeleton";
+
+const PREVIEW_SIZES =
+  "(min-width: 1280px) min(calc(100dvh * 0.5625), calc(100vw - 844px)), min(calc(100dvh * 0.5625), calc(100vw - 592px))";
 
 /**
  * Responsive detail loading shell shared across business, market listing, and
@@ -6,7 +10,16 @@ import { Skeleton } from "@/components/ui/skeleton";
  * ImmersiveViewer layout so users never see an old classic layout flash first;
  * on phones and tablets it mirrors the 9:16 portrait detail page.
  */
-export function PostDetailLoading({ desktopOnly = false }: { desktopOnly?: boolean } = {}) {
+export function PostDetailLoading({
+  desktopOnly = false,
+  previewImage = null,
+  previewTitle,
+}: {
+  desktopOnly?: boolean;
+  /** Hero photo or video poster painted immediately while the viewer chunk loads. */
+  previewImage?: string | null;
+  previewTitle?: string;
+} = {}) {
   return (
     <>
       {/* Desktop: mirrors ImmersiveViewer (left toolbar + side panel + 9:16 stage + contact panel) */}
@@ -44,9 +57,23 @@ export function PostDetailLoading({ desktopOnly = false }: { desktopOnly?: boole
           </div>
 
           {/* Center 9:16 media stage */}
-          <div className="flex items-center gap-3" aria-hidden="true">
-            <Skeleton className="h-[100dvh] w-[min(calc(100dvh*0.5625),calc(100vw-592px))] rounded-none xl:w-[min(calc(100dvh*0.5625),calc(100vw-844px))]" />
-            <div className="flex w-[104px] flex-col items-center gap-4">
+          <div className="flex items-center gap-3" aria-hidden={previewImage ? undefined : true}>
+            {previewImage ? (
+              <div className="relative h-[100dvh] w-[min(calc(100dvh*0.5625),calc(100vw-592px))] overflow-hidden bg-black xl:w-[min(calc(100dvh*0.5625),calc(100vw-844px))]">
+                <Image
+                  src={previewImage}
+                  alt={previewTitle ?? ""}
+                  fill
+                  sizes={PREVIEW_SIZES}
+                  priority
+                  fetchPriority="high"
+                  className="object-contain"
+                />
+              </div>
+            ) : (
+              <Skeleton className="h-[100dvh] w-[min(calc(100dvh*0.5625),calc(100vw-592px))] rounded-none xl:w-[min(calc(100dvh*0.5625),calc(100vw-844px))]" />
+            )}
+            <div className="flex w-[104px] flex-col items-center gap-4" aria-hidden="true">
               <Skeleton className="h-14 w-14 rounded-full" />
               <Skeleton className="h-14 w-14 rounded-full" />
               <Skeleton className="mt-6 h-12 w-12 rounded-full" />

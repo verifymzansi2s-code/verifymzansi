@@ -16,6 +16,7 @@ import {
   markServerCoverVideo,
   UNSUPPORTED_VIDEO_FORMAT_MESSAGE,
 } from "@/lib/media/video-decode-client";
+import { resizeImageClient } from "@/lib/media/resize-image-client";
 import { detectMimeFromMagicBytes } from "@/lib/utils/file-validation";
 import { cn } from "@/lib/utils";
 
@@ -40,6 +41,9 @@ const WEBP_CONVERT_TYPES = new Set(["image/gif", "image/avif"]);
 const PICKER_IMAGE_TYPES = IMAGE_TYPES.filter((type) => !HEIC_TYPES.has(type));
 const ALL_ACCEPT = [...PICKER_IMAGE_TYPES, ...VIDEO_TYPES].join(",");
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024; // 5 MB
+const MAX_RAW_IMAGE_DECODE_BYTES = 30 * 1024 * 1024;
+const CLIENT_PHOTO_MAX_EDGE = 1920;
+const CLIENT_PHOTO_QUALITY = 0.86;
 /** A larger phone original is accepted only to be converted; the stored file stays within 50 MB. */
 const MAX_VIDEO_SIZE = MAX_VIDEO_ORIGINAL_BYTES;
 const VIDEO_URL_PATTERN = /\.(mp4|webm|ogg|mov)(?:[?#]|$)/i;
@@ -77,22 +81,23 @@ async function convertHeicToJpeg(file: File): Promise<File | null> {
   }
 }
 
-/** Re-draw a GIF/AVIF as WebP via canvas. Returns null when the browser can't decode it. */
+/** Re-draw a GIF/AVIF as WebP via canvas (clamped to 1920px). Returns null when the browser can't decode it. */
 async function convertToWebp(file: File): Promise<File | null> {
+  let bitmap: ImageBitmap | null = null;
+  const canvas = document.createElement("canvas");
   try {
-    const bitmap = await createImageBitmap(file);
-    const canvas = document.createElement("canvas");
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
+    bitmap = await createImageBitmap(file);
+    const longest = Math.max(bitmap.width, bitmap.height);
+    const scale = longest > CLIENT_PHOTO_MAX_EDGE ? CLIENT_PHOTO_MAX_EDGE / longest : 1;
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
     const context = canvas.getContext("2d");
     if (!context) {
-      bitmap.close();
       return null;
     }
-    context.drawImage(bitmap, 0, 0);
-    bitmap.close();
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, "image/webp", 0.9)
+      canvas.toBlob(resolve, "image/webp", 0.88)
     );
     if (!blob || blob.type !== "image/webp") return null;
     const baseName = file.name.replace(/\.[^.]+$/, "") || file.name;
@@ -102,6 +107,10 @@ async function convertToWebp(file: File): Promise<File | null> {
     });
   } catch {
     return null;
+  } finally {
+    bitmap?.close();
+    canvas.width = 0;
+    canvas.height = 0;
   }
 }
 
@@ -394,10 +403,38 @@ export function MediaUpload({
           continue;
         }
 
-        // Check size
         const isVideo = VIDEO_TYPES.includes(file.type);
-        const maxSize = isVideo ? MAX_VIDEO_SIZE : MAX_IMAGE_SIZE;
-        if (file.size > maxSize) {
+        const namedFile = normalizeFileName(file);
+        let preparedImage: File = namedFile;
+        let alreadyInMemory = false;
+
+        // Shrink large phone camera photos (12-48 MP JPEG/PNG/WebP) client-side
+        // before the 5 MB limit check so modern Android/iPhone photos upload ~10x
+        // faster and never fail size limits unnecessarily. Falls back cleanly to
+        // the original file when decoding is unavailable.
+        if (
+          !isVideo &&
+          !HEIC_TYPES.has(namedFile.type) &&
+          !WEBP_CONVERT_TYPES.has(namedFile.type) &&
+          namedFile.size <= MAX_RAW_IMAGE_DECODE_BYTES
+        ) {
+          const resized = await resizeImageClient(namedFile, {
+            maxEdge: CLIENT_PHOTO_MAX_EDGE,
+            quality: CLIENT_PHOTO_QUALITY,
+            maxRawBytes: MAX_RAW_IMAGE_DECODE_BYTES,
+          });
+          preparedImage = resized.file;
+          alreadyInMemory = resized.resized;
+        }
+
+        // Check size (after client downscale for resizable photos; HEIC/GIF/AVIF
+        // enforce the 5 MB limit after conversion below).
+        const maxSize = isVideo
+          ? MAX_VIDEO_SIZE
+          : HEIC_TYPES.has(preparedImage.type)
+            ? MAX_RAW_IMAGE_DECODE_BYTES
+            : MAX_IMAGE_SIZE;
+        if (preparedImage.size > maxSize) {
           rejectFile(
             "File too large",
             `"${file.name}" exceeds the ${isVideo ? "300 MB video" : "5 MB image"} limit.`
@@ -406,16 +443,22 @@ export function MediaUpload({
         }
 
         // Read file into a stable in-memory copy so Android scoped-storage
-        // can't revoke the handle later, and normalize extensionless filenames.
-        const stable = await stabiliseFile(normalizeFileName(file));
-        if (!stable) {
-          rejectFile(
-            "Could not read file",
-            `"${file.name}" is no longer accessible. Please re-select it.`
-          );
-          continue;
+        // can't revoke the handle later. Skip duplicating when canvas resize
+        // already produced a fresh in-memory File.
+        let normalized: File;
+        if (alreadyInMemory) {
+          normalized = preparedImage;
+        } else {
+          const stable = await stabiliseFile(preparedImage);
+          if (!stable) {
+            rejectFile(
+              "Could not read file",
+              `"${file.name}" is no longer accessible. Please re-select it.`
+            );
+            continue;
+          }
+          normalized = stable;
         }
-        let normalized = stable;
 
         // The phone check of the video length rule; the server checks again.
         if (isVideo) {
@@ -450,7 +493,8 @@ export function MediaUpload({
           }
         }
 
-        // Convert HEIC/HEIF → JPEG client-side (iOS camera default format)
+        // Convert HEIC/HEIF → JPEG client-side (iOS camera default format), then
+        // downscale to 1920px so 12-48 MP iPhone HEICs never exceed 5 MB.
         if (HEIC_TYPES.has(normalized.type)) {
           const converted = await convertHeicToJpeg(normalized);
           if (!converted) {
@@ -460,15 +504,20 @@ export function MediaUpload({
             );
             continue;
           }
-          // Re-check size after HEIC→JPEG conversion (JPEG is usually larger)
-          if (converted.size > MAX_IMAGE_SIZE) {
+          const resizedHeic = await resizeImageClient(converted, {
+            maxEdge: CLIENT_PHOTO_MAX_EDGE,
+            quality: CLIENT_PHOTO_QUALITY,
+            maxRawBytes: MAX_RAW_IMAGE_DECODE_BYTES,
+          });
+          // Re-check size after HEIC→JPEG conversion and resize
+          if (resizedHeic.file.size > MAX_IMAGE_SIZE) {
             rejectFile(
               "File too large",
               `"${file.name}" exceeds the 5 MB image limit after conversion.`
             );
             continue;
           }
-          normalized = converted;
+          normalized = resizedHeic.file;
         }
 
         if (WEBP_CONVERT_TYPES.has(normalized.type)) {

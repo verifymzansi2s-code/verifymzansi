@@ -93,3 +93,50 @@ it("a tap pauses, and the next tap plays", async () => {
   });
   expect(paused).toBe(false);
 });
+
+it("measures the still image directly without spawning duplicate window.Image probes", async () => {
+  const imageCtor = vi.fn();
+  const OriginalImage = window.Image;
+  Object.defineProperty(window, "Image", {
+    configurable: true,
+    writable: true,
+    value: imageCtor,
+  });
+  try {
+    const posterSlide = {
+      ...slide,
+      media: [
+        {
+          kind: "video",
+          url: "https://example.com/clip.mp4",
+          poster: "/api/media/serve/media/00000000-0000-4000-8000-000000000123.jpg",
+        },
+      ],
+    } as unknown as FeedSlide;
+    await act(async () => {
+      render(
+        <VideoModeMedia
+          slide={posterSlide}
+          active
+          mediaIndex={0}
+          muted
+          held={false}
+          constrained={false}
+          analytics={false}
+          ignoreTap={() => false}
+          onPlayingChange={vi.fn()}
+          onUserPause={vi.fn()}
+          onSoundBlocked={vi.fn()}
+        />
+      );
+    });
+    expect(imageCtor).not.toHaveBeenCalled();
+    expect(document.querySelector("img[data-vm-active-photo]")).toBeInTheDocument();
+  } finally {
+    Object.defineProperty(window, "Image", {
+      configurable: true,
+      writable: true,
+      value: OriginalImage,
+    });
+  }
+});

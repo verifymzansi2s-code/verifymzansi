@@ -25,6 +25,7 @@ import type {
   LinkedBusinessRecord,
   PromotionDetailRecord,
 } from "@/components/listings/promotion-detail-content";
+import { withPublicEdgeDataCache } from "../cache/public-ssr-data-cache";
 import { createLogger } from "../utils/logger";
 import { isPlaywrightTestMode } from "../supabase/playwright-mode";
 import { readFoundationProgrammeShowcases } from "./organisation-sponsorships";
@@ -37,29 +38,39 @@ const log = createLogger("HomePublicPosts");
 /** Public identities only; deduplicate the home strip/section within a render
  * and bound concurrent detail reads while retaining the approved directory order. */
 export const restoredOrganisationDirectory = cache(async () => {
-  const api = foundationServerPublicApi();
-  const entries = await readFoundationOrganisationDirectory(api);
-  // One read: the directory carries each organisation's id and programmes.
-  if (entries.every((entry) => entry.id && entry.programmes))
-    return entries.map((entry) => ({ ...entry, id: entry.id!, programmes: entry.programmes! }));
-  const rows = [];
-  for (let offset = 0; offset < entries.length; offset += 8) {
-    const batch = await Promise.all(
-      entries.slice(offset, offset + 8).map(async (entry) => {
-        const detail = await readFoundationPublicOrganisation(api, { slug: entry.slug });
-        return detail ? { ...entry, ...detail } : null;
-      })
-    );
-    rows.push(...batch.filter((row) => row !== null));
-  }
-  return rows;
+  return withPublicEdgeDataCache(
+    "organisations:directory",
+    async () => {
+      const api = foundationServerPublicApi();
+      const entries = await readFoundationOrganisationDirectory(api);
+      // One read: the directory carries each organisation's id and programmes.
+      if (entries.every((entry) => entry.id && entry.programmes))
+        return entries.map((entry) => ({ ...entry, id: entry.id!, programmes: entry.programmes! }));
+      const rows = [];
+      for (let offset = 0; offset < entries.length; offset += 8) {
+        const batch = await Promise.all(
+          entries.slice(offset, offset + 8).map(async (entry) => {
+            const detail = await readFoundationPublicOrganisation(api, { slug: entry.slug });
+            return detail ? { ...entry, ...detail } : null;
+          })
+        );
+        rows.push(...batch.filter((row) => row !== null));
+      }
+      return rows;
+    },
+    { ttlSeconds: 60, shouldCache: (rows) => rows.length > 0 }
+  );
 });
 
 export async function restoredProgrammeShowcases(
   placement: "home" | "business" | "tourism" | "market"
 ) {
   try {
-    return await readFoundationProgrammeShowcases(foundationServerPublicApi(), { placement });
+    return await withPublicEdgeDataCache(
+      `programmes:${placement}`,
+      () => readFoundationProgrammeShowcases(foundationServerPublicApi(), { placement }),
+      { ttlSeconds: 60, shouldCache: (rows) => rows.length > 0 }
+    );
   } catch (error) {
     log.warn("Programme showcase unavailable", {
       placement,
@@ -105,10 +116,24 @@ export async function restoredHomeCollection(
   const params = new URLSearchParams({ limit: String(stable ? limit : HOME_POOL_SIZE) });
   if (tourism) params.set("category", "tourism_hospitality");
   try {
-    const { rows } = await readRestoredCollection(foundationServerPublicApi(), collection, params, {
-      withStickers: false,
-      withEngagement: false,
-    });
+    const rows = stable
+      ? (
+          await readRestoredCollection(foundationServerPublicApi(), collection, params, {
+            withStickers: false,
+            withEngagement: false,
+          })
+        ).rows
+      : await withPublicEdgeDataCache(
+          `home-pool:${key}`,
+          async () =>
+            (
+              await readRestoredCollection(foundationServerPublicApi(), collection, params, {
+                withStickers: false,
+                withEngagement: false,
+              })
+            ).rows,
+          { ttlSeconds: 60, shouldCache: (items) => items.length > 0 }
+        );
     if (stable) return { data: rows, error: null };
     homePools.set(key, { at: Date.now(), rows });
     return { data: equalTurns(rows, limit), error: null };
@@ -142,10 +167,13 @@ const details = new Map<string, { at: number; post: PublicDetail }>();
 async function rememberedPublicDetail(id: string, withEngagement: boolean) {
   const read = () => readRestoredPublicDetail(foundationServerPublicApi(), id, { withEngagement });
   if (isPlaywrightTestMode()) return read();
-  const key = `${withEngagement ? "totals" : "plain"}|${id}`;
+  const key = `${withEngagement ? "totals" : "plain"}|${id.toLowerCase()}`;
   const kept = details.get(key);
   if (kept && Date.now() - kept.at < DETAIL_MS) return structuredClone(kept.post);
-  const post = await read();
+  const post = await withPublicEdgeDataCache(`public-detail:${key}`, read, {
+    ttlSeconds: 30,
+    shouldCache: (value) => value !== null,
+  });
   details.delete(key);
   if (post) {
     details.set(key, { at: Date.now(), post: structuredClone(post) });

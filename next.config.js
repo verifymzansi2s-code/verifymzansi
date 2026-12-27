@@ -140,10 +140,13 @@ const nextConfig = {
     // at their own URL. Nothing is resized on the fly.
     loader: "custom",
     loaderFile: "./src/lib/image-loader.ts",
-    // Only the 400/800/1600px media variants can differ and local assets are
-    // not resized, so extra widths only repeat the same file in every srcset.
-    deviceSizes: [400, 800, 1600],
-    imageSizes: [128, 256],
+    // Live-backend photos have one canonical 800px WebP variant (photo-variants.ts)
+    // and local static assets are not resized on the fly. Keeping a single 800w
+    // descriptor avoids emitting 5 duplicate URLs in every srcset, prevents
+    // collapsed intrinsic-density math on small thumbnails, and avoids duplicate
+    // query-string fetches for static icons/logos.
+    deviceSizes: [800],
+    imageSizes: [],
     remotePatterns: [
       {
         protocol: "https",
@@ -289,6 +292,15 @@ const nextConfig = {
           {
             key: "Cache-Control",
             value: "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400",
+          },
+        ],
+      },
+      {
+        source: "/icons/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=604800, s-maxage=604800, stale-while-revalidate=86400",
           },
         ],
       },
