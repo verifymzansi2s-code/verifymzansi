@@ -10,6 +10,7 @@ WORKDIR /app
 FROM base AS deps
 COPY package.json pnpm-lock.yaml .npmrc ./
 COPY patches ./patches
+COPY scripts/install-git-hooks.mjs ./scripts/
 RUN pnpm install --frozen-lockfile
 
 # ── Development ──────────────────────────────────────────
