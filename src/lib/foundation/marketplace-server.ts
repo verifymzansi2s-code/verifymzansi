@@ -234,6 +234,7 @@ async function cachedPublicSeen(id: string) {
   try {
     return await withPublicEdgeDataCache(`public-seen:${id.toLowerCase()}`, load, {
       ttlSeconds: 30,
+      shouldCache: () => true,
     });
   } catch {
     return null;
@@ -253,7 +254,7 @@ async function cachedPublicStickers(id: string, withExpiry = false) {
   return withPublicEdgeDataCache(
     `public-stickers:${withExpiry ? "expiry" : "plain"}|${id.toLowerCase()}`,
     load,
-    { ttlSeconds: 30 }
+    { ttlSeconds: 30, shouldCache: () => true }
   );
 }
 
@@ -296,14 +297,19 @@ export const restoredBusinessDetail = cache(async (id: string) => {
  * The storefront a public business or listing belongs to (item 17b), or null
  * when the read fails, so the page renders as without a storefront.
  */
+const loadPublicStorefront = cache(async (id: string) => {
+  const load = () => readFoundationStorefront(foundationServerPublicApi(), id);
+  if (isPlaywrightTestMode()) return load();
+  return withPublicEdgeDataCache(`public-storefront:${id.toLowerCase()}`, load, {
+    ttlSeconds: 30,
+    shouldCache: () => true,
+  });
+});
+
 export const restoredStorefront = cache(async (id: string) => {
   if (!z.uuid().safeParse(id).success) return null;
-  const load = () => readFoundationStorefront(foundationServerPublicApi(), id);
   try {
-    if (isPlaywrightTestMode()) return await load();
-    return await withPublicEdgeDataCache(`public-storefront:${id.toLowerCase()}`, load, {
-      ttlSeconds: 30,
-    });
+    return await loadPublicStorefront(id);
   } catch (error) {
     log.warn("Storefront unavailable", {
       error: error instanceof Error ? error.message : "Unknown error",
@@ -320,7 +326,7 @@ export const restoredStorefront = cache(async (id: string) => {
 export async function restoredStorefrontSeller(id: string) {
   if (!z.uuid().safeParse(id).success) return null;
   const load = async () => {
-    const storefront = await restoredStorefront(id);
+    const storefront = await loadPublicStorefront(id);
     if (!storefront) return null;
     const api = foundationServerPublicApi();
     const [sticker, card] = await Promise.all([
@@ -341,10 +347,18 @@ export async function restoredStorefrontSeller(id: string) {
       cipcCheckedAt: stickerText(stickerObj?.cipc_verified_at),
     };
   };
-  if (isPlaywrightTestMode()) return load();
-  return withPublicEdgeDataCache(`public-storefront-seller:${id.toLowerCase()}`, load, {
-    ttlSeconds: 30,
-  });
+  try {
+    if (isPlaywrightTestMode()) return await load();
+    return await withPublicEdgeDataCache(`public-storefront-seller:${id.toLowerCase()}`, load, {
+      ttlSeconds: 30,
+      shouldCache: () => true,
+    });
+  } catch (error) {
+    log.warn("Storefront unavailable", {
+      error: error instanceof Error ? error.message : "Unknown error",
+    });
+    return null;
+  }
 }
 
 /** The first page of a storefront's cards, newest first; null when it fails. */
