@@ -228,4 +228,70 @@ describe("fetchWithRetry", () => {
     expect(fetcher.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
     expect(fetch).not.toHaveBeenCalled();
   });
+
+  describe("when the phone loses its connection", () => {
+    const connection = (onLine: boolean) =>
+      vi.spyOn(navigator, "onLine", "get").mockReturnValue(onLine);
+    const start = (waitMs?: number, signal?: AbortSignal) => {
+      const promise = fetchWithRetry(
+        "/api/test",
+        { signal },
+        undefined,
+        undefined,
+        undefined,
+        waitMs
+      );
+      promise.catch(() => {});
+      return promise;
+    };
+
+    it("keeps its retries until the connection returns", async () => {
+      const mockResponse = new Response("ok", { status: 200 });
+      vi.mocked(fetch)
+        .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+        .mockResolvedValueOnce(mockResponse);
+      connection(false);
+
+      const promise = start(60_000);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(fetch).toHaveBeenCalledTimes(1);
+
+      connection(true);
+      window.dispatchEvent(new Event("online"));
+      expect(await promise).toBe(mockResponse);
+      expect(fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it("tries again and fails when the connection stays away", async () => {
+      vi.mocked(fetch).mockRejectedValue(new TypeError("Failed to fetch"));
+      connection(false);
+
+      const promise = start(60_000);
+      await vi.advanceTimersByTimeAsync(121_800);
+      await expect(promise).rejects.toThrow("Failed to fetch");
+      expect(fetch).toHaveBeenCalledTimes(3);
+    });
+
+    it("stops waiting when the caller cancels", async () => {
+      vi.mocked(fetch).mockRejectedValue(new TypeError("Failed to fetch"));
+      connection(false);
+      const controller = new AbortController();
+
+      const promise = start(60_000, controller.signal);
+      await vi.advanceTimersByTimeAsync(5_000);
+      controller.abort(new Error("cancelled"));
+      await expect(promise).rejects.toThrow("cancelled");
+      expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not wait unless asked to", async () => {
+      vi.mocked(fetch).mockRejectedValue(new TypeError("Failed to fetch"));
+      connection(false);
+
+      const promise = start();
+      await vi.advanceTimersByTimeAsync(1_800);
+      await expect(promise).rejects.toThrow("Failed to fetch");
+      expect(fetch).toHaveBeenCalledTimes(3);
+    });
+  });
 });
