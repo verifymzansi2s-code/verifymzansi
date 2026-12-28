@@ -18448,6 +18448,11 @@
   ],
   "notLimits": [
     {
+      "file": "database/foundation/current/functions/internal/posting_permission_key.sql",
+      "contains": "where length(plain.t)>100000",
+      "reason": "keeps the reading of a post's texts short; the table holds at most 65536 bytes, so no text that a form can send comes near it, and scripts/test-foundation-posting-route-gate.mjs checks it"
+    },
+    {
       "file": "database/foundation/current/functions/internal/get_staff_growth_overview.sql",
       "contains": "order by x.n desc,l.post_id limit 5",
       "reason": "the five most viewed and most liked posts shown on the admin Home; a short list for display, not a limit on members"
