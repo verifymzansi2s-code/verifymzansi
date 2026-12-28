@@ -30,7 +30,7 @@ const log = createLogger("VideoCopiesRoute");
  * (no other job's secret is accepted here; without it every call is refused):
  * - POST {"action":"claim","limit":1}: a video to copy;
  * - POST {"action":"health"}: the copies health count, with an ALERT log line
- *   when videos wait (the Worker asks once an hour, first in its run);
+ *   when videos wait (the Worker asks every 15 minutes, first in its run);
  * - POST {"action":"moves"}: moves the videos of taken-down posts to the
  *   private bucket, and back once their hold is released (each run, before
  *   the claim);

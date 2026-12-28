@@ -48,8 +48,6 @@ const LIGHT_SHORT_SIDE = 540;
 /** A copy must last at least this share of its video (a size cap can cut one short). */
 const MIN_LENGTH_SHARE = 0.95;
 const PURGE_TIMEOUT_MS = 15_000;
-/** The owner's recovery step once the job is fixed: fresh tries for videos that gave up. */
-const REQUEUE = "select api.requeue_video_copies();";
 
 const claimedJob = z.strictObject({
   object_id: z.uuid(),
@@ -122,7 +120,7 @@ async function purgeKeys(keys: string[], environment: NodeJS.ProcessEnv, require
   }
 }
 
-/** Claims up to `limit` videos that have no copies yet (newest first). */
+/** Claims up to `limit` videos that have no copies yet (held videos first, then the longest waiting). */
 export async function claimVideoCopyJobs(
   service: FoundationServiceApi,
   limit: number
@@ -370,7 +368,9 @@ export async function finishVideoCopies(
   if (recorded.error) throw new Error("Video copies could not be recorded");
   const result = finished.parse(recorded.data);
   if (result.status === "gave_up")
-    log.error(`ALERT video copies gave up after 3 attempts; recovery: ${REQUEUE}`, {
+    // One video at a time: RUNBOOK, Videos waiting or failed.
+    log.error("ALERT video copies gave up after 3 attempts", {
+      recovery: `select api.requeue_video_copy('${job.objectId}');`,
       alert: "video_copies_gave_up",
       objectId: job.objectId,
     });
@@ -389,19 +389,26 @@ export async function finishVideoCopies(
 
 /**
  * Logs an alert (picked up by Workers Logs alerts) when posted videos are
- * still without copies an hour after upload, or gave up after their last
- * try. Called by the copies job once an hour; never fails the job.
+ * still without copies (a held one 15 minutes after upload, any other an hour),
+ * or gave up after their last try, and emails staff once a day. Called by the
+ * copies job every 15 minutes; never fails the job.
  */
 export async function checkVideoCopiesHealth(service: FoundationServiceApi) {
   try {
     const answered = await service.rpc("video_copies_health", {});
     if (answered.error) throw new Error("Video copies health could not be read");
     const counts = health.parse(answered.data);
-    if (counts.waiting > 0 || counts.gave_up > 0)
-      log.error(`ALERT posted videos without copies; recovery: ${REQUEUE}`, {
+    if (counts.waiting > 0 || counts.gave_up > 0) {
+      log.error("ALERT posted videos without copies; see RUNBOOK, Videos waiting or failed", {
         alert: "video_copies_behind",
         ...counts,
       });
+      const [alerts, sender] = await Promise.all([
+        import("../monitoring/cost-alerts"),
+        import("../services/email"),
+      ]);
+      await alerts.noteVideosBehind(counts, new Date(), sender.sendStaffOperationsEmail);
+    }
     return counts;
   } catch {
     log.warn("Video copies health not checked");

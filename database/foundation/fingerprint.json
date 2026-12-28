@@ -42,8 +42,8 @@
     "Reference data is not fingerprinted. candidate.sql seeds posting-terms version posting-v2, which production does not hold: production has posting-v1 and posting-v3 (current since 20261109173012_posting_terms_v3.sql), and posting-v4 once 20261112122001_publish_posting_terms_v4.sql is applied (current from 20261112173841_switch_posting_terms_v4.sql).",
     "schema_grants: production has 8 items (d397fed9c8bd9d4fc50ebdd777899d93) and the replay 7 (categories below). The extra production item is `internal supabase_auth_admin:USAGE`, which Supabase grants when the Auth \"Before user created\" hook is switched on; no repository file creates it (see replay/hosted-auth-hook-grants.sql)."
   ],
-  "updateCount": 188,
-  "lastUpdate": "20261228021000_public_browse_and_showroom_scaling.sql",
+  "updateCount": 189,
+  "lastUpdate": "20261228211500_video_queue_order.sql",
   "categories": {
     "column_grants": {
       "items": 10,
@@ -62,20 +62,20 @@
       "fingerprint": "821f7d069c595c075754fad9309136ac"
     },
     "function_bodies": {
-      "items": 1368,
-      "fingerprint": "6e14b8a375a05c7cc637eea70a84094c"
+      "items": 1370,
+      "fingerprint": "2aab85c9508a256b2e0ac98d953f156c"
     },
     "function_grants": {
-      "items": 980,
-      "fingerprint": "5ffd12ca60ed482b59253751621e661d"
+      "items": 982,
+      "fingerprint": "51c89a06fffd82c9d59c5409d4595707"
     },
     "function_metadata": {
-      "items": 1368,
-      "fingerprint": "010add6dc85ffb3af5a4ca15070e8378"
+      "items": 1370,
+      "fingerprint": "52009a25c5a44e87978e032139d059f9"
     },
     "indexes": {
-      "items": 693,
-      "fingerprint": "569cdff01217e78fc57dbf7f69f4e644"
+      "items": 694,
+      "fingerprint": "47e0e8d652042d4f6b9908c23dc9b56b"
     },
     "policies": {
       "items": 4,

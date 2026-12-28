@@ -23,7 +23,9 @@ import { createLogger } from "@/lib/utils/logger";
  * - 4,000 photo transformations are counted in a UTC month (5,000 are included
  *   in the plan, the rest are billed), and again at 80% of the site's own
  *   monthly budget, from the month's counter (../media/images-allowance.ts);
- * - Supabase Auth refuses an email because of its hourly total.
+ * - Supabase Auth refuses an email because of its hourly total;
+ * - posted videos wait too long for the video copies job, or failed (once a
+ *   day; an operations alert that shares the same once-a-day memory).
  *
  * Checked only where the count changes, and only once it has reached the
  * threshold: below it nothing is read or written. Once per day (emails) or
@@ -44,7 +46,16 @@ const RAISED_TTL_SECONDS = 40 * 24 * 60 * 60;
 const log = createLogger("CostAlerts");
 const raisedHere = new Set<string>();
 
-type CostAlert = { key: string; subject: string; title: string; intro: string; used: string };
+type CostAlert = {
+  key: string;
+  subject: string;
+  title: string;
+  intro: string;
+  used: string;
+  /** Where the steps are and why it was sent, when it is not about a cost. */
+  closing?: string;
+  reason?: string;
+};
 
 async function raiseOnce(alert: CostAlert, send: SendStaffEmail): Promise<boolean> {
   if (raisedHere.has(alert.key)) return false;
@@ -75,8 +86,8 @@ async function raiseOnce(alert: CostAlert, send: SendStaffEmail): Promise<boolea
       title: alert.title,
       intro: alert.intro,
       sections: [{ rows: [["Used", alert.used]] }],
-      closing: "See docs/RUNBOOK.md, Free-plan cost alerts.",
-      reason: "VerifyMzansi sends free-plan cost alerts to the support address.",
+      closing: alert.closing ?? "See docs/RUNBOOK.md, Free-plan cost alerts.",
+      reason: alert.reason ?? "VerifyMzansi sends free-plan cost alerts to the support address.",
       tone: "warning",
     });
     if (!sent.success && !sent.outcomeUnknown) log.error("Cost alert email not sent", alert);
@@ -157,6 +168,29 @@ export async function noteSignInEmailLimit(now: Date, send: SendStaffEmail): Pro
       intro:
         "Supabase sent no email to at least one person who signed up, asked for a new confirmation link or asked to reset a password, because the hourly limit of emails was reached. They were told to try again. If this happens often, raise the limit in Supabase, Authentication, Rate limits, within what the email provider allows.",
       used: "the whole hourly limit",
+    },
+    send
+  );
+}
+
+/** The video copies job is behind (../foundation/video-copy-jobs.ts): sellers
+ * wait for their posts, or a video gave up. True when this call raised the
+ * day's alert. */
+export async function noteVideosBehind(
+  counts: { waiting: number; gave_up: number },
+  now: Date,
+  send: SendStaffEmail
+): Promise<boolean> {
+  if (counts.waiting === 0 && counts.gave_up === 0) return false;
+  return raiseOnce(
+    {
+      key: `cost-alert/videos-behind/${now.toISOString().slice(0, 10)}`,
+      subject: `VerifyMzansi: ${counts.waiting + counts.gave_up} posted videos need attention`,
+      title: "Posted videos are waiting too long",
+      intro: `${counts.waiting} posted videos still wait for processing (a post held for its video for over 15 minutes, any other for over an hour) and ${counts.gave_up} failed after 3 tries. A post held for its video cannot be approved until it is processed.`,
+      used: `${counts.waiting} waiting, ${counts.gave_up} failed`,
+      closing: "See docs/RUNBOOK.md, Videos waiting or failed.",
+      reason: "VerifyMzansi tells the support address when posted videos wait too long.",
     },
     send
   );

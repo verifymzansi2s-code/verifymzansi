@@ -5,7 +5,7 @@ import worker, { VideoCopier } from "../../workers/video-copies";
 const objectId = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const claimUuid = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
 /** Not a minute of the hour's first run, so no health check is sent. */
-const scheduledTime = Date.UTC(2026, 11, 2, 10, 30);
+const scheduledTime = Date.UTC(2026, 11, 2, 10, 31);
 
 type Answer = (init: RequestInit) => Response;
 let jobs: unknown[];
@@ -32,7 +32,6 @@ const copier = {
   fetch: vi.fn(async (url: string, _init?: RequestInit) => {
     const { pathname, searchParams } = new URL(url);
     if (pathname === "/budget") return budgetAnswer();
-    if (pathname === "/usage") return Response.json({ recorded: true });
     return containerAnswer(searchParams.get("mode")!);
   }),
 };
@@ -52,7 +51,7 @@ function finished() {
 }
 /** How many copies were sent to the app so far. */
 const stores = () => app.mock.calls.filter(([, init]) => init?.method === "PUT").length;
-const run = () => worker.scheduled!({ cron: "*/5 * * * *", scheduledTime }, env, {} as never);
+const run = () => worker.scheduled!({ cron: "* * * * *", scheduledTime }, env, {} as never);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -215,6 +214,20 @@ describe("video copies Worker", () => {
   });
 });
 
+describe("video copies health check", () => {
+  it("asks every 15 minutes", async () => {
+    jobs = [];
+    const hour = Date.UTC(2026, 11, 2, 14, 0);
+    for (const minutes of [0, 1, 14, 15, 16, 30, 45, 59])
+      await worker.scheduled!(
+        { cron: "* * * * *", scheduledTime: hour + minutes * 60_000 },
+        env,
+        {} as never
+      );
+    expect(actions().filter((action) => action === "health")).toHaveLength(4);
+  });
+});
+
 describe("video copies heartbeat", () => {
   const heartbeatUrl = "https://heartbeat.example.invalid/ping/synthetic-heartbeat-token";
   const runWith = (cron: string) =>
@@ -230,7 +243,7 @@ describe("video copies heartbeat", () => {
     vi.stubGlobal("fetch", ping);
     await run();
     expect(ping).not.toHaveBeenCalled();
-    await runWith("*/5 * * * *");
+    await runWith("* * * * *");
     expect(ping).toHaveBeenCalledExactlyOnceWith(
       heartbeatUrl,
       expect.objectContaining({ method: "GET", redirect: "manual" })
@@ -245,7 +258,7 @@ describe("video copies heartbeat", () => {
     vi.stubGlobal("fetch", ping);
     app.mockImplementationOnce(async () => movesAnswer());
     app.mockImplementationOnce(async () => new Response("", { status: 503 }));
-    await expect(runWith("*/5 * * * *")).rejects.toThrow("App claim answered HTTP 503");
+    await expect(runWith("* * * * *")).rejects.toThrow("App claim answered HTTP 503");
     expect(ping).not.toHaveBeenCalled();
   });
 
@@ -253,7 +266,7 @@ describe("video copies heartbeat", () => {
     const ping = vi.fn().mockResolvedValue(new Response("OK"));
     vi.stubGlobal("fetch", ping);
     finishAnswer = () => new Response("", { status: 503 });
-    await expect(runWith("*/5 * * * *")).rejects.toThrow("App finish answered HTTP 503");
+    await expect(runWith("* * * * *")).rejects.toThrow("App finish answered HTTP 503");
     expect(ping).not.toHaveBeenCalled();
   });
 
@@ -266,7 +279,7 @@ describe("video copies heartbeat", () => {
     const ping = vi.fn().mockResolvedValue(new Response("OK"));
     vi.stubGlobal("fetch", ping);
     containerAnswer = answer;
-    await runWith("*/5 * * * *");
+    await runWith("* * * * *");
     expect(finished().outcome).toBe(outcome);
     expect(ping).toHaveBeenCalledOnce();
   });
@@ -301,7 +314,7 @@ describe("video copies heartbeat", () => {
       "fetch",
       vi.fn(() => Promise.reject(new TypeError(`fetch failed for ${heartbeatUrl}`)))
     );
-    await expect(runWith("*/5 * * * *")).resolves.toBeUndefined();
+    await expect(runWith("* * * * *")).resolves.toBeUndefined();
     const logged = JSON.stringify([warn.mock.calls, vi.mocked(console.error).mock.calls]);
     expect(warn).toHaveBeenCalled();
     expect(logged).not.toContain("synthetic-heartbeat-token");
@@ -337,39 +350,90 @@ describe("video copies monthly budget", () => {
     };
   }
   const ask = (copier: VideoCopier) => copier.fetch(new Request("http://copier/budget"));
-  const add = (copier: VideoCopier, seconds: number) =>
-    copier.fetch(
-      new Request("http://copier/usage", { method: "POST", body: JSON.stringify({ seconds }) })
-    );
+  const minute = 60_000;
+  const start = Date.UTC(2026, 11, 5, 12);
+  /** A copier whose conversions take `took` ms of the fake clock. */
+  function working(took: () => number) {
+    const store = storage();
+    const container = {
+      running: true,
+      start: vi.fn(),
+      setInactivityTimeout: vi.fn(async () => {}),
+      getTcpPort: () => ({
+        fetch: async (input: string) => {
+          if (!String(input).endsWith("/health")) vi.setSystemTime(Date.now() + took());
+          return new Response("ok");
+        },
+      }),
+    };
+    return { store, container, copier: new VideoCopier({ storage: store, container } as never) };
+  }
+  const convert = (copier: VideoCopier) =>
+    copier.fetch(new Request("http://copier/convert?mode=light", { method: "POST", body: "x" }));
+  const seconds = async (copier: VideoCopier) =>
+    ((await (await ask(copier)).json()) as { seconds: number }).seconds;
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(start);
+  });
   afterEach(() => vi.useRealTimers());
 
-  it("counts each job's running time plus the 2 minutes the instance stays up", async () => {
-    await run();
-    const usage = copier.fetch.mock.calls.find(([url]) => new URL(url).pathname === "/usage");
-    const { seconds } = JSON.parse(String(usage?.[1]?.body)) as { seconds: number };
-    expect(seconds).toBeGreaterThanOrEqual(120);
-    expect(seconds).toBeLessThan(130);
-    // Asked before the claim; counted after the finish.
-    const order = copier.fetch.mock.calls.map(([url]) => new URL(url).pathname);
-    expect(order[0]).toBe("/budget");
-    expect(order.at(-1)).toBe("/usage");
+  it("counts a conversion plus the 2 minutes the instance stays up", async () => {
+    const { copier } = working(() => 3 * minute);
+    await convert(copier);
+    expect(await seconds(copier)).toBe(5 * 60);
   });
 
-  it("still counts a job whose finish failed", async () => {
-    finishAnswer = () => new Response("", { status: 503 });
-    await expect(run()).rejects.toThrow("App finish answered HTTP 503");
-    expect(copier.fetch.mock.calls.at(-1)?.[0]).toBe("http://copier/usage");
+  it("counts the idle minutes of conversions that follow each other once", async () => {
+    const { copier } = working(() => minute);
+    await convert(copier);
+    await convert(copier);
+    vi.setSystemTime(Date.now() + minute);
+    await convert(copier);
+    // Up from the first start to 2 minutes after the last end: 1+1+1+1+2.
+    expect(await seconds(copier)).toBe(6 * 60);
+    // Stopped in between: a new start is counted on its own.
+    vi.setSystemTime(Date.now() + 30 * minute);
+    await convert(copier);
+    expect(await seconds(copier)).toBe(9 * 60);
+  });
+
+  it("still counts a conversion whose container failed", async () => {
+    const { copier, container } = working(() => minute);
+    container.setInactivityTimeout.mockRejectedValueOnce(new Error("gone"));
+    expect((await convert(copier)).status).toBe(503);
+    expect(await seconds(copier)).toBe(2 * 60);
+  });
+
+  it("starts nothing when the time cannot be counted", async () => {
+    const { copier, store, container } = working(() => minute);
+    store.put.mockRejectedValue(new Error("storage unavailable"));
+    expect((await convert(copier)).status).toBe(503);
+    expect(container.setInactivityTimeout).not.toHaveBeenCalled();
+  });
+
+  it("carries on from a count saved before counted time was kept", async () => {
+    const { copier, store } = working(() => minute);
+    store.saved.set("usage", { month: "2026-12", seconds: 600, alerted: false });
+    await convert(copier);
+    expect(await seconds(copier)).toBe(600 + 3 * 60);
+  });
+
+  it("counts minutes past midnight in the new month too, never less than it was up", async () => {
+    vi.setSystemTime(Date.UTC(2026, 11, 31, 23, 58));
+    const { copier } = working(() => minute);
+    await convert(copier); // counted to 00:01
+    vi.setSystemTime(Date.UTC(2027, 0, 1, 0, 0));
+    expect(await seconds(copier)).toBe(60);
+    await convert(copier); // up to 00:03
+    expect(await seconds(copier)).toBe(3 * 60);
   });
 
   it("reuses verified open budget across consecutive idle ticks to avoid unnecessary DO wakes", async () => {
     jobs = [];
     const t0 = Date.UTC(2026, 11, 2, 11, 10);
-    await worker.scheduled!({ cron: "*/5 * * * *", scheduledTime: t0 }, env, {} as never);
-    await worker.scheduled!(
-      { cron: "*/5 * * * *", scheduledTime: t0 + 5 * 60_000 },
-      env,
-      {} as never
-    );
+    await worker.scheduled!({ cron: "* * * * *", scheduledTime: t0 }, env, {} as never);
+    await worker.scheduled!({ cron: "* * * * *", scheduledTime: t0 + 60_000 }, env, {} as never);
     const budgetCalls = copier.fetch.mock.calls.filter(
       ([url]) => new URL(url).pathname === "/budget"
     );
@@ -390,16 +454,14 @@ describe("video copies monthly budget", () => {
     expect(actions()).toEqual(["moves"]);
   });
 
-  it("closes at about $20 of running time, alerts once that month, and opens next month", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(Date.UTC(2026, 11, 5, 12));
+  it("closes when a whole video no longer fits below about $20, alerts once that month, and opens next month", async () => {
     const store = storage();
     const copier = new VideoCopier({ storage: store } as never);
     expect(await (await ask(copier)).json()).toEqual({ open: true, seconds: 0 });
     // $20 at $0.000036 a second: 555,555 seconds (about 154 hours).
-    await add(copier, 555_554);
+    store.saved.set("usage", { month: "2026-12", seconds: 553_515, alerted: false });
     expect(await (await ask(copier)).json()).toMatchObject({ open: true });
-    await add(copier, 1);
+    store.saved.set("usage", { month: "2026-12", seconds: 555_555, alerted: false });
     expect(await (await ask(copier)).json()).toMatchObject({ open: false });
     expect(await (await ask(copier)).json()).toMatchObject({ open: false });
     const alerts = vi
@@ -411,10 +473,103 @@ describe("video copies monthly budget", () => {
     expect(await (await ask(copier)).json()).toEqual({ open: true, seconds: 0 });
   });
 
-  it("refuses a usage call without seconds and never starts the container for budget calls", async () => {
+  it("starts nothing that could pass the budget: the longest run must still fit", async () => {
+    const { copier, store, container } = working(() => 10 * minute);
+    container.running = false;
+    store.saved.set("usage", { month: "2026-12", seconds: 555_554, alerted: false });
+    expect(await (await ask(copier)).json()).toMatchObject({ open: false });
+    expect((await convert(copier)).status).toBe(503);
+    expect(container.start).not.toHaveBeenCalled();
+    expect(await seconds(copier)).toBe(555_554);
+  });
+
+  it("a video let through the budget check can finish all its copies inside it", async () => {
+    const took = [10 * minute, minute, 2 * minute];
+    const { copier, store } = working(() => took.shift()!);
+    // The last count that opens: two whole runs (17 minutes each) still fit.
+    store.saved.set("usage", { month: "2026-12", seconds: 555_555 - 2040, alerted: false });
+    expect(await (await ask(copier)).json()).toMatchObject({ open: true });
+    for (let copy = 0; copy < 3; copy++) expect((await convert(copier)).status).toBe(200);
+    expect(await seconds(copier)).toBe(555_555 - 2040 + 15 * 60);
+  });
+
+  it("keeps the whole reservation when the final count cannot be saved", async () => {
+    const { copier, store } = working(() => 10 * minute);
+    const save = store.put.getMockImplementation()!;
+    store.put.mockImplementationOnce(save).mockRejectedValueOnce(new Error("storage"));
+    expect((await convert(copier)).status).toBe(200);
+    // Never less than the 12 minutes it was up: the 17 set aside stay counted.
+    expect(await seconds(copier)).toBe(17 * 60);
+    // The next conversion settles the count again.
+    vi.setSystemTime(Date.now() + minute);
+    await convert(copier);
+    expect(await seconds(copier)).toBe(23 * 60);
+  });
+
+  it("keeps the reservation of a conversion that never came back", async () => {
+    const { copier, store } = working(() => 0);
+    let stuck = true;
+    const saved = store.saved;
+    const container = {
+      running: true,
+      start: vi.fn(),
+      setInactivityTimeout: vi.fn(async () => {}),
+      getTcpPort: () => ({
+        fetch: (input: string) =>
+          !String(input).endsWith("/health") && stuck
+            ? new Promise<Response>(() => {})
+            : Promise.resolve(new Response("ok")),
+      }),
+    };
+    void convert(new VideoCopier({ storage: store, container } as never));
+    await vi.waitFor(() => expect(saved.get("usage")).toMatchObject({ seconds: 17 * 60 }));
+    // The copier restarts; a later conversion adds only its own time.
+    stuck = false;
+    vi.setSystemTime(start + 60 * minute);
+    await convert(copier);
+    expect(await seconds(copier)).toBe(19 * 60);
+  });
+
+  it("two overlapping calls never give back each other's time", async () => {
+    const store = storage();
+    const release: (() => void)[] = [];
+    const container = {
+      running: true,
+      start: vi.fn(),
+      setInactivityTimeout: vi.fn(async () => {}),
+      getTcpPort: () => ({
+        fetch: (input: string) =>
+          String(input).endsWith("/health")
+            ? Promise.resolve(new Response("ok"))
+            : new Promise<Response>((done) => release.push(() => done(new Response("ok")))),
+      }),
+    };
+    const copier = new VideoCopier({ storage: store, container } as never);
+    const first = convert(copier);
+    await vi.waitFor(() => expect(release).toHaveLength(1));
+    vi.setSystemTime(start + minute);
+    const second = convert(copier);
+    await vi.waitFor(() => expect(release).toHaveLength(2));
+    vi.setSystemTime(start + 2 * minute);
+    release[1]!();
+    await second;
+    // The first still runs: its reservation (to minute 17) stays.
+    expect(await seconds(copier)).toBe(17 * 60);
+    vi.setSystemTime(start + 10 * minute);
+    release[0]!();
+    await first;
+    expect(await seconds(copier)).toBe(12 * 60);
+  });
+
+  it("starts nothing without storage to count in", async () => {
+    const container = { running: false, start: vi.fn() };
+    expect((await convert(new VideoCopier({ container } as never))).status).toBe(503);
+    expect(container.start).not.toHaveBeenCalled();
+  });
+
+  it("never starts the container for budget calls", async () => {
     const container = { running: false, start: vi.fn() };
     const copier = new VideoCopier({ storage: storage(), container } as never);
-    expect((await add(copier, 0)).status).toBe(400);
     expect((await ask(copier)).status).toBe(200);
     expect(container.start).not.toHaveBeenCalled();
   });

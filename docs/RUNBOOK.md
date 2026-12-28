@@ -1166,11 +1166,50 @@ commands in Git Bash, or use the PowerShell equivalents noted).
    | offload                  | `pnpm exec wrangler deployments list --config wrangler.offload.toml --env=""`  | `pnpm exec wrangler rollback <version-id> --config wrangler.offload.toml --env="" --message "Manual rollback to <sha>"`  |
    | video copies             | `pnpm exec wrangler deployments list --config wrangler.video-copies.toml`      | `pnpm exec wrangler rollback <version-id> --config wrangler.video-copies.toml --message "Manual rollback to <sha>"`      |
 
+   **The video converter's image does not roll back with its Worker.**
+   `wrangler rollback` returns only the Worker's code; the container keeps the
+   newest image. When `containers/video-copies/` changed in the bad release,
+   deploy that Worker again from the good commit instead: in a clean checkout of
+   it,
+   `pnpm exec wrangler deploy --config wrangler.video-copies.toml --containers-rollout=immediate`,
+   then check `pnpm exec wrangler containers list`. If the database update
+   `20261228211500_video_queue_order.sql` must also be undone, return this
+   Worker first.
+
 6. **Confirm and clean up.** `deployments list` shows every target version;
    `/api/health` answers `ok`; the site monitor is green. Revert the bad pull
    request on GitHub. When the revert's CI on `main` is green, re-enable the
    Deploy workflow and run it by hand (Actions → Deploy → Run workflow) so
    production matches `main` again.
+
+### Videos waiting or failed
+
+A staff email or the log line `ALERT posted videos without copies` says how many
+posted videos wait too long and how many failed after 3 tries.
+
+1. **Find the cause first.** Look in the `verifymzansi-video-copies` Worker logs
+   for `Video copy failed` and `ALERT video copies budget reached`. A used-up
+   budget needs no retry: the videos go on next month, or when the owner raises
+   it.
+2. **List the failed ones** (Supabase SQL editor; reads only, and needs the
+   owner's yes like any production SQL):
+
+   ```sql
+   select m.id, m.created_at, m.size_bytes, m.copy_given_back,
+     internal.video_is_held(m) as post_waits_for_it
+   from private.media_objects m
+   where m.kind = 'video' and m.state = 'ready' and m.copied_at is null
+     and m.copy_attempt >= 3 and m.withheld_at is null
+     and exists (select 1 from private.post_media pm where pm.object_id = m.id)
+   order by m.created_at;
+   ```
+
+3. **Try one again:** `select api.requeue_video_copy('<id>');`. It answers
+   `{"requeued": true}` once; anything that did not fail, is withheld or is in
+   no post stays as it is. Check that the video plays, then do the next.
+4. `select api.requeue_video_copies();` retries every failed video at once and
+   makes older converted videos again. Use it only when the cause was general
+   and is fixed: it can use up much of the month's budget.
 
 ### Live sign-in settings check
 
@@ -1499,8 +1538,8 @@ here alerts anyone until the owner does those steps.
   delayed or paused, so this is a backstop rather than the main alert.
 - **Timed Workers** (`verifymzansi-ops-jobs` every 5 minutes,
   `verifymzansi-payment-cleanup` every 10 minutes,
-  `verifymzansi-retention-cleanup` hourly, `verifymzansi-video-copies` every 5
-  minutes): when the app cannot finish a run, the scheduled handler fails, so
+  `verifymzansi-retention-cleanup` hourly, `verifymzansi-video-copies` every
+  minute): when the app cannot finish a run, the scheduled handler fails, so
   Cloudflare records the run as failed in the Worker's logs instead of logging
   an error and reporting success. After a successful scheduled run each Worker
   pings its own optional heartbeat URL. Authenticated manual runs do not ping,
@@ -1508,19 +1547,24 @@ here alerts anyone until the owner does those steps.
   proves only that its schedule fires and the app answers its claim and finish
   calls. A run fails only when the app cannot claim or finish a video; a copier
   outage (the container does not start, FFmpeg is broken, the app cannot store a
-  copy) still ends the claim and still pings. Videos left waiting show only in
-  the hourly app log line `ALERT posted videos without copies`
-  (`alert: video_copies_behind`), which emails nobody: check the app Worker's
-  logs for it. The video copies Worker also keeps a monthly container budget
-  (about $20: each job's running time plus the 2 minutes the instance stays up,
-  at $0.000036 a second, counted in the copier's own storage). Once it is
-  reached no video is claimed until the next UTC month (uploads still work;
-  videos wait un-copied and converted ones wait in review) and the Worker's log
-  shows one `ALERT video copies budget reached` (`alert: video_copies_budget`)
-  that month. The budget is a constant in `workers/video-copies.ts`;
-  Cloudflare's own usage notification (Billing, Notifications) is the backstop.
-  A tooling test (`scripts/worker-heartbeat-guard.test.mjs`) fails when a
-  `wrangler*.toml` with cron triggers has a Worker that sends no heartbeat.
+  copy) still ends the claim and still pings. Videos left waiting (a held one
+  over 15 minutes, any other over an hour) or failed show in the app log line
+  `ALERT posted videos without copies` (`alert: video_copies_behind`, checked
+  every 15 minutes) and in one staff email a day; see
+  [Videos waiting or failed](#videos-waiting-or-failed). The video copies Worker
+  also keeps a monthly container budget (about $20: each conversion plus the 2
+  minutes the instance stays up after it, at $0.000036 a second, minutes shared
+  by two conversions counted once, kept in the copier's own storage). The
+  longest possible run (17 minutes) is counted before the container starts and
+  the unused part given back at the end, so a run cut off counts too much, never
+  too little. Once a whole video no longer fits, no video is claimed until the
+  next UTC month (uploads still work; videos wait un-copied and converted ones
+  wait in review) and the Worker's log shows one
+  `ALERT video copies budget reached` (`alert: video_copies_budget`) that month.
+  The budget is a constant in `workers/video-copies.ts`; Cloudflare's own usage
+  notification (Billing, Notifications) is the backstop. A tooling test
+  (`scripts/worker-heartbeat-guard.test.mjs`) fails when a `wrangler*.toml` with
+  cron triggers has a Worker that sends no heartbeat.
 - **Database backup** pings its optional heartbeat URL only after the encrypted
   backup is uploaded and its size checked.
 - A heartbeat is a plain HTTPS GET with no credentials and a short timeout. An
@@ -1767,7 +1811,7 @@ one transformation each and stop too: members are told that photos are paused
    | Operations jobs   | `HEARTBEAT_URL_OPS_JOBS`          | Worker secret, `--config wrangler.ops-jobs.toml`          | 5 minutes   | 10 minutes |
    | Payment check     | `HEARTBEAT_URL_PAYMENT_CLEANUP`   | Worker secret, `--config wrangler.payment-cleanup.toml`   | 10 minutes  | 30 minutes |
    | Retention cleanup | `HEARTBEAT_URL_RETENTION_CLEANUP` | Worker secret, `--config wrangler.retention-cleanup.toml` | 1 hour      | 30 minutes |
-   | Video copies      | `HEARTBEAT_URL_VIDEO_COPIES`      | Worker secret, `--config wrangler.video-copies.toml`      | 5 minutes   | 20 minutes |
+   | Video copies      | `HEARTBEAT_URL_VIDEO_COPIES`      | Worker secret, `--config wrangler.video-copies.toml`      | 1 minute    | 20 minutes |
    | Database backup   | `HEARTBEAT_URL_DATABASE_BACKUP`   | GitHub repository secret                                  | twice a day | 6 hours    |
 
    Set a Worker secret in the Cloudflare dashboard (Workers & Pages, the Worker,

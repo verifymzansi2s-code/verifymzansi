@@ -24,6 +24,9 @@ const cover = vi.hoisted(() => ({
   save: vi.fn(async () => undefined),
   size: { width: 1080, height: 608 } as { width: number; height: number } | null,
 }));
+const behind = vi.hoisted(() => vi.fn(async () => true));
+vi.mock("../monitoring/cost-alerts", () => ({ noteVideosBehind: behind }));
+vi.mock("../services/email", () => ({ sendStaffOperationsEmail: vi.fn() }));
 vi.mock("./media-upload", () => ({ storePhotoDisplayCopies: cover.copies }));
 vi.mock("../media/images-allowance", () => ({
   openImagesAllowance: async () => ({ save: cover.save }),
@@ -341,17 +344,23 @@ describe("finishVideoCopies", () => {
 });
 
 describe("checkVideoCopiesHealth", () => {
+  beforeEach(() => behind.mockClear());
   const error = vi.spyOn(console, "error");
   beforeEach(() => error.mockImplementation(() => {}));
   const alerts = () =>
     error.mock.calls.map(([line]) => String(line)).filter((l) => /ALERT/.test(l));
 
-  it("alerts when posted videos wait over an hour or gave up", async () => {
+  it("alerts and tells staff when posted videos wait too long or gave up", async () => {
     const { api, rpc } = service({ video_copies_health: { data: { waiting: 2, gave_up: 1 } } });
     expect(await checkVideoCopiesHealth(api)).toEqual({ waiting: 2, gave_up: 1 });
     expect(rpc).toHaveBeenCalledWith("video_copies_health", {});
     expect(alerts()).toEqual([expect.stringContaining("ALERT posted videos without copies")]);
-    expect(alerts()[0]).toContain("select api.requeue_video_copies();");
+    expect(alerts()[0]).toContain("Videos waiting or failed");
+    expect(behind).toHaveBeenCalledWith(
+      { waiting: 2, gave_up: 1 },
+      expect.any(Date),
+      expect.any(Function)
+    );
   });
 
   it("stays quiet when nothing waits, and never fails the job", async () => {
@@ -360,6 +369,7 @@ describe("checkVideoCopiesHealth", () => {
     const broken = service({ video_copies_health: { data: null, error: { code: "42883" } } });
     expect(await checkVideoCopiesHealth(broken.api)).toBeNull();
     expect(alerts()).toEqual([]);
+    expect(behind).not.toHaveBeenCalled();
   });
 });
 

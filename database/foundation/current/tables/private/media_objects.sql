@@ -53,6 +53,7 @@ create table private.media_objects (
 );
 alter table private.media_objects owner to postgres;
 alter table private.media_objects enable row level security;
+CREATE INDEX media_objects_copied_idx ON private.media_objects USING btree (copied_at DESC) WHERE ((kind = 'video'::text) AND (copied_at IS NOT NULL));
 CREATE INDEX media_objects_copy_claim_idx ON private.media_objects USING btree (copy_lease_until) WHERE (copy_token IS NOT NULL);
 CREATE INDEX media_objects_copy_due_idx ON private.media_objects USING btree (created_at DESC) WHERE ((kind = 'video'::text) AND (state = 'ready'::text) AND (copied_at IS NULL));
 CREATE INDEX media_objects_owner_id_idx ON private.media_objects USING btree (owner_id);

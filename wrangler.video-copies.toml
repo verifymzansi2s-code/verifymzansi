@@ -52,6 +52,6 @@ tag = "v1"
 new_sqlite_classes = ["VideoCopier"]
 
 [triggers]
-# Every 5 minutes: when no other video's claim is live, a run takes the
-# newest posted video without copies (one video per run).
-crons = ["*/5 * * * *"]
+# Every minute: when no other video's claim is live, a run takes the next
+# posted video without copies (one video per run).
+crons = ["* * * * *"]

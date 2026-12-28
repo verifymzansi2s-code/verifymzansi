@@ -18464,7 +18464,7 @@
     },
     {
       "file": "database/foundation/current/functions/internal/record_video_copies.sql",
-      "contains": "copy_lease_until = case when later or copy_attempt >= 3 then null",
+      "contains": "when copy_attempt >= 3 then null",
       "reason": "the retry cap of the video copies job (a video is tried at most 3 times); a cost guard on a service job, not a limit on members: no wait is set after the last try"
     },
     {
@@ -18486,6 +18486,16 @@
       "file": "database/foundation/current/functions/internal/requeue_video_copies.sql",
       "contains": "m.copy_attempt >= 3",
       "reason": "the retry cap of the video copies job (a video is tried at most 3 times); a cost guard on a service job, not a limit on members: the owner's re-queue gives videos with no tries left three fresh ones"
+    },
+    {
+      "file": "database/foundation/current/functions/internal/requeue_video_copy.sql",
+      "contains": "and m.copy_attempt >= 3 and m.withheld_at is null",
+      "reason": "the retry cap of the video copies job (a video is tried at most 3 times); a cost guard on a service job, not a limit on members: the owner's re-queue of one named video applies only when it has no tries left"
+    },
+    {
+      "file": "database/foundation/current/functions/internal/claim_video_copy_jobs.sql",
+      "contains": "order by m.copied_at desc limit 3) last);",
+      "reason": "the video copies job's turn for other videos (one that waited an hour goes after three held videos in a row); the order of a service job, not a limit on members"
     },
     {
       "file": "database/foundation/current/functions/internal/video_copies_health.sql",
