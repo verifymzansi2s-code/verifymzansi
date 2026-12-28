@@ -16,7 +16,7 @@ const ALLOWLIST = new Set([
   path.join("app", "page.tsx"),
   path.join("app", "advertise", "page.tsx"),
   // The area welcome's background is the area's platform artwork.
-  path.join("components", "showrooms", "category-showroom.tsx"),
+  path.join("components", "showrooms", "category-showroom-layout.tsx"),
   // Post chooser cards use the platform showroom artwork as decorative headers.
   path.join("app", "post", "create", "post-create-client.tsx"),
   path.join("components", "ui", "focal-point-picker.tsx"),
