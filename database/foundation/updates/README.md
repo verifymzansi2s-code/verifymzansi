@@ -97,6 +97,30 @@ preflight then reports the database ahead, and a forward fix is preferred.
   fails) and `pnpm db:foundation:lint` (plpgsql_check; no new errors, no more
   warnings than `../lint-baseline.json`). CI runs all four.
 
+## Video queue: held videos first, 28 December 2026
+
+`20261228211500_video_queue_order.sql` is pending (see the
+[applied register](#applied-register)). Two replaced bodies,
+`internal.claim_video_copy_jobs(integer)` and
+`internal.record_video_copies(uuid,uuid,boolean,boolean,text)`; no table, index,
+command, argument, result or grant changes.
+
+The video copies job now takes held videos first (their post cannot be approved
+until the video is converted), then the others, the longest waiting first in
+each group. Until now the newest went first, so an earlier video could wait as
+long as new ones kept arriving. A video given back because the copier could not
+run waits 5 minutes before its next try, so the 12 returns still last about an
+hour now that the Worker runs every minute, and other videos get their turn.
+
+**Order:** apply first, then merge: the Worker in use works with it unchanged.
+Merged before it is applied, a copier outage would use up a video's 12 returns
+in 12 minutes. Read-only preflight:
+`../preflight/20261228211500_video_queue_order.check.sql` ("update not applied"
+before, "already applied" after). Rollback:
+`../rollback/20261228211500_video_queue_order.down.sql`; put the Worker back on
+its 5-minute schedule first. Behaviour test:
+`scripts/test-foundation-video-queue-order.mjs`.
+
 ## Posting routes: settings and records, switched off, 26 December 2026
 
 `20261226024500_posting_route_base.sql` is applied (see the
@@ -11233,5 +11257,7 @@ Dates and times must be real (CI rejects, for example, `2026-02-30`).
   `update not applied`, after: `already applied`, all counts 0; production
   fingerprint read at 19:51 UTC (fingerprint.sql, read-only) matched the full
   replay (except the known schema grant difference)
+- `20261228211500_video_queue_order.sql`: pending; apply-first (before the pull
+  request merges)
 
 <!-- applied-register:end -->

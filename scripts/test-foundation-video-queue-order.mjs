@@ -1,0 +1,189 @@
+#!/usr/bin/env node
+// Behaviour checks for 20261228211500_video_queue_order.sql: the video queue takes
+// held videos first and, within each group, the longest waiting; a video given
+// back because the copier was busy waits 5 minutes; every other claim rule is
+// unchanged.
+//
+// Replays database/foundation (prelude, candidate.sql, every update before this
+// one) into the throwaway, network-less Postgres 17 container of the SQL lint
+// gate, with the synthetic world of the staff payment checks.
+//
+//   node --import tsx scripts/test-foundation-video-queue-order.mjs
+//
+// Needs a local Docker daemon; it takes no connection settings at all.
+import assert from "node:assert/strict";
+import {
+  checkBodiesPreflightAndApply,
+  runTwoAdminUpdateCheck,
+} from "./lib/foundation-staff-payment-world.mjs";
+
+const LABEL = "video queue order";
+const BODIES = {
+  "internal.claim_video_copy_jobs(integer)": [
+    "1af9ab3c4d7b1b67405373d9a9ad5804",
+    "c6c547ed1312e501f30d3c7f7e22caea",
+  ],
+  "internal.record_video_copies(uuid,uuid,boolean,boolean,text)": [
+    "a4c2edfb32fb5a44157add899a271503",
+    "61031eda2c3f780cc5b8c7337294bfd5",
+  ],
+};
+const COUNTS = "videos waiting: \\d+; held: \\d+; given back before: \\d+$";
+const SETUP = {
+  update: "20261228211500_video_queue_order.sql",
+  label: "vqo",
+  title: "Video queue order",
+};
+
+await runTwoAdminUpdateCheck(SETUP, async ({ database, check, kit, world, admin }) => {
+  const { q, json, service } = kit;
+  // Posted videos written directly as the database owner.
+  q(`create function vmtest.waiting(p_owner uuid,p_minutes int,p_held boolean) returns uuid language plpgsql as $$
+    declare id uuid:=gen_random_uuid(); pid uuid:=gen_random_uuid(); begin
+      insert into private.media_objects(id,owner_id,kind,object_key,declared_bytes,size_bytes,sha256,mime,state,created_at,video_facts)
+        values(id,p_owner,'video','media/'||id,4096,4096,encode(sha256(convert_to(id::text,'UTF8')),'hex'),
+          'video/mp4','ready',statement_timestamp()-make_interval(mins=>p_minutes),
+          case when p_held then '{"problem":"bitrate","held":true}'::jsonb end);
+      insert into private.posts(id,owner_id,kind,area,category_key,title,description,province_id,city_id)
+        values(pid,p_owner,'listing','market','other_items','Video post '||left(pid::text,8),
+          'A synthetic description long enough for every rule.','gp','gp_johannesburg');
+      insert into private.listing_details(post_id,price_mode,price_cents) values(pid,'amount',12000);
+      insert into private.post_contacts(post_id,post_kind,channels) values(pid,'listing',array['form']);
+      insert into private.post_media(post_id,object_id,purpose,position) values(pid,id,'video',0);
+      return id;
+    end$$;`);
+  const seller = world.verified("vqo-seller", admin);
+  const video = (minutes, held = false) =>
+    q(`select vmtest.waiting('${seller.id}',${minutes},${held});`);
+  const claim = (limit = 1) => json(service(`select api.claim_video_copy_jobs(${limit});`));
+  const record = (job, outcome, light = false) =>
+    json(
+      service(
+        `select api.record_video_copies('${job.object_id}','${job.claim_token}',${light},false,'${outcome}');`
+      )
+    ).status;
+  const row = (id) =>
+    json(`select jsonb_build_object('attempt',copy_attempt,'returned',copy_given_back,
+      'wait_seconds',round(extract(epoch from copy_lease_until-statement_timestamp())))
+      from private.media_objects where id='${id}';`);
+  const later = (id) =>
+    q(
+      `update private.media_objects set copy_lease_until=statement_timestamp()-interval '1 second' where id='${id}';`
+    );
+  const clear = () =>
+    q(
+      "update private.media_objects set copied_at=statement_timestamp(),copy_token=null,copy_lease_until=null where kind='video';"
+    );
+  /** Works the queue as the Worker does: one at a time, each finished before the next. */
+  const work = () => {
+    const order = [];
+    for (let [job] = claim(); job; [job] = claim()) {
+      assert.equal(record(job, "done", true), "recorded");
+      order.push(job.object_id);
+    }
+    return order;
+  };
+
+  await check("before the update an old held video waits behind every newer one", () => {
+    clear();
+    const held = video(600, true);
+    const newer = [video(30), video(20), video(10)];
+    assert.deepEqual(work(), [...newer.reverse(), held]);
+  });
+
+  clear();
+  await checkBodiesPreflightAndApply(kit, database, check, {
+    label: LABEL,
+    bodies: BODIES,
+    notApplied: new RegExp(`^${LABEL}: update not applied; ${COUNTS}`),
+    applied: new RegExp(`^${LABEL}: already applied; ${COUNTS}`),
+    rows: 2,
+  });
+
+  await check("held videos first, then the others; the longest waiting first in each", () => {
+    clear();
+    const others = [video(900), video(45), video(1)];
+    const held = [video(300, true), video(5, true), video(2, true)];
+    assert.deepEqual(work(), [...held, ...others]);
+  });
+
+  await check("an earlier video is reached while newer ones keep arriving", () => {
+    clear();
+    const early = video(60);
+    const taken = [];
+    for (let run = 0; run < 3; run++) {
+      video(0);
+      const [job] = claim();
+      record(job, "done", true);
+      taken.push(job.object_id);
+    }
+    assert.equal(taken[0], early);
+  });
+
+  await check("one live claim at a time still blocks every other claim", () => {
+    clear();
+    video(10, true);
+    video(5);
+    assert.equal(claim(1).length, 1);
+    assert.deepEqual(claim(4), []);
+  });
+
+  await check("a returned video waits 5 minutes and lets the next one go", () => {
+    clear();
+    const first = video(60, true);
+    const second = video(30);
+    const [job] = claim();
+    assert.equal(job.object_id, first);
+    assert.equal(record(job, "busy"), "released");
+    const state = row(first);
+    assert.deepEqual([state.attempt, state.returned], [0, 1]);
+    assert.ok(state.wait_seconds > 290 && state.wait_seconds <= 300, JSON.stringify(state));
+    assert.equal(claim()[0].object_id, second);
+  });
+
+  await check("12 returns, then a return counts as a failed try", () => {
+    clear();
+    const id = video(60);
+    for (let n = 0; n < 12; n++) {
+      const [job] = claim();
+      assert.equal(record(job, "busy"), "released");
+      assert.deepEqual(claim(), [], "not tried again before its wait ends");
+      later(id);
+    }
+    assert.equal(record(claim()[0], "busy"), "failed");
+    const state = row(id);
+    assert.deepEqual([state.attempt, state.returned], [1, 12]);
+    assert.ok(state.wait_seconds > 1790 && state.wait_seconds <= 1800, JSON.stringify(state));
+  });
+
+  await check("a failed video still waits 30 minutes, then 2 hours, then gives up", () => {
+    clear();
+    const id = video(60, true);
+    for (const [status, wait] of [
+      ["failed", 1800],
+      ["failed", 7200],
+      ["gave_up", null],
+    ]) {
+      assert.equal(record(claim()[0], "failed"), status);
+      const state = row(id);
+      if (wait) assert.ok(Math.abs(state.wait_seconds - wait) <= 10, JSON.stringify(state));
+      else assert.equal(state.wait_seconds, null);
+      later(id);
+    }
+    assert.deepEqual(claim(), []);
+  });
+
+  await check("videos in no post, withheld or being moved are not claimed", () => {
+    clear();
+    const unposted = video(60, true);
+    q(`delete from private.post_media where object_id='${unposted}';`);
+    const withheld = video(50, true);
+    q(`update private.media_objects set withheld_at=now() where id='${withheld}';`);
+    const moving = video(40, true);
+    q(
+      `update private.media_objects set withheld_move_until=now()+interval '5 minutes' where id='${moving}';`
+    );
+    const open = video(1);
+    assert.deepEqual(work(), [open]);
+  });
+});

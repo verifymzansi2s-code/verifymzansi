@@ -23,7 +23,9 @@ begin
       and m.withheld_at is null and m.withheld_move_until is null
       and coalesce(m.copy_lease_until, '-infinity'::timestamptz) <= statement_timestamp()
       and exists (select 1 from private.post_media pm where pm.object_id = m.id)
-    order by m.created_at desc limit p_limit
+    -- Held videos first (their post waits for the converted file), and within
+    -- each group the longest waiting first, so no video is passed over for ever.
+    order by internal.video_is_held(m) desc, m.created_at, m.id limit p_limit
     for update skip locked
   loop
     token := pg_catalog.gen_random_uuid();

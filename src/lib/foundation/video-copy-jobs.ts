@@ -122,7 +122,7 @@ async function purgeKeys(keys: string[], environment: NodeJS.ProcessEnv, require
   }
 }
 
-/** Claims up to `limit` videos that have no copies yet (newest first). */
+/** Claims up to `limit` videos that have no copies yet (held videos first, then the longest waiting). */
 export async function claimVideoCopyJobs(
   service: FoundationServiceApi,
   limit: number

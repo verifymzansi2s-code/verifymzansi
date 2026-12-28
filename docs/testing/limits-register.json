@@ -18464,7 +18464,7 @@
     },
     {
       "file": "database/foundation/current/functions/internal/record_video_copies.sql",
-      "contains": "copy_lease_until = case when later or copy_attempt >= 3 then null",
+      "contains": "when copy_attempt >= 3 then null",
       "reason": "the retry cap of the video copies job (a video is tried at most 3 times); a cost guard on a service job, not a limit on members: no wait is set after the last try"
     },
     {
