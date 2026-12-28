@@ -150,8 +150,10 @@ describe("desktop viewer gate", () => {
     expect(img).toBeInTheDocument();
     expect(img).toHaveAttribute("alt", "Mzansi Listing");
     expect(img).toHaveAttribute("fetchpriority", "high");
-    const source = container.querySelector("picture source");
-    expect(source).toHaveAttribute("media", "(min-width: 1024px)");
-    expect(source?.getAttribute("srcset")).toContain("800w");
+    // A real address (the page's security policy refuses data: images), and
+    // lazy, so a phone, where the shell is not displayed, never downloads it.
+    expect(img?.getAttribute("src")).toContain("00000000-0000-4000-8000-000000000123.jpg");
+    expect(img).toHaveAttribute("loading", "lazy");
+    expect(img?.closest(".hidden")).toHaveClass("lg:flex");
   });
 });
