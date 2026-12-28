@@ -3,10 +3,8 @@ import { staffVerifyHref } from "@/lib/auth/staff-mfa-links";
 import { readFoundationServerSession } from "@/lib/foundation/server-session";
 import { readStaffModerationQueue } from "@/lib/foundation/staff-moderation-queue";
 import { FoundationStaffReadError } from "@/lib/foundation/staff-read";
-import {
-  FoundationVerificationReadinessError,
-  readFoundationVerificationReadiness,
-} from "@/lib/foundation/verification-readiness";
+import type { FoundationAuthenticatedApi } from "@/lib/foundation/authenticated-api";
+import { foundationVerificationStatusSchema } from "@/lib/foundation/verification-status";
 import { createLogger } from "@/lib/utils/logger";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -27,19 +25,17 @@ const log = createLogger("AdminModerationPage");
 /**
  * The database hides every post from staff without an accepted ID check of
  * their own, so their queue is empty while posts wait. An empty queue asks
- * whether that is why. This only explains the empty page; a failed read leaves
- * the usual empty message.
+ * whether that is why. It reads the ID check itself, not whether the account
+ * may post: those can differ. This only explains the empty page; a failed read
+ * leaves the usual empty message.
  */
-async function needsOwnIdCheck(
-  api: Parameters<typeof readFoundationVerificationReadiness>[0]
-): Promise<boolean> {
+async function needsOwnIdCheck(api: FoundationAuthenticatedApi): Promise<boolean> {
   try {
-    return !(await readFoundationVerificationReadiness(api)).verification_ready;
-  } catch (error) {
-    log.warn("Own ID check status unavailable", {
-      reason:
-        error instanceof FoundationVerificationReadinessError ? error.reason : "request_failed",
-    });
+    const { data, error } = await api.rpc("get_my_verification_case", {}, { get: false });
+    if (error) throw new Error("Verification case unavailable");
+    return !foundationVerificationStatusSchema.parse(data).verified;
+  } catch {
+    log.warn("Own ID check status unavailable");
     return false;
   }
 }

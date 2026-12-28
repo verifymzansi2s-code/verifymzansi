@@ -97,6 +97,39 @@ preflight then reports the database ahead, and a forward fix is preferred.
   fails) and `pnpm db:foundation:lint` (plpgsql_check; no new errors, no more
   warnings than `../lint-baseline.json`). CI runs all four.
 
+## Posting routes: the posting check, 27 December 2026
+
+`20261227211500_posting_route_gate.sql` is pending: it has NOT been applied to
+staging or production (see the [applied register](#applied-register)). Every
+check that asks "may this account post?" now also accepts a running approval on
+an open posting route. Both routes stay off, so nobody's right to post changes.
+Four replaced bodies; no table, command, argument, result field or grant
+changes.
+
+- `internal.posting_permission_key(uuid,uuid)`: an accepted ID review comes
+  first, whatever the post. For an approval with a post, the post must be the
+  owner's own, in the Business area, in the approved city, of a shop type
+  (`standalone_shop` or `mall_store`) everywhere it names one, and offer no
+  other phone number than the checked one: not for Call or WhatsApp, not typed
+  in its name or description, and no WhatsApp link. An edit copy and the post it
+  edits must both meet every rule. Posts of the `company` route get no key yet.
+- `internal.assert_posting_verification_ready(uuid,boolean)` (sending, editing,
+  approving, putting back online), `internal.get_owner_verification_readiness()`
+  and `internal.release_frontend_content_hold(uuid,integer,text)` ask that key.
+  Errors and result fields are the same.
+
+**Order:** after `20261226024500_posting_route_base.sql`; apply first, then
+merge. The website in use works with it unchanged. Read-only preflight:
+`../preflight/20261227211500_posting_route_gate.check.sql` ("update not applied"
+before, "already applied" after). The update refuses unless its four functions,
+`internal.current_verified_identity(uuid)` and
+`internal.posting_route_mode(text)` have the reviewed bodies, settings and
+grants; it may be run again, but never over a later body. Rollback:
+`../rollback/20261227211500_posting_route_gate.down.sql`, which refuses once an
+approval, a history entry or a setting other than `off` exists, or a later body
+is present. While this update is applied, the rollback of the base update
+refuses. Behaviour test: `scripts/test-foundation-posting-route-gate.mjs`.
+
 ## Posting routes: settings and records, switched off, 26 December 2026
 
 `20261226024500_posting_route_base.sql` is applied (see the
@@ -120,7 +153,8 @@ to post changes.
 - **Readers without any grant.** `internal.posting_route_mode(text)` and
   `internal.posting_permission_key(uuid,uuid)`. The second gives what
   `internal.current_verified_identity` gives; only without an accepted ID review
-  does it look at an approval, and only on an open route. No function calls it.
+  does it look at an approval, and only on an open route. No function of this
+  update calls it.
 - **Commands.** `api.get_posting_route_settings()` and
   `api.set_posting_route_mode(text,text,text)` ask for `posting_route:configure`
   (admins, authenticator code from the last 15 minutes). Any mode but `off` is
@@ -11233,5 +11267,6 @@ Dates and times must be real (CI rejects, for example, `2026-02-30`).
   `update not applied`, after: `already applied`, all counts 0; production
   fingerprint read at 19:51 UTC (fingerprint.sql, read-only) matched the full
   replay (except the known schema grant difference)
+- `20261227211500_posting_route_gate.sql`: pending
 
 <!-- applied-register:end -->

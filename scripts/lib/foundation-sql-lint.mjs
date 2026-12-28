@@ -188,13 +188,40 @@ export async function startLintDatabase({ log = () => {}, pgCron = false } = {})
   return { name, psql, json, stop };
 }
 
+const IDENTITY = "internal.current_verified_identity(uuid)";
+const IDENTITY_FILE = `${FOUNDATION_DIR}/current/functions/internal/current_verified_identity.sql`;
+/** An update that applies only over the reviewed body of the ID check. */
+const PINS_IDENTITY = new RegExp(`'${IDENTITY.replace(/[.()]/g, "\\$&")}','[0-9a-f]{32}'`);
+
+/**
+ * The step's SQL. Many behaviour checks replace the ID check with a stand-in
+ * for their synthetic members (schema vmtest) and then apply the later updates.
+ * An update that pins the reviewed body gets that body while it is applied,
+ * and the stand-in returns after it. Without schema vmtest nothing is swapped,
+ * and a check of the update's own refusals runs its SQL directly, not here.
+ */
+function withReviewedIdentity(step) {
+  if (!PINS_IDENTITY.test(step.sql)) return step.sql;
+  return `select to_regnamespace('vmtest') is not null as vm_world,
+  pg_get_functiondef('${IDENTITY}'::regprocedure) as vm_stand_in \\gset
+\\if :vm_world
+${readFileSync(IDENTITY_FILE, "utf8")}
+\\endif
+${step.sql}
+\\if :vm_world
+:vm_stand_in;
+\\endif`;
+}
+
 /**
  * Applies replay steps in one psql session; on failure names the step. Each
  * step is preceded by a marker so the last marker printed is the failing step.
  */
 export function applySteps(database, steps) {
   const marker = "@@foundation-replay-step ";
-  const stream = steps.map((step) => `\\echo '${marker}${step.label}'\n${step.sql}\n`).join("");
+  const stream = steps
+    .map((step) => `\\echo '${marker}${step.label}'\n${withReviewedIdentity(step)}\n`)
+    .join("");
   const result = database.psql(stream);
   if (result.status !== 0) {
     const label = result.stdout

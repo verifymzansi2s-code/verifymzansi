@@ -11,7 +11,8 @@ begin
   if p_staff is null then raise exception 'caller context required' using errcode='22023'; end if;
   actor:=case when p_staff then internal.staff_actor('post:moderate') else internal.price_draft_actor() end;
   select p.owner_id into owner from private.posts p where p.id=p_post_id;
-  ready:=internal.current_verified_identity(owner) is not null;
+  -- An accepted ID review, or a running approval that covers this post.
+  ready:=internal.posting_permission_key(owner,p_post_id) is not null;
   -- No new verification/evidence locks beneath post/media locks. Read canonical
   -- current facts and rederive the real caller before a data-dependent refusal.
   actor:=case when p_staff then internal.staff_actor('post:moderate') else internal.price_draft_actor() end;

@@ -4,8 +4,8 @@ import { staffGuard } from "@/test/staff-guard";
 import { FoundationStaffReadError } from "@/lib/foundation/staff-read";
 import AdminModerationPage from "./page";
 
-const { readSession, readQueue, readReadiness, mockRedirect } = vi.hoisted(() => ({
-  readReadiness: vi.fn(),
+const { readSession, readQueue, rpc, mockRedirect } = vi.hoisted(() => ({
+  rpc: vi.fn(),
   readSession: vi.fn(),
   readQueue: vi.fn(),
   mockRedirect: vi.fn(() => {
@@ -20,10 +20,6 @@ vi.mock(
 vi.mock("@/lib/foundation/server-session", () => ({ readFoundationServerSession: readSession }));
 vi.mock("@/lib/foundation/staff-moderation-queue", () => ({
   readStaffModerationQueue: readQueue,
-}));
-vi.mock("@/lib/foundation/verification-readiness", async (original) => ({
-  ...(await original<object>()),
-  readFoundationVerificationReadiness: readReadiness,
 }));
 vi.mock("next/navigation", () => ({
   redirect: mockRedirect,
@@ -40,7 +36,20 @@ vi.mock("@/components/admin/moderation/moderation-queue-client", () => ({
   ),
 }));
 
-const api = { fixture: "api" };
+const api = { rpc };
+/** The staff member's own ID check, as api.get_my_verification_case answers. */
+const idCheck = (verified: boolean) => ({
+  data: {
+    case_id: null,
+    version: null,
+    verified,
+    phone_verified: true,
+    locality_confirmed: true,
+    submission_pending: false,
+    return_reason: null,
+  },
+  error: null,
+});
 const queue = (overrides: Record<string, unknown> = {}) => ({
   allItems: [
     { id: "listing-1", itemType: "listing", title: "Used iPhone 15" },
@@ -59,12 +68,21 @@ describe("AdminModerationPage", () => {
     vi.clearAllMocks();
     readSession.mockResolvedValue({ api, user: { id: "staff-1" } });
     readQueue.mockResolvedValue(queue());
-    readReadiness.mockResolvedValue({ verification_ready: true });
+    rpc.mockResolvedValue(idCheck(true));
   });
 
   it("tells staff without an accepted ID check why the queue is empty", async () => {
     readQueue.mockResolvedValue(queue({ allItems: [], totalWaiting: 0 }));
-    readReadiness.mockResolvedValue({ verification_ready: false });
+    // An account may be allowed to post without an ID check of its own: only
+    // the ID check counts here.
+    rpc.mockImplementation(async (name: string) =>
+      name === "get_my_verification_case"
+        ? idCheck(false)
+        : {
+            data: { verification_ready: true, phone_verified: true, locality_confirmed: true },
+            error: null,
+          }
+    );
 
     render(await AdminModerationPage());
 
@@ -83,11 +101,13 @@ describe("AdminModerationPage", () => {
   });
 
   it.each([
-    ["the ID check is accepted", () => Promise.resolve({ verification_ready: true })],
+    ["the ID check is accepted", () => Promise.resolve(idCheck(true))],
     ["the ID check cannot be read", () => Promise.reject(new Error("offline"))],
+    ["the database refuses the read", () => Promise.resolve({ data: null, error: {} })],
+    ["the answer is not understood", () => Promise.resolve({ data: {}, error: null })],
   ])("shows the usual empty queue when %s", async (_case, answer) => {
     readQueue.mockResolvedValue(queue({ allItems: [], totalWaiting: 0 }));
-    readReadiness.mockImplementation(answer);
+    rpc.mockImplementation(answer);
 
     render(await AdminModerationPage());
 
@@ -98,7 +118,7 @@ describe("AdminModerationPage", () => {
 
   it("does not ask about the ID check while posts are shown", async () => {
     render(await AdminModerationPage());
-    expect(readReadiness).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   it("shows the waiting items the database returns for this moderator", async () => {
