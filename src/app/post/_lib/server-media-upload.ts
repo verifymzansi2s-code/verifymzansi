@@ -13,6 +13,9 @@ import { normalizeCreatePostRuntimeError } from "@/app/post/_lib/create-post-err
 import { videoReportHeaders, type VideoReport } from "@/lib/media/video-rule";
 import type { UploadArea } from "@/types/enums";
 
+/** A dropped signal (a lift, a taxi between towers) may take this long to return. */
+const OFFLINE_WAIT_MS = 60_000;
+
 export async function uploadMediaViaServer({
   files,
   area,
@@ -68,7 +71,8 @@ export async function uploadMediaViaServer({
       { method: "POST", headers, body },
       undefined,
       effectiveTimeout,
-      fetcher
+      fetcher,
+      OFFLINE_WAIT_MS
     );
     // When a Cloudflare Worker isolate is holding concurrent large video
     // uploads near its 128 MB memory ceiling it responds 503 with Retry-After
