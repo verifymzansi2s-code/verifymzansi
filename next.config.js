@@ -107,6 +107,12 @@ const nextConfig = {
         new webpack.NormalModuleReplacementPlugin(
           /[\\/]src[\\/]app[\\/]dev[\\/][^\\/]+[\\/]page\.tsx$/,
           require.resolve("./src/lib/dev-page.worker.ts")
+        ),
+        // Browser-only media/camera libraries are lazily imported in client
+        // handlers and cannot run on the server; exclude them from the Worker.
+        new webpack.NormalModuleReplacementPlugin(
+          /^(?:heic2any|mediabunny|@mediapipe\/tasks-vision|@ffmpeg\/ffmpeg|@ffmpeg\/util)$/,
+          require.resolve("./src/lib/browser-only-media.worker.ts")
         )
       );
     }

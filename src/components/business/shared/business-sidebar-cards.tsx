@@ -1,5 +1,3 @@
-"use client";
-
 import { Clock, UserRound } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { VerifiedPosition } from "@/components/trust/verified-position";

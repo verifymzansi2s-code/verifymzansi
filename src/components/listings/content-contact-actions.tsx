@@ -2,7 +2,16 @@
 
 import { Fragment, type ReactNode, useState, useCallback, useEffect, useRef } from "react";
 import type { MainAction } from "@/lib/business/main-action";
-import { Phone, Share2, Flag, Loader2, CheckCircle, Check, type LucideIcon } from "lucide-react";
+import {
+  Phone,
+  Share2,
+  Flag,
+  Loader2,
+  CheckCircle,
+  Check,
+  MessageSquare,
+  type LucideIcon,
+} from "lucide-react";
 import { WhatsAppBrandIcon } from "@/components/icons/social-brand-icons";
 
 import { Button } from "@/components/ui/button";
@@ -40,7 +49,7 @@ type ContentContactActionsProps = {
   showPhoneButton: boolean;
   showMessageButton: boolean;
   config: ContactActionConfig;
-  messageIcon: LucideIcon;
+  messageIcon?: LucideIcon;
   /** Off where the page already has its own share button (the desktop viewer's rail). */
   showShare?: boolean;
   /** Off where the page already has its own report button (the desktop viewer's rail). */
@@ -75,7 +84,7 @@ function ContactActionsForTarget({
   showPhoneButton,
   showMessageButton,
   config,
-  messageIcon: MessageIcon,
+  messageIcon: MessageIcon = MessageSquare,
   showShare = true,
   showReport = true,
   revealable = null,

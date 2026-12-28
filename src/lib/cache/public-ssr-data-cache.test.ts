@@ -69,6 +69,27 @@ describe("withPublicEdgeDataCache", () => {
     expect(cache.put).not.toHaveBeenCalled();
   });
 
+  it("caches legitimate null results when shouldCache allows them", async () => {
+    const cache = memoryCache();
+    const produceNull = vi.fn(async () => null);
+    const first = await withPublicEdgeDataCache("public-storefront:none", produceNull, {
+      ttlSeconds: 30,
+      shouldCache: () => true,
+      cache,
+      waitUntil: null,
+    });
+    const second = await withPublicEdgeDataCache("public-storefront:none", produceNull, {
+      ttlSeconds: 30,
+      shouldCache: () => true,
+      cache,
+      waitUntil: null,
+    });
+    expect(first).toBeNull();
+    expect(second).toBeNull();
+    expect(produceNull).toHaveBeenCalledTimes(1);
+    expect(cache.put).toHaveBeenCalledTimes(1);
+  });
+
   it("bypasses cache in Playwright test mode", async () => {
     process.env.PLAYWRIGHT_TEST_MODE = "1";
     const cache = memoryCache();

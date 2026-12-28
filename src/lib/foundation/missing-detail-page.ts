@@ -137,6 +137,12 @@ export function forgetDetailPagePost(id: string) {
   invalidatePublicEdgeDataCache(`detail-exists:post:${idLower}`);
   invalidatePublicEdgeDataCache(`public-detail:totals|${idLower}`);
   invalidatePublicEdgeDataCache(`public-detail:plain|${idLower}`);
+  invalidatePublicEdgeDataCache(`public-seen:${idLower}`);
+  invalidatePublicEdgeDataCache(`public-stickers:plain|${idLower}`);
+  invalidatePublicEdgeDataCache(`public-stickers:expiry|${idLower}`);
+  invalidatePublicEdgeDataCache(`public-storefront:${idLower}`);
+  invalidatePublicEdgeDataCache(`public-storefront-seller:${idLower}`);
+  invalidatePublicEdgeDataCache(`public-affiliations:${idLower}`);
 }
 
 /** Tests only: forget remembered answers. */

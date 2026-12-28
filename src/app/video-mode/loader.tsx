@@ -71,7 +71,7 @@ export function BrandLoading({
             sizes="100vw"
             priority
             fetchPriority="high"
-            className="object-contain"
+            className="object-contain object-top"
           />
         </div>
       ) : null}

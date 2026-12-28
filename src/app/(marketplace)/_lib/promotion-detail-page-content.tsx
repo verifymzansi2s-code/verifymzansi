@@ -5,6 +5,9 @@ import {
   restoredEventHostBusiness,
   restoredPublicDetail,
 } from "@/lib/foundation/marketplace-server";
+import { readRestoredBusinessAffiliations } from "@/lib/foundation/public-business-affiliations";
+import { foundationServerPublicApi } from "@/lib/foundation/server-public";
+import { withPublicEdgeDataCache } from "@/lib/cache/public-ssr-data-cache";
 import { publicPageMetadata } from "@/lib/sharing/page-metadata";
 import { notFound } from "next/navigation";
 import { ContactActionTracker } from "@/components/analytics/contact-action-tracker";
@@ -12,8 +15,6 @@ import type { Metadata } from "next";
 
 import { Breadcrumbs } from "@/components/layout/breadcrumbs";
 import { StreamedBusinessAffiliations } from "@/components/organisations/streamed-business-affiliations";
-import { readRestoredBusinessAffiliations } from "@/lib/foundation/public-business-affiliations";
-import { foundationServerPublicApi } from "@/lib/foundation/server-public";
 import { PromotionDetailContent } from "@/components/listings/promotion-detail-content";
 import { normalizeOwnerRecord } from "@/lib/account/compat";
 import { ImmersiveDetailGate } from "@/components/immersive/immersive-detail-gate";
@@ -42,7 +43,13 @@ export async function generatePromotionDetailMetadata(id: string): Promise<Metad
 export async function PromotionDetailPageContent({ id }: { id: string }) {
   // Organisation tags (paid posts only) need only the id: read with the post.
   const affiliationsRead = Promise.resolve()
-    .then(() => readRestoredBusinessAffiliations(foundationServerPublicApi(), [id]))
+    .then(() =>
+      withPublicEdgeDataCache(
+        `public-affiliations:${id.toLowerCase()}`,
+        () => readRestoredBusinessAffiliations(foundationServerPublicApi(), [id]),
+        { ttlSeconds: 60 }
+      )
+    )
     .catch(() => []);
   const rawPromotion = await restoredEventDetail(id);
 
