@@ -1,4 +1,4 @@
-// verifymzansi-video-copies (video plan, phase 3): every few minutes, asks the
+// verifymzansi-video-copies (video plan, phase 3): every minute, asks the
 // app for posted videos without copies and has a Cloudflare Container running
 // FFmpeg (containers/video-copies/) make them:
 // - a converted HD file of a video that broke the keep rule (or a MOV), which
@@ -16,11 +16,14 @@
 // Each run first has the app move the videos of taken-down posts to the
 // private bucket (and back once their hold is released).
 //
-// Cost guard: one video per run (every 5 minutes) on one container instance
+// Cost guard: one video per run (every minute) on one container instance
 // (wrangler.video-copies.toml: standard-2, 1 vCPU, 6 GiB memory); the
 // database claim is the only lock (no video is claimed while another's claim
-// is live); the instance stops 2 minutes after its last job; a video is tried
-// at most 3 times, 30 minutes then 2 hours apart. "Try later" (Cloudflare
+// is live, so a run that finds one working ends at once: a queue is worked
+// through one video after another with at most a minute between them, and each
+// video has a whole run's 15 minutes); the instance stops 2 minutes after its
+// last job; a video is tried at most 3 times, 30 minutes then 2 hours apart;
+// a video sent back to "try later" waits 5 minutes. "Try later" (Cloudflare
 // could not start the container, or the container or the app answered with a
 // server error) does not use a try, at most 12 times a video (the database's
 // record_video_copies). Estimate: a 2-minute light copy takes a minute or two,
@@ -28,10 +31,11 @@
 // $0.000036 a second for 1 vCPU, 6 GiB and 12 GB of disk) that is under
 // $0.01 and about $0.02, and an instance busy all month (a backlog that never
 // empties, one job at a time) would be about $95 before the included usage.
-// The monthly budget below stops that: the copier counts each job's running
-// time (the job's own time plus the 2 minutes the instance stays up after it)
-// in its own storage, and once this month's count reaches about $20 no video
-// is claimed until the next month (uploads are not affected; videos wait
+// The monthly budget below stops that: the copier counts the time its instance
+// is up (each conversion plus the 2 minutes the instance stays up after it,
+// time shared by two conversions counted once) in its own storage, and once
+// this month's count reaches about $20 no video is claimed until the next
+// month (uploads are not affected; videos wait
 // un-copied, and converted ones wait in review) and one
 // `ALERT video copies budget reached` line is logged that month.
 // The hourly health alert says when videos wait.
@@ -88,10 +92,14 @@ const CONTAINER_USD_PER_SECOND = 0.000036;
 /** About 154 hours of running time a month. */
 const BUDGET_SECONDS = Math.floor(MONTHLY_BUDGET_USD / CONTAINER_USD_PER_SECOND);
 
-/** This month's counted running time (UTC months) and whether its alert was logged. */
-type Usage = { month: string; seconds: number; alerted: boolean };
+/**
+ * This month's counted running time (UTC months), whether its alert was logged,
+ * and the moment up to which running time is already counted (`countedTo`,
+ * milliseconds; absent in a count saved before it existed).
+ */
+type Usage = { month: string; seconds: number; alerted: boolean; countedTo?: number };
 const thisMonth = () => new Date().toISOString().slice(0, 7);
-/** Avoid waking the VideoCopier DO on every idle 5-minute tick while budget is confirmed open. */
+/** Avoid waking the VideoCopier DO on every idle tick while budget is confirmed open. */
 const BUDGET_IDLE_CACHE_MS = 30 * 60_000;
 let idleOpenBudget: { month: string; checkedAt: number } | null = null;
 
@@ -138,24 +146,35 @@ export class VideoCopier {
   private async usage(storage: CopierStorage): Promise<Usage> {
     const month = thisMonth();
     const saved = await storage.get<Usage>("usage");
-    return saved?.month === month ? saved : { month, seconds: 0, alerted: false };
+    if (saved?.month === month) return saved;
+    // A new month starts at zero, but time already counted is not counted again.
+    return { month, seconds: 0, alerted: false, countedTo: saved?.countedTo };
+  }
+
+  /**
+   * Counts the instance as up from `startedAt` until it stops, 2 minutes from
+   * now. Time an earlier call already counted is left out, so conversions that
+   * follow each other closely do not count the same idle minutes twice.
+   */
+  private async countRunning(startedAt: number): Promise<void> {
+    const storage = this.state.storage;
+    if (!storage) return;
+    const until = Date.now() + IDLE_STOP_MS;
+    const usage = await this.usage(storage);
+    const from = Math.max(startedAt, usage.countedTo ?? 0);
+    if (until <= from) return;
+    usage.seconds += (until - from) / 1000;
+    usage.countedTo = until;
+    await storage.put("usage", usage);
   }
 
   /**
    * GET /budget: whether this month's running time is still inside the
-   * budget; the first refusal of a month logs the alert. POST /usage
-   * {seconds}: adds a job's running time. Never starts the container.
+   * budget; the first refusal of a month logs the alert. Never starts the
+   * container.
    */
-  private async budget(request: Request, storage: CopierStorage): Promise<Response> {
+  private async budget(storage: CopierStorage): Promise<Response> {
     const usage = await this.usage(storage);
-    if (request.method === "POST") {
-      const { seconds } = (await request.json()) as { seconds?: unknown };
-      if (typeof seconds !== "number" || !(seconds > 0))
-        return new Response("Bad request", { status: 400 });
-      usage.seconds += seconds;
-      await storage.put("usage", usage);
-      return Response.json(usage);
-    }
     const open = usage.seconds < BUDGET_SECONDS;
     if (!open && !usage.alerted) {
       console.error("ALERT video copies budget reached", {
@@ -174,11 +193,14 @@ export class VideoCopier {
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const storage = this.state.storage;
-    if (storage && (url.pathname === "/budget" || url.pathname === "/usage"))
-      return this.budget(request, storage);
+    if (storage && url.pathname === "/budget") return this.budget(storage);
     if (url.pathname !== "/convert" || request.method !== "POST")
       return new Response("Not found", { status: 404 });
+    const startedAt = Date.now();
     try {
+      // Counted before the container starts: a count that cannot be saved starts
+      // nothing, and a conversion cut off half-way still counts its idle minutes.
+      await this.countRunning(startedAt);
       const container = await this.ready();
       return await container.getTcpPort(PORT).fetch(`http://container/convert${url.search}`, {
         method: "POST",
@@ -187,6 +209,12 @@ export class VideoCopier {
       });
     } catch (error) {
       return new Response(`Container unavailable: ${String(error)}`, { status: 503 });
+    } finally {
+      try {
+        await this.countRunning(startedAt);
+      } catch (error) {
+        console.error("Video copies usage not recorded", { error: String(error) });
+      }
     }
   }
 }
@@ -356,7 +384,7 @@ async function copyVideo(env: Env, copier: CopierStub, job: Job) {
  * checks how many posted videos wait for copies and logs an ALERT when any do.
  */
 async function checkHealth(env: Env, scheduledTime: number) {
-  if (new Date(scheduledTime).getUTCMinutes() >= 5) return;
+  if (new Date(scheduledTime).getUTCMinutes() !== 0) return;
   try {
     const answered = await appRequest(env, APP_PATH, {
       method: "POST",
@@ -398,22 +426,6 @@ async function budgetOpen(copier: CopierStub): Promise<boolean> {
     throw new Error(`Copier budget answered HTTP ${answer.status}`);
   }
   return ((await answer.json()) as { open?: unknown }).open === true;
-}
-
-/** Counts a job's running time: its own, plus the time the instance stays up after it. */
-async function recordUsage(copier: CopierStub, startedAt: number) {
-  const seconds = Math.ceil((Date.now() - startedAt) / 1000) + IDLE_STOP_MS / 1000;
-  try {
-    const answer = await copier.fetch("http://copier/usage", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ seconds }),
-    });
-    await answer.body?.cancel();
-    if (!answer.ok) throw new Error(`HTTP ${answer.status}`);
-  } catch (error) {
-    console.error("Video copies usage not recorded", { seconds, error: String(error) });
-  }
 }
 
 /**
@@ -466,12 +478,7 @@ async function run(env: Env, scheduledTime: number) {
     await released.body?.cancel();
     return;
   }
-  const startedAt = Date.now();
-  try {
-    await copyVideo(env, copier, jobs[0]);
-  } finally {
-    await recordUsage(copier, startedAt);
-  }
+  await copyVideo(env, copier, jobs[0]);
 }
 
 const worker: ScheduledWorker<Env> = {
