@@ -51,6 +51,7 @@ END),
   constraint entitlements_payment_id_fkey FOREIGN KEY (payment_id) REFERENCES private.payments(id) ON DELETE RESTRICT,
   constraint entitlements_payment_line_id_fkey FOREIGN KEY (payment_line_id, payment_id) REFERENCES private.payment_lines(id, payment_id) ON DELETE RESTRICT,
   constraint entitlements_payment_line_source CHECK (payment_line_id IS NULL OR source = 'retail_paid'::text AND payment_id IS NOT NULL),
+  constraint entitlements_payment_owner_fkey FOREIGN KEY (payment_id, owner_id) REFERENCES private.payments(id, owner_id) ON DELETE RESTRICT,
   constraint entitlements_pkey PRIMARY KEY (id),
   constraint entitlements_renewal_cancel CHECK (renewal_cancel_requested_at IS NULL OR package_id IS NOT NULL),
   constraint entitlements_renewal_link CHECK ((renews_entitlement_id IS NULL) = (slot_id IS NULL) AND (renews_entitlement_id IS NULL OR payment_line_id IS NOT NULL)),
@@ -73,6 +74,7 @@ CREATE INDEX entitlements_package_idx ON private.entitlements USING btree (packa
 CREATE INDEX entitlements_payment_id_idx ON private.entitlements USING btree (payment_id) WHERE (payment_id IS NOT NULL);
 CREATE UNIQUE INDEX entitlements_payment_line_idx ON private.entitlements USING btree (payment_line_id) WHERE (payment_line_id IS NOT NULL);
 CREATE INDEX entitlements_payment_line_payment_idx ON private.entitlements USING btree (payment_line_id, payment_id) WHERE (payment_line_id IS NOT NULL);
+CREATE INDEX entitlements_payment_owner_idx ON private.entitlements USING btree (payment_id, owner_id) WHERE (payment_id IS NOT NULL);
 CREATE UNIQUE INDEX entitlements_payment_unlined_idx ON private.entitlements USING btree (payment_id) WHERE ((payment_id IS NOT NULL) AND (payment_line_id IS NULL));
 CREATE INDEX entitlements_renewals_current_idx ON private.entitlements USING btree (ends_at) WHERE ((slot_id IS NOT NULL) AND (status = 'active'::text));
 CREATE UNIQUE INDEX entitlements_renews_active_idx ON private.entitlements USING btree (renews_entitlement_id) WHERE ((renews_entitlement_id IS NOT NULL) AND (status = 'active'::text));

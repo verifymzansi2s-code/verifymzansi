@@ -6,6 +6,7 @@ CREATE OR REPLACE FUNCTION internal.search_posts(p_request jsonb)
  LANGUAGE plpgsql
  STABLE SECURITY DEFINER
  SET search_path TO 'pg_catalog'
+ SET plan_cache_mode TO 'force_custom_plan'
 AS $function$
 declare
   req jsonb := coalesce(p_request, '{}');
@@ -32,6 +33,7 @@ declare
   v_limit integer := 24;
   v_q text;
   v_terms text[];
+  v_term_ids uuid[];
   v_tsquery tsquery;
   v_area text;
   v_category text;
@@ -383,18 +385,28 @@ begin
     end if;
   end if;
 
+  -- Resolve text-query candidates via the GIN document and trigram indexes
+  -- before reading eligible posts (scoped random_page_cost avoids seq-scan fallback).
+  if v_terms is not null then
+    v_term_ids := internal.search_text_candidates(v_terms, v_area);
+  end if;
+
+  -- Keep only facet and sort keys in the materialized CTE (avoiding temp disk
+  -- spills of document/search_text/facets), then fetch full columns for page.
   with matches as materialized (
-    select d.*, e.starts_at as event_starts_at, e.ends_at as event_ends_at,
+    select d.post_id, d.category_key, d.published_at, d.price_cents,
+      e.starts_at as event_starts_at, e.ends_at as event_ends_at,
       case when v_sort = 'relevance' then round((
         0.75 * (ts_rank(d.document, v_tsquery, 32)
           + coalesce((select avg(extensions.word_similarity(t, d.search_text)) from unnest(v_terms) t), 0)) / 2
         + 0.25 / (1 + greatest(extract(epoch from (v_asof - d.published_at)), 0) / 2592000.0)
       )::numeric, 6) end as score
     from private.post_search_documents d
-    left join private.business_details b on b.post_id=d.post_id
-    left join private.event_details e on e.post_id=d.post_id
+    join private.public_eligible_posts eligible on eligible.id=d.post_id
+    left join private.business_details b on v_business_type is not null and b.post_id=d.post_id
+    left join private.event_details e on (v_event_state is not null or v_event_order is not null or v_day_start is not null) and e.post_id=d.post_id
     where d.is_visible
-      and exists(select 1 from private.public_eligible_posts eligible where eligible.id=d.post_id)
+      and (v_term_ids is null or (d.post_id = any(v_term_ids) and eligible.id = any(v_term_ids)))
       and (v_post_id is null or d.post_id=v_post_id)
       and (v_store is null or (d.kind='listing' and exists(select 1 from private.post_activations a
         join private.entitlements c on c.id=a.entitlement_id
@@ -423,10 +435,7 @@ begin
         or (v_event_state='ended' and e.ends_at<statement_timestamp()))))
       and d.published_at <= v_asof
       and (d.visible_until is null or d.visible_until > statement_timestamp())
-      and (v_terms is null or not exists (
-        select 1 from unnest(v_terms) t
-        where not (d.document @@ to_tsquery('simple', t || ':*')
-          or (length(t) >= 4 and extensions.word_similarity(t, d.search_text) >= 0.5))))
+
       and (v_area is null or d.area = v_area)
       and (v_activity is null or d.activity_key = v_activity)
       and (v_province is null or d.province_id = v_province)
@@ -436,9 +445,9 @@ begin
       and (v_min is null or d.price_cents >= v_min)
       and (v_max is null or d.price_cents <= v_max)
       and (v_contains = '{}' or d.facets @> v_contains)
-      and not exists(select 1 from jsonb_array_elements(v_any) a
+      and (v_any = '[]' or not exists(select 1 from jsonb_array_elements(v_any) a
         where not exists(select 1 from jsonb_array_elements_text(a->'values') v
-          where d.facets->(a->>'key') ? v))
+          where d.facets->(a->>'key') ? v)))
       and (v_texts = '[]' or exists(select 1 from private.listing_details ld
         where ld.post_id=d.post_id and not exists(select 1 from jsonb_array_elements(v_texts) t
           where strpos(lower(coalesce(ld.attributes->>(t->>'key'), '')), t->>'value') = 0)))
@@ -469,18 +478,19 @@ begin
           and (v_sleeps is null or answer.sleeps >= v_sleeps)
           and (v_bedrooms is null or answer.bedrooms >= v_bedrooms))
         and (v_day_start is null or (e.starts_at < v_day_end and e.ends_at > v_day_start))))
-      and not exists (
+      and (v_ranges = '[]' or not exists (
         select 1 from jsonb_array_elements(v_ranges) r
         where not (jsonb_typeof(d.facets->(r->>'key')) = 'number'
           and (r->'min' is null or (d.facets->>(r->>'key'))::numeric >= (r->>'min')::numeric)
           and (r->'max' is null or (d.facets->>(r->>'key'))::numeric <= (r->>'max')::numeric))
-      )
+      ))
   ),
-  scoped as (
+  scoped as not materialized (
     select * from matches m where v_category is null or m.category_key = v_category
   ),
   page as materialized (
-    select * from scoped s
+    select s.post_id, s.event_starts_at, s.event_ends_at, s.score
+    from scoped s
     where v_after_at is null
       or (v_sort = 'newest' and (s.published_at, s.post_id) < (v_after_at, v_after_id))
       or (v_sort = 'relevance' and (s.score, s.published_at, s.post_id) < (v_after_score, v_after_at, v_after_id))
@@ -496,18 +506,19 @@ begin
     (select jsonb_object_agg(x.category_key, x.n)
       from (select m.category_key, count(*) n from matches m group by m.category_key) x),
     (select count(*) from scoped),
-    (select coalesce(jsonb_agg(jsonb_build_object('id', p.post_id, 'kind', p.kind, 'area', p.area,
-        'category', p.category_key, 'activity', p.activity_key, 'title', p.title, 'summary', p.summary,
-        'price_mode', p.price_mode, 'price_cents', p.price_cents::text, 'price_negotiable', p.price_negotiable, 'province', p.province_id,
-        'condition', case when p.kind='listing' then p.facets->>'condition' end,
-        'city', p.city_id, 'locality', p.locality_label, 'published_at', p.published_at,
+    (select coalesce(jsonb_agg(jsonb_build_object('id', d.post_id, 'kind', d.kind, 'area', d.area,
+        'category', d.category_key, 'activity', d.activity_key, 'title', d.title, 'summary', d.summary,
+        'price_mode', d.price_mode, 'price_cents', d.price_cents::text, 'price_negotiable', d.price_negotiable, 'province', d.province_id,
+        'condition', case when d.kind='listing' then d.facets->>'condition' end,
+        'city', d.city_id, 'locality', d.locality_label, 'published_at', d.published_at,
         'score', p.score::text)
         order by case when v_sort = 'relevance' then p.score end desc nulls last,
           case when v_event_order='start_asc' then p.event_starts_at end asc nulls last,
           case when v_event_order='end_desc' then p.event_ends_at end desc nulls last,
-          case when v_sort='price_asc' then p.price_cents end asc nulls last,
-          case when v_sort='price_desc' then p.price_cents end desc nulls last,
-          p.published_at desc, p.post_id desc), '[]') from page p),
+          case when v_sort='price_asc' then d.price_cents end asc nulls last,
+          case when v_sort='price_desc' then d.price_cents end desc nulls last,
+          d.published_at desc, d.post_id desc), '[]')
+      from page p join private.post_search_documents d on d.post_id = p.post_id),
     (select count(*) > v_limit from page)
   into v_facets, v_total, v_items, v_has_more;
   if v_has_more then

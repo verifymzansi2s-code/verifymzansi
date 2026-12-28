@@ -97,6 +97,49 @@ preflight then reports the database ahead, and a forward fix is preferred.
   fails) and `pnpm db:foundation:lint` (plpgsql_check; no new errors, no more
   warnings than `../lint-baseline.json`). CI runs all four.
 
+## Public browse, text search, and showroom scaling, 28 December 2026
+
+- `20261228021000_public_browse_and_showroom_scaling.sql`: scales public search,
+  text search, and showroom reads at 12-month volume without denormalization or
+  staleness. Enforces payment-owner consistency at the database level
+  (`payments_id_owner_key` + `entitlements_payment_owner_fkey` with covering
+  index `entitlements_payment_owner_idx`), adds four narrow indexes
+  (`private.payments_not_complete_id_idx`,
+  `private.media_objects_ready_video_idx`,
+  `private.posts_live_non_event_elig_idx`, and
+  `private.post_media_purpose_position_post_idx`), unifies the account-block
+  anti-join in `private.current_account_access`, splits
+  `private.public_eligible_posts` into three mutually exclusive `UNION ALL`
+  branches with InitPlan anti-filters and exact pigeonhole media-allowance
+  pre-filtering, adds private helper
+  `internal.search_text_candidates(text[], text)` for GIN document and trigram
+  resolution in `internal.search_posts(jsonb)` while narrowing its materialized
+  `matches` CTE to avoid temp disk spills, and switches
+  `internal.showroom_feed(jsonb)` internal ordering to `double precision` with
+  single-queue top-N streaming for home and bounded per-queue top-N sorting for
+  area showrooms. Expand/replace only; no API argument, result field, or execute
+  grant changes. Apply-first; the live website works unchanged before and after
+  application. Read-only preflight:
+  `../preflight/20261228021000_public_browse_and_showroom_scaling.check.sql`.
+  Rollback:
+  `../rollback/20261228021000_public_browse_and_showroom_scaling.down.sql`.
+
+## Owner reads set-based slot resolution, 28 December 2026
+
+- `20261228020000_owner_reads_set_based_slots.sql`: speeds up owner dashboard
+  and post list reads (`internal.restored_owner_dashboard()`,
+  `internal.list_my_frontend_posts_v2`, `internal.list_my_frontend_posts`,
+  `internal.frontend_owner_post`, `internal.frontend_owner_post_v2`) by adding
+  `internal.owner_posts_shown_until(uuid, uuid[])` to resolve active slot
+  chains, B4 package renewals, and package takeovers once per owner request
+  instead of per row, rewriting `paid_plans` to avoid full active entitlement
+  scans, and tightening per-post media and presentation lookups. Expand/replace
+  only; no table, argument, result field, or grant changes. Apply-first; the
+  live website works unchanged before and after application. Read-only
+  preflight:
+  `../preflight/20261228020000_owner_reads_set_based_slots.check.sql`. Rollback:
+  `../rollback/20261228020000_owner_reads_set_based_slots.down.sql`.
+
 ## Posting routes: settings and records, switched off, 26 December 2026
 
 `20261226024500_posting_route_base.sql` is applied (see the
@@ -11233,5 +11276,8 @@ Dates and times must be real (CI rejects, for example, `2026-02-30`).
   `update not applied`, after: `already applied`, all counts 0; production
   fingerprint read at 19:51 UTC (fingerprint.sql, read-only) matched the full
   replay (except the known schema grant difference)
+
+- `20261228020000_owner_reads_set_based_slots.sql`: pending
+- `20261228021000_public_browse_and_showroom_scaling.sql`: pending
 
 <!-- applied-register:end -->

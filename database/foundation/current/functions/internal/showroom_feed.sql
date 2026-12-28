@@ -6,6 +6,7 @@ CREATE OR REPLACE FUNCTION internal.showroom_feed(p_request jsonb)
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO 'pg_catalog'
+ SET plan_cache_mode TO 'force_custom_plan'
 AS $function$
 declare
   req jsonb := coalesce(p_request, '{}'::jsonb);
@@ -62,70 +63,153 @@ begin
     raise exception 'city requires its province' using errcode = '22023';
   end if;
 
-  with candidates as materialized (
-    -- The showroom's posts: publicly live as in public search.
-    select d.post_id, d.province_id, d.city_id, d.published_at
-    from private.post_search_documents d
-    where d.is_visible and d.published_at <= statement_timestamp()
-      and (d.visible_until is null or d.visible_until > statement_timestamp())
-      and (v_area is null or d.area = v_area)
-      and exists (select 1 from private.public_eligible_posts e where e.id = d.post_id)
-  ), shown as (
-    select a.post_id, sum(case v_showroom when 'home' then a.showroom_home
-        when 'business' then a.showroom_business when 'market' then a.showroom_market
-        else a.showroom_tourism end) as n
-    from private.post_activity_days a
-    where a.day >= today - 6
-    group by a.post_id
-  ), average as (
-    select coalesce((select sum(s.n) from shown s), 0)::numeric
-      / nullif((select count(*) from candidates), 0) as n
-  ), fair as (
-    -- The fair share (at least 1), and how much of the video and likes
-    -- nudges applies: none without appearances, all from 1 per post.
-    select greatest(a.n, 1) as share, least(coalesce(a.n, 0), 1) as nudge
-    from average a
-  ), approved_before as (
-    -- Recent posts that an earlier approval already put live once.
-    select distinct m.post_id
-    from private.moderation_log m
-    join candidates c on c.post_id = m.post_id
-    where c.published_at > statement_timestamp() - interval '72 hours'
-      and m.edit_id is null and m.decision = 'approve' and m.decided_at < c.published_at
-  ), scored as (
-    select c.post_id, x.is_new,
-      case when v_province is null or seen.n > 2 * f.share then 3
-        when v_city is not null and c.city_id = v_city then 1
-        when c.province_id = v_province then 2
-        else 3 end as grp,
-      (f.share - seen.n) / f.share
-        + case when x.is_new
-            then 1 - extract(epoch from statement_timestamp() - c.published_at) / 259200 else 0 end
-        + f.nudge * (case when exists (select 1 from private.post_media pm
-            join private.media_objects m on m.id = pm.object_id
-            where pm.post_id = c.post_id and m.state = 'ready' and m.kind = 'video') then 0.15 else 0 end
-          + least(0.15, 0.75 * (coalesce(t.likes, 0) + 1)::numeric / (coalesce(t.views, 0) + 20)))
-        + (random() * 0.3)::numeric as score
-    from candidates c
-    cross join fair f
-    left join shown s on s.post_id = c.post_id
-    left join private.post_engagement_totals t on t.post_id = c.post_id
-    -- Appearances count up to 3 fair shares, so no flood can bury a post deeper.
-    cross join lateral (select least(coalesce(s.n, 0), 3 * f.share) as n) seen
-    cross join lateral (select c.published_at > statement_timestamp() - interval '72 hours'
-      and not exists (select 1 from approved_before b where b.post_id = c.post_id) as is_new) x
-  ), ranked as (
-    select r.*, row_number() over (partition by r.grp order by r.score desc, r.post_id) as rn
-    from scored r
-  )
-  select
-    coalesce(array_agg(r.post_id order by r.rn) filter (where r.grp = 1), '{}'),
-    coalesce(array_agg(r.post_id order by r.rn) filter (where r.grp = 2), '{}'),
-    coalesce(array_agg(r.post_id order by r.rn) filter (where r.grp = 3), '{}'),
-    coalesce(array_agg(r.post_id) filter (where r.is_new), '{}')
-  into q_city, q_province, q_rest, q_new
-  from ranked r
-  where r.rn <= v_places;
+  if v_province is null then
+    -- Without a visitor province every candidate belongs to the single
+    -- all-South-Africa queue (group 3): stream directly into one top-N sort.
+    with candidates as materialized (
+      select d.post_id, d.published_at
+      from private.post_search_documents d
+      join private.public_eligible_posts e on e.id = d.post_id
+      where d.is_visible and d.published_at <= statement_timestamp()
+        and (d.visible_until is null or d.visible_until > statement_timestamp())
+        and (v_area is null or d.area = v_area)
+    ), shown as materialized (
+      select a.post_id, sum(case v_showroom when 'home' then a.showroom_home
+          when 'business' then a.showroom_business when 'market' then a.showroom_market
+          else a.showroom_tourism end) as n
+      from private.post_activity_days a
+      where a.day >= today - 6
+      group by a.post_id
+    ), average as materialized (
+      select coalesce((select sum(s.n) from shown s), 0)::double precision
+        / nullif((select count(*) from candidates), 0)::double precision as n
+    ), fair as materialized (
+      select greatest(coalesce(a.n, 1.0::double precision), 1.0::double precision) as share,
+        least(coalesce(a.n, 0.0::double precision), 1.0::double precision) as nudge
+      from average a
+    ), approved_before as (
+      select distinct m.post_id
+      from private.moderation_log m
+      join candidates c on c.post_id = m.post_id
+      where c.published_at > statement_timestamp() - interval '72 hours'
+        and m.edit_id is null and m.decision = 'approve' and m.decided_at < c.published_at
+    ), video_posts as (
+      select distinct pm.post_id
+      from private.media_objects m
+      join private.post_media pm on pm.object_id = m.id
+      where (select f.nudge from fair f) > 0.0::double precision
+        and m.state = 'ready' and m.kind = 'video'
+    ), top_rest as (
+      select c.post_id, x.is_new,
+        (f.share - seen.n) / f.share
+          + case when x.is_new
+              then 1.0::double precision - extract(epoch from statement_timestamp() - c.published_at)::double precision / 259200.0::double precision
+              else 0.0::double precision end
+          + case when f.nudge > 0.0::double precision
+              then f.nudge * (case when vp.post_id is not null then 0.15::double precision else 0.0::double precision end
+                + least(0.15::double precision, 0.75::double precision * (coalesce(t.likes, 0) + 1)::double precision / (coalesce(t.views, 0) + 20)::double precision))
+              else 0.0::double precision end
+          + random() * 0.3::double precision as score
+      from candidates c
+      cross join fair f
+      left join shown s on s.post_id = c.post_id
+      left join private.post_engagement_totals t on t.post_id = c.post_id
+      left join approved_before b on b.post_id = c.post_id
+      left join video_posts vp on vp.post_id = c.post_id
+      cross join lateral (select least(coalesce(s.n, 0)::double precision, 3.0::double precision * f.share) as n) seen
+      cross join lateral (select c.published_at > statement_timestamp() - interval '72 hours'
+        and b.post_id is null as is_new) x
+      order by score desc, c.post_id
+      limit v_places
+    )
+    select '{}'::uuid[], '{}'::uuid[],
+      coalesce(array_agg(r.post_id order by r.score desc, r.post_id), '{}'),
+      coalesce(array_agg(r.post_id) filter (where r.is_new), '{}')
+    into q_city, q_province, q_rest, q_new
+    from top_rest r;
+  else
+    with candidates as materialized (
+      select d.post_id, d.province_id, d.city_id, d.published_at
+      from private.post_search_documents d
+      join private.public_eligible_posts e on e.id = d.post_id
+      where d.is_visible and d.published_at <= statement_timestamp()
+        and (d.visible_until is null or d.visible_until > statement_timestamp())
+        and (v_area is null or d.area = v_area)
+    ), shown as materialized (
+      select a.post_id, sum(case v_showroom when 'home' then a.showroom_home
+          when 'business' then a.showroom_business when 'market' then a.showroom_market
+          else a.showroom_tourism end) as n
+      from private.post_activity_days a
+      where a.day >= today - 6
+      group by a.post_id
+    ), average as materialized (
+      select coalesce((select sum(s.n) from shown s), 0)::double precision
+        / nullif((select count(*) from candidates), 0)::double precision as n
+    ), fair as materialized (
+      select greatest(coalesce(a.n, 1.0::double precision), 1.0::double precision) as share,
+        least(coalesce(a.n, 0.0::double precision), 1.0::double precision) as nudge
+      from average a
+    ), approved_before as (
+      select distinct m.post_id
+      from private.moderation_log m
+      join candidates c on c.post_id = m.post_id
+      where c.published_at > statement_timestamp() - interval '72 hours'
+        and m.edit_id is null and m.decision = 'approve' and m.decided_at < c.published_at
+    ), video_posts as (
+      select distinct pm.post_id
+      from private.media_objects m
+      join private.post_media pm on pm.object_id = m.id
+      where (select f.nudge from fair f) > 0.0::double precision
+        and m.state = 'ready' and m.kind = 'video'
+    ), scored as materialized (
+      select c.post_id, x.is_new,
+        case when seen.n > 2.0::double precision * f.share then 3
+          when v_city is not null and c.city_id = v_city then 1
+          when c.province_id = v_province then 2
+          else 3 end as grp,
+        (f.share - seen.n) / f.share
+          + case when x.is_new
+              then 1.0::double precision - extract(epoch from statement_timestamp() - c.published_at)::double precision / 259200.0::double precision
+              else 0.0::double precision end
+          + case when f.nudge > 0.0::double precision
+              then f.nudge * (case when vp.post_id is not null then 0.15::double precision else 0.0::double precision end
+                + least(0.15::double precision, 0.75::double precision * (coalesce(t.likes, 0) + 1)::double precision / (coalesce(t.views, 0) + 20)::double precision))
+              else 0.0::double precision end
+          + random() * 0.3::double precision as score
+      from candidates c
+      cross join fair f
+      left join shown s on s.post_id = c.post_id
+      left join private.post_engagement_totals t on t.post_id = c.post_id
+      left join approved_before b on b.post_id = c.post_id
+      left join video_posts vp on vp.post_id = c.post_id
+      cross join lateral (select least(coalesce(s.n, 0)::double precision, 3.0::double precision * f.share) as n) seen
+      cross join lateral (select c.published_at > statement_timestamp() - interval '72 hours'
+        and b.post_id is null as is_new) x
+    ), top_per_group as (
+      select t.post_id, t.is_new, t.grp,
+        row_number() over (partition by t.grp order by t.score desc, t.post_id) as rn
+      from (
+        (select s.post_id, s.is_new, s.grp, s.score from scored s
+          where v_city is not null and s.grp = 1
+          order by s.score desc, s.post_id limit v_places)
+        union all
+        (select s.post_id, s.is_new, s.grp, s.score from scored s
+          where s.grp = 2
+          order by s.score desc, s.post_id limit v_places)
+        union all
+        (select s.post_id, s.is_new, s.grp, s.score from scored s
+          where s.grp = 3
+          order by s.score desc, s.post_id limit v_places)
+      ) t
+    )
+    select
+      coalesce(array_agg(r.post_id order by r.rn) filter (where r.grp = 1), '{}'),
+      coalesce(array_agg(r.post_id order by r.rn) filter (where r.grp = 2), '{}'),
+      coalesce(array_agg(r.post_id order by r.rn) filter (where r.grp = 3), '{}'),
+      coalesce(array_agg(r.post_id) filter (where r.is_new), '{}')
+    into q_city, q_province, q_rest, q_new
+    from top_per_group r;
+  end if;
 
   for k in 1..v_places loop
     g := pattern[(k - 1) % 7 + 1];

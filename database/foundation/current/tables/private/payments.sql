@@ -35,6 +35,7 @@ create table private.payments (
   constraint payments_checkout_url_https CHECK (checkout_url IS NULL OR length(checkout_url) >= 10 AND length(checkout_url) <= 4096 AND checkout_url ~ '^https://'::text),
   constraint payments_currency_check CHECK (currency = 'ZAR'::text),
   constraint payments_fulfillment_status_check CHECK (fulfillment_status = ANY (ARRAY['unfulfilled'::text, 'fulfilled'::text, 'needs_reconciliation'::text, 'reversed'::text])),
+  constraint payments_id_owner_key UNIQUE (id, owner_id),
   constraint payments_invoice_without_ozow CHECK (provider <> 'invoice'::text OR provider_request_id IS NULL AND provider_transaction_id IS NULL AND checkout_url IS NULL AND checkout_expires_at IS NULL AND checkout_claim_token IS NULL AND checkout_claim_until IS NULL),
   constraint payments_merchant_reference_key UNIQUE (merchant_reference),
   constraint payments_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES auth.users(id) ON DELETE RESTRICT,
@@ -51,6 +52,7 @@ create table private.payments (
 );
 alter table private.payments owner to postgres;
 alter table private.payments enable row level security;
+CREATE INDEX payments_not_complete_id_idx ON private.payments USING btree (id) WHERE (status <> 'complete'::text);
 CREATE UNIQUE INDEX payments_one_pending_idx ON private.payments USING btree (owner_id, COALESCE(plan_version_id, addon_version_id), COALESCE(target_post_id, '00000000-0000-0000-0000-000000000000'::uuid)) WHERE (status = 'pending'::text);
 CREATE INDEX payments_owner_id_idx ON private.payments USING btree (owner_id);
 CREATE INDEX payments_owner_plan_created_idx ON private.payments USING btree (owner_id, created_at) WHERE (product_kind = 'plan'::text);

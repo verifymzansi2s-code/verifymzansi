@@ -295,3 +295,58 @@ Where the time goes (auto_explain plans, `--explain`):
   index. Expected: under 100 ms for 250 posts.
 
 Nothing above changes which posts show or their order.
+
+### Real Postgres, 28 December 2026 (all 18 journeys pass)
+
+Two expand/replace updates bring every 12-month / 5x journey under its budget on
+real Postgres 17.11 (`shared_buffers 128MB`, `work_mem 4MB`, `jit on`, median of
+7 runs after one warm-up) **without denormalizing public eligibility** and while
+keeping exact `total`, category `facets`, and live fair showroom ordering:
+
+- `20261228020000_owner_reads_set_based_slots.sql`: replaces per-post
+  `internal.post_shown_until` calls in owner dashboard and post lists with one
+  set-based helper (`internal.owner_posts_shown_until`), narrows photo lookups
+  to start from the post, and splits `paid_plans` into a `UNION`.
+  `--before-after` returned identical ids in identical order for all 14 reads.
+- `20261228021000_public_browse_and_showroom_scaling.sql`: enforces
+  payment-owner consistency in the engine (`payments_id_owner_key` +
+  `entitlements_payment_owner_fkey`), adds five narrow indexes
+  (`payments_not_complete_id_idx`, `entitlements_payment_owner_idx`,
+  `media_objects_ready_video_idx`, `posts_live_non_event_elig_idx`,
+  `post_media_purpose_position_post_idx`), replaces full-table account/payment/
+  media scans in `private.public_eligible_posts` with partial-index InitPlans
+  and exact pigeonhole media-allowance pre-filtering, resolves text terms via
+  GIN document and trigram scans in private helper
+  `internal.search_text_candidates(text[], text)`, narrows `matches` in
+  `internal.search_posts(jsonb)` to avoid temp spills, and streams top-N queues
+  using `double precision` scoring in `internal.showroom_feed(jsonb)`.
+  `--before-after` returned identical ids in identical order for all 12
+  deterministic reads (`showroom_feed` uses `random() * 0.3` jitter, so changing
+  the candidate scan order from heap scan to index hash join changes which row
+  receives each PRNG draw).
+
+| Command (journey)                                    | Before (Dec 2026) | After both updates | Budget   | Pass |
+| ---------------------------------------------------- | ----------------- | ------------------ | -------- | ---- |
+| showroom_feed, home (visit-home)                     | 573 to 806 ms     | **80 to 121 ms**   | 200 ms   | yes  |
+| showroom_feed, market in one city (visit-home)       | 530 to 751 ms     | **89 to 141 ms**   | 200 ms   | yes  |
+| search_post_cards, market newest (browse)            | 508 to 703 ms     | **87 to 154 ms**   | 200 ms   | yes  |
+| search_post_cards, category and province (browse)    | 105 to 142 ms     | **70 to 104 ms**   | 200 ms   | yes  |
+| search_post_cards, text 'toyota' (browse)            | 435 to 583 ms     | **111 to 172 ms**  | 200 ms   | yes  |
+| search_post_cards, two words in market (browse)      | 367 to 853 ms     | **109 to 141 ms**  | 200 ms   | yes  |
+| search_post_cards, price low to high (browse)        | 465 to 814 ms     | **87 to 136 ms**   | 200 ms   | yes  |
+| search_post_cards, page 100 (browse)                 | 508 to 733 ms     | **88 to 117 ms**   | 200 ms   | yes  |
+| get_public_post (open-post)                          | 5.1 to 7.1 ms     | **17 to 25 ms**    | 200 ms   | yes  |
+| list_my_frontend_posts_v2, 250 posts (my-posts)      | 228 to 366 ms     | **16 to 28 ms**    | 200 ms   | yes  |
+| list_my_frontend_enquiries (my-posts)                | 2.1 to 4.1 ms     | **2.3 to 2.7 ms**  | 200 ms   | yes  |
+| get_my_dashboard, 250 posts (my-posts)               | 551 to 863 ms     | **40 to 53 ms**    | 200 ms   | yes  |
+| get_frontend_staff_moderation_queue (staff-review)   | 18 to 28 ms       | **19 to 22 ms**    | 200 ms   | yes  |
+| get_frontend_staff_verification_queue (staff-review) | 16 to 38 ms       | **24 to 76 ms**    | 200 ms   | yes  |
+| new account and its triggers (sign-up)               | 1.4 ms            | **1.0 ms**         | 1,000 ms | yes  |
+| create_core_draft (post-item)                        | 80 ms             | **52 ms**          | 1,000 ms | yes  |
+| submit_enquiry (send-enquiry)                        | 24 ms             | **17 ms**          | 1,000 ms | yes  |
+| start_slot_checkout (pay-slot)                       | 8.4 ms            | **6.6 ms**         | 1,000 ms | yes  |
+
+Database size with the new constraints and five narrow indexes: 26.4 MB empty
+and **327.2 MB seeded** at 12 months / 5x (still well under the 500 MB Supabase
+free-plan limit). Both updates are pending owner approval and production
+application.
