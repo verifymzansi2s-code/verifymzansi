@@ -1385,6 +1385,27 @@ fails, so the failure alert fires.
   [Monitoring and Alerts](#monitoring-and-alerts)) is what catches backups that
   silently stop once schedules are paused.
 
+### Backup from a computer
+
+GitHub Actions makes the backups, checks that they are fresh and sends the
+failure alerts, so when GitHub is unavailable all three stop at once and only
+the optional heartbeat (see below) would say so. R2 deletes stored copies after
+35 days. Until GitHub works again, make the backup from a computer with Docker
+Desktop and Git, every day while members are posting:
+
+```bash
+node scripts/backup-database-from-computer.mjs <folder>
+```
+
+It asks for the database password (Supabase > Project Settings > Database), only
+reads the database, and runs the same dump commands, checks and row counts as
+the workflow. The rows are never written to disk unencrypted: the folder
+receives one `.tar.gz.gpg` file for the same private key. Copy each file to a
+second place, such as a USB stick kept elsewhere. Unlike the workflow it leaves
+out the Supabase-managed `realtime` and `supabase_migrations` schemas; their one
+custom rule, `owner_inbox_receive`, is in `database/foundation/`. If the login
+is refused, see the next section. Restore it as below.
+
 ### Database login addresses
 
 Only the backup job signs in to the database directly; the website uses the
@@ -1426,13 +1447,26 @@ replaced; to go back to accepting every address, delete the secret and choose
    sha256sum -c MANIFEST.txt --ignore-missing
    ```
 
-3. Restore into an empty Supabase project, never on top of live data:
+3. Restore into an empty Supabase project, never on top of live data. The dump
+   does not create extensions, and the search indexes need one, so the first
+   command comes first or the restore stops:
 
    ```bash
+   psql --dbname "$TARGET_DB_URL" --command \
+     'create extension if not exists pg_trgm with schema extensions'
    psql --single-transaction --variable ON_ERROR_STOP=1 \
      --file roles.sql --file schema.sql \
      --command 'SET session_replication_role = replica' \
      --file data.sql --dbname "$TARGET_DB_URL"
+   ```
+
+   The dump also leaves out event triggers. Put back the one that refuses new
+   tables without row level security:
+
+   ```sql
+   create event trigger require_table_rls on ddl_command_end
+     when tag in ('CREATE TABLE', 'CREATE TABLE AS', 'SELECT INTO', 'ALTER TABLE')
+     execute function internal.require_table_rls();
    ```
 
    The new project already has its own `realtime` and `supabase_migrations`
@@ -1445,7 +1479,10 @@ replaced; to go back to accepting every address, delete the secret and choose
    `dump_rows` column of `ROW-COUNTS.tsv`, and
    `database/foundation/fingerprint.sql`, run after
    `set search_path to "$user", public;`, should return the rows in
-   `FINGERPRINT.tsv`.
+   `FINGERPRINT.tsv`. One line may differ: `constraints` has the same count but
+   another hash, because Postgres prints one rule with fewer brackets after a
+   restore (`payment_refund_requests_send_state`). Last drill, on local test
+   data, 29 December 2026: 191 tables and 615,950 rows, all counts equal.
 
 5. Point the app at the restored project only after checking accounts, posts and
    payments. Uploaded media and ID documents live in R2 and are not part of this
