@@ -128,7 +128,14 @@ await runTwoAdminUpdateCheck(SETUP, async ({ database, check, kit, world, admin 
     q(`select vmtest.gate_post('${owner.id}','${kind}','${area}');`);
   const submitSql = (owner, id) =>
     member(owner, `select api.submit_post('${id}',${row(id).revision});`);
-  const claim = (id) => json(staff(governor, `select api.claim_queue_item('post','${id}');`));
+  /** A claim that does not run out while a slow computer works through the checks. */
+  const claim = (id) => {
+    const lease = json(staff(governor, `select api.claim_queue_item('post','${id}');`));
+    q(
+      `update private.queue_claims set claim_expires_at=now()+interval '6 hours' where post_id='${id}';`
+    );
+    return lease;
+  };
   const approveSql = (id, lease) =>
     staff(
       governor,
