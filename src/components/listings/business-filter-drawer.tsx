@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import {
   Sheet,
+  focusSheet,
   SheetContent,
   SheetDescription,
   SheetHeader,
@@ -167,7 +168,7 @@ export function BusinessFilterDrawer() {
       <SheetContent
         side="bottom"
         className="max-h-[90dvh] overflow-y-auto rounded-t-3xl pb-[calc(6.5rem+env(safe-area-inset-bottom))]"
-        onOpenAutoFocus={(e) => e.preventDefault()}
+        onOpenAutoFocus={focusSheet}
       >
         <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-border" aria-hidden="true" />
         <SheetHeader className="mb-3">

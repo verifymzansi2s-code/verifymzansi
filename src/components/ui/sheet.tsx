@@ -4,6 +4,7 @@ import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useDialogReturnFocus } from "@/hooks/use-dialog-return-focus";
 import { useViewerAppearance } from "@/components/providers/viewer-appearance";
 
 const Sheet = DialogPrimitive.Root;
@@ -26,6 +27,17 @@ const SheetOverlay = React.forwardRef<
 ));
 SheetOverlay.displayName = DialogPrimitive.Overlay.displayName;
 
+/**
+ * `onOpenAutoFocus` for a sheet that starts with a text box: focus goes to the
+ * sheet itself, not to its first field. A phone keyboard stays closed, and a
+ * keyboard or screen reader user starts inside the sheet instead of on the
+ * button behind it.
+ */
+const focusSheet = (event: Event) => {
+  event.preventDefault();
+  (event.currentTarget as HTMLElement).focus({ preventScroll: true });
+};
+
 interface SheetContentProps extends React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> {
   side?: "top" | "right" | "bottom" | "left";
 }
@@ -42,8 +54,11 @@ const sheetVariants: Record<string, string> = {
 const SheetContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   SheetContentProps
->(({ side = "right", className, children, ...props }, ref) => {
+>(({ side = "right", className, children, onOpenAutoFocus, onCloseAutoFocus, ...props }, ref) => {
   const appearance = useViewerAppearance();
+  // Radix returns focus only to its own SheetTrigger. A sheet opened by any other
+  // control (the filters' edge tab) left the keyboard at the top of the page.
+  const { rememberOpener, onCloseAutoFocus: returnFocus } = useDialogReturnFocus();
   return (
     <SheetPortal>
       <SheetOverlay />
@@ -55,6 +70,14 @@ const SheetContent = React.forwardRef<
           sheetVariants[side],
           className
         )}
+        onOpenAutoFocus={(event) => {
+          rememberOpener();
+          onOpenAutoFocus?.(event);
+        }}
+        onCloseAutoFocus={(event) => {
+          onCloseAutoFocus?.(event);
+          if (!event.defaultPrevented) returnFocus(event);
+        }}
         {...props}
       >
         {children}
@@ -108,6 +131,7 @@ SheetDescription.displayName = DialogPrimitive.Description.displayName;
 export {
   Sheet,
   SheetTrigger,
+  focusSheet,
   SheetContent,
   SheetHeader,
   SheetFooter,
