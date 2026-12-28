@@ -13010,7 +13010,7 @@
         {
           "file": "database/foundation/current/functions/internal/showroom_feed.sql",
           "symbol": "internal.showroom_feed",
-          "contains": "cross join lateral (select least(coalesce(s.n, 0), 3 * f.share) as n) seen"
+          "contains": "cross join lateral (select least(coalesce(s.n, 0)::double precision, 3.0::double precision * f.share) as n) seen"
         }
       ],
       "tests": [
@@ -13029,7 +13029,7 @@
         {
           "file": "database/foundation/current/functions/internal/showroom_feed.sql",
           "symbol": "internal.showroom_feed",
-          "contains": "case when v_province is null or seen.n > 2 * f.share then 3"
+          "contains": "case when seen.n > 2.0::double precision * f.share then 3"
         }
       ],
       "tests": [
@@ -13048,7 +13048,7 @@
         {
           "file": "database/foundation/current/functions/internal/showroom_feed.sql",
           "symbol": "internal.showroom_feed",
-          "contains": "+ least(0.15, 0.75 * (coalesce(t.likes, 0) + 1)::numeric / (coalesce(t.views, 0) + 20)))"
+          "contains": "+ least(0.15::double precision, 0.75::double precision * (coalesce(t.likes, 0) + 1)::double precision / (coalesce(t.views, 0) + 20)::double precision))"
         }
       ],
       "tests": [
@@ -18573,9 +18573,14 @@
       "reason": "valid calendar year (1 to 9999), a date sanity check"
     },
     {
-      "file": "database/foundation/current/functions/internal/search_posts.sql",
-      "contains": "or (length(t) >= 4 and extensions.word_similarity(t, d.search_text) >= 0.5))))",
+      "file": "database/foundation/current/functions/internal/search_text_candidates.sql",
+      "contains": "if length(v_term) >= 4 then",
       "reason": "fuzzy matching only for terms of 4+ characters; ranking, not a limit"
+    },
+    {
+      "file": "database/foundation/current/functions/internal/search_text_candidates.sql",
+      "contains": "elsif cardinality(v_term_ids) > 2000 then",
+      "reason": "internal query-plan branch choosing between the GIN index and checking the narrowed id set; not a limit on members or results"
     },
     {
       "file": "database/foundation/current/functions/internal/validate_attribute_value.sql",

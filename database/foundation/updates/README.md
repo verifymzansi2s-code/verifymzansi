@@ -97,6 +97,36 @@ preflight then reports the database ahead, and a forward fix is preferred.
   fails) and `pnpm db:foundation:lint` (plpgsql_check; no new errors, no more
   warnings than `../lint-baseline.json`). CI runs all four.
 
+## Public browse, text search, and showroom scaling, 28 December 2026
+
+- `20261228021000_public_browse_and_showroom_scaling.sql`: scales public search,
+  text search, and showroom reads at 12-month volume without denormalization or
+  staleness. Enforces payment-owner consistency at the database level
+  (`payments_id_owner_key` + `entitlements_payment_owner_fkey` with covering
+  index `entitlements_payment_owner_idx`), adds four narrow indexes
+  (`private.payments_not_complete_id_idx`,
+  `private.media_objects_ready_video_idx`,
+  `private.posts_live_non_event_elig_idx`, and
+  `private.post_media_purpose_position_post_idx`), adds
+  `private.browse_eligible_posts` (the posts of `private.public_eligible_posts`,
+  written for lists: three mutually exclusive `UNION ALL` branches with InitPlan
+  anti-filters and exact media-allowance pre-filtering; the original view stays
+  for the functions that ask about one post, and the suite compares the two),
+  adds private helper `internal.search_text_candidates(text[], text)` for GIN
+  document and trigram resolution in `internal.search_posts(jsonb)` while
+  narrowing its materialized `matches` CTE to avoid temp disk spills, and
+  switches `internal.showroom_feed(jsonb)` internal ordering to
+  `double precision` with single-queue top-N streaming for home and bounded
+  per-queue top-N sorting for area showrooms. Stops with a clear message if a
+  paid grant belongs to another account than its payment. Expand/replace only;
+  no API argument, result field, or execute grant changes. Apply-first; the live
+  website works unchanged before and after application. Building the constraints
+  and indexes briefly blocks writes to payments, grants, posts and media: apply
+  it at a quiet time. Read-only preflight:
+  `../preflight/20261228021000_public_browse_and_showroom_scaling.check.sql`.
+  Rollback:
+  `../rollback/20261228021000_public_browse_and_showroom_scaling.down.sql`.
+
 ## Owner reads set-based slot resolution, 28 December 2026
 
 - `20261228020000_owner_reads_set_based_slots.sql`: speeds up owner dashboard
@@ -11251,5 +11281,6 @@ Dates and times must be real (CI rejects, for example, `2026-02-30`).
   replay (except the known schema grant difference)
 
 - `20261228020000_owner_reads_set_based_slots.sql`: pending
+- `20261228021000_public_browse_and_showroom_scaling.sql`: pending
 
 <!-- applied-register:end -->
