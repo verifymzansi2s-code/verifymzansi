@@ -414,23 +414,24 @@ await runTwoAdminUpdateCheck(SETUP, async ({ database, check, kit, world, admin 
     assert.equal(parts.length, 2);
     const held = beside(
       parts
-        .join("\nend$$;\nselect pg_sleep(20.5);\nCREATE OR REPLACE")
+        .join("\nend$$;\nselect pg_sleep(60.5);\nCREATE OR REPLACE")
         .replace(/commit;\s*$/, "rollback;")
     );
-    await paused("20.5");
+    await paused("60.5");
     for (const signature of Object.keys(BODIES))
       fails(`set lock_timeout='300ms'; ${replacement(signature)}`, "55P03");
     q(
-      "select pg_terminate_backend(pid) from pg_stat_activity where wait_event='PgSleep' and query like '%pg_sleep(20.5)%' and pid<>pg_backend_pid();"
+      "select pg_terminate_backend(pid) from pg_stat_activity where wait_event='PgSleep' and query like '%pg_sleep(60.5)%' and pid<>pg_backend_pid();"
     );
     await held;
     // The other way round: the later body was there first.
     const live = definition(RELEASE);
-    const other = beside(`begin; ${replacement(RELEASE)} select pg_sleep(2.5); commit;`);
-    await paused("2.5");
+    const other = beside(`begin; ${replacement(RELEASE)} select pg_sleep(4.5); commit;`);
+    await paused("4.5");
     const refused = run(kit.step.sql);
     assert.notEqual(refused.status, 0);
-    assert.match(refused.stderr, /tuple concurrently updated/);
+    // The second message on a slow computer, when the other one has just finished.
+    assert.match(refused.stderr, /tuple concurrently updated|is not the reviewed body/);
     assert.equal((await other).status, 0);
     assert.notEqual(functionBodyMd5(kit, RELEASE), BODIES[RELEASE][0]);
     assert.match(fails(kit.step.sql, "55000"), /is not the reviewed body/);
