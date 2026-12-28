@@ -4,7 +4,8 @@ import { staffGuard } from "@/test/staff-guard";
 import { FoundationStaffReadError } from "@/lib/foundation/staff-read";
 import AdminModerationPage from "./page";
 
-const { readSession, readQueue, rpc, mockRedirect } = vi.hoisted(() => ({
+const { readSession, readQueue, rpc, warn, mockRedirect } = vi.hoisted(() => ({
+  warn: vi.fn(),
   rpc: vi.fn(),
   readSession: vi.fn(),
   readQueue: vi.fn(),
@@ -20,6 +21,9 @@ vi.mock(
 vi.mock("@/lib/foundation/server-session", () => ({ readFoundationServerSession: readSession }));
 vi.mock("@/lib/foundation/staff-moderation-queue", () => ({
   readStaffModerationQueue: readQueue,
+}));
+vi.mock("@/lib/utils/logger", () => ({
+  createLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn, error: vi.fn() }),
 }));
 vi.mock("next/navigation", () => ({
   redirect: mockRedirect,
@@ -101,11 +105,32 @@ describe("AdminModerationPage", () => {
   });
 
   it.each([
-    ["the ID check is accepted", () => Promise.resolve(idCheck(true))],
-    ["the ID check cannot be read", () => Promise.reject(new Error("offline"))],
-    ["the database refuses the read", () => Promise.resolve({ data: null, error: {} })],
-    ["the answer is not understood", () => Promise.resolve({ data: {}, error: null })],
-  ])("shows the usual empty queue when %s", async (_case, answer) => {
+    ["the ID check is accepted", () => Promise.resolve(idCheck(true)), null],
+    [
+      "the ID check cannot be read",
+      () => Promise.reject(new Error("offline")),
+      { reason: "request_failed" },
+    ],
+    [
+      "the database refuses the read",
+      () =>
+        Promise.resolve({
+          data: null,
+          error: { code: "42501", message: "synthetic@example.test" },
+        }),
+      { reason: "rpc_error", code: "42501" },
+    ],
+    [
+      "the refusal has no short code",
+      () => Promise.resolve({ data: null, error: { code: "synthetic@example.test" } }),
+      { reason: "rpc_error" },
+    ],
+    [
+      "the answer is not understood",
+      () => Promise.resolve({ data: {}, error: null }),
+      { reason: "malformed" },
+    ],
+  ])("shows the usual empty queue when %s", async (_case, answer, logged) => {
     readQueue.mockResolvedValue(queue({ allItems: [], totalWaiting: 0 }));
     rpc.mockImplementation(answer);
 
@@ -114,6 +139,8 @@ describe("AdminModerationPage", () => {
     expect(screen.getByText("0 pending")).toBeInTheDocument();
     expect(screen.getByText("queue-size:0")).toBeInTheDocument();
     expect(screen.queryByText(/your own ID check/)).toBeNull();
+    // The kind of failure is logged, never the database's own words.
+    expect(warn.mock.calls).toEqual(logged ? [["Own ID check status unavailable", logged]] : []);
   });
 
   it("does not ask about the ID check while posts are shown", async () => {

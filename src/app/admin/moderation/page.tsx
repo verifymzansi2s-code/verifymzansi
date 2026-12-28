@@ -21,6 +21,7 @@ export const metadata = {
 
 const SHOWN_PER_TYPE = 50;
 const log = createLogger("AdminModerationPage");
+const ERROR_CODE = /^(?:[0-9A-Z]{5}|PGRST[0-9]{3})$/;
 
 /**
  * The database hides every post from staff without an accepted ID check of
@@ -30,13 +31,19 @@ const log = createLogger("AdminModerationPage");
  * leaves the usual empty message.
  */
 async function needsOwnIdCheck(api: FoundationAuthenticatedApi): Promise<boolean> {
+  /** Only the kind of failure and a short error code: a database message may name the caller. */
+  const unavailable = (reason: string, code?: string) => {
+    log.warn("Own ID check status unavailable", { reason, ...(code ? { code } : {}) });
+    return false;
+  };
   try {
     const { data, error } = await api.rpc("get_my_verification_case", {}, { get: false });
-    if (error) throw new Error("Verification case unavailable");
-    return !foundationVerificationStatusSchema.parse(data).verified;
+    if (error)
+      return unavailable("rpc_error", ERROR_CODE.test(error.code ?? "") ? error.code : undefined);
+    const status = foundationVerificationStatusSchema.safeParse(data);
+    return status.success ? !status.data.verified : unavailable("malformed");
   } catch {
-    log.warn("Own ID check status unavailable");
-    return false;
+    return unavailable("request_failed");
   }
 }
 

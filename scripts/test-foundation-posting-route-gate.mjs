@@ -18,7 +18,8 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { executeGrants, sqlJsonb, sqlLiteral } from "./lib/foundation-sql-checks.mjs";
-import { applySteps } from "./lib/foundation-sql-lint.mjs";
+import { spawn } from "node:child_process";
+import { REVIEWED_IDENTITY_SQL, applySteps } from "./lib/foundation-sql-lint.mjs";
 import {
   checkBodiesPreflightAndApply,
   fingerprintOf,
@@ -36,7 +37,7 @@ const RELEASE = "internal.release_frontend_content_hold(uuid,integer,text)";
 const IDENTITY = "internal.current_verified_identity(uuid)";
 const MODE = "internal.posting_route_mode(text)";
 const BODIES = {
-  [KEY]: ["fc183bc653418c022105aee875f664b3", "20d8050f04685e4de6a22e1ffd28cd2d"],
+  [KEY]: ["fc183bc653418c022105aee875f664b3", "ab79e45b0faed324f2f63b8b2f8ef12a"],
   [READY]: ["45e28fa96d190f50aa15b1a106685680", "757b549981a9a93dec929c81c890ef2b"],
   [READINESS]: ["59e8fdc69424e8aded2604ec92979f6c", "961a48161dafda3327c51652257eaae9"],
   [RELEASE]: ["c975e7b75ad113c28018d36477c953f7", "099c9915eee1b29047add1d253953ef2"],
@@ -48,17 +49,26 @@ const REFUSED =
   "42501 complete identity verification before posting (posting_verification_required)";
 const REASON = "Synthetic reason";
 const JOHANNESBURG = "gp_johannesburg";
+/** Text that holds digits but no number to call. */
+const HARMLESS = [
+  "Open 0800-1700 (10 staff on duty)",
+  "Open 0900-1700 24/7",
+  "Open 0800-1300, 1400-1700 24/7",
+  "Mon-Fri 08:00-13:00 14:00-17:00, Sat 08:00 \u2013 13:00",
+  "Sale 01/02/2026 - 31/03/2026, since 2026-01-02 08:00",
+  "R10.00, R150.00, R1 200.00, R60 000 000, R 650 000 000",
+  "100% cotton, 50% off, 100+ happy buyers, packs of 100+ 2500 5000 10000",
+  "Barcode 6001234567890, sizes 27 28 29 30 31 32",
+  "Don't. Me and my team have a strong signal. Me too",
+  "https://www.facebook.com/profile.php?id=100083000000212",
+  "WhatsApp: 083 000 0001",
+];
 
 const SETUP = { update: UPDATE, label: "gate", title: "Posting route gate" };
 await runTwoAdminUpdateCheck(SETUP, async ({ database, check, kit, world, admin }) => {
   const { q, json, fails, member, staff, run } = kit;
   // The world replaces the ID check with a stand-in; these checks need the real one.
-  q(
-    readFileSync(
-      "database/foundation/current/functions/internal/current_verified_identity.sql",
-      "utf8"
-    )
-  );
+  q(REVIEWED_IDENTITY_SQL);
   q(`create function vmtest.gate_post(p_owner uuid,p_kind text,p_area text) returns uuid language plpgsql as $$
     declare pid uuid:=vmtest.post(p_owner,p_kind,p_area); cover uuid:=gen_random_uuid(); begin
       if p_kind='listing' then update private.posts set category_key='other_items',activity_key=null where id=pid; end if;
@@ -356,6 +366,70 @@ await runTwoAdminUpdateCheck(SETUP, async ({ database, check, kit, world, admin 
       assert.match(kit.preflight()[0][1], NOT_APPLIED);
     }
   );
+
+  /** One psql session that runs beside the others. */
+  const beside = (sql) => {
+    const child = spawn("docker", [
+      "exec",
+      "-i",
+      database.name,
+      "psql",
+      "-X",
+      "-q",
+      "-v",
+      "ON_ERROR_STOP=1",
+      "-U",
+      "postgres",
+    ]);
+    let output = "";
+    for (const stream of [child.stdout, child.stderr])
+      stream.on("data", (data) => (output += data));
+    child.stdin.end(sql);
+    return new Promise((resolve) => child.on("close", (status) => resolve({ status, output })));
+  };
+  /** Waits until that session stands at its pause. */
+  const paused = async (seconds) => {
+    for (let tries = 0; tries < 200; tries++) {
+      if (
+        q(`select count(*) from pg_stat_activity where wait_event='PgSleep'
+          and query like '%pg_sleep(${seconds})%' and pid<>pg_backend_pid();`) === "1"
+      )
+        return;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    throw new Error("the other session did not reach its pause");
+  };
+  await check("a change to one of the functions at the same moment is never lost", async () => {
+    const replacement = (signature) =>
+      `${definition(signature).replace("AS $function$", "AS $function$ ")};`;
+    // Paused between its check and its first replacement: the four are held.
+    const parts = kit.step.sql.split("\nend$$;\n\nCREATE OR REPLACE");
+    assert.equal(parts.length, 2);
+    const held = beside(
+      parts
+        .join("\nend$$;\nselect pg_sleep(20.5);\nCREATE OR REPLACE")
+        .replace(/commit;\s*$/, "rollback;")
+    );
+    await paused("20.5");
+    for (const signature of Object.keys(BODIES))
+      fails(`set lock_timeout='300ms'; ${replacement(signature)}`, "55P03");
+    q(
+      "select pg_terminate_backend(pid) from pg_stat_activity where wait_event='PgSleep' and query like '%pg_sleep(20.5)%' and pid<>pg_backend_pid();"
+    );
+    await held;
+    // The other way round: the later body was there first.
+    const live = definition(RELEASE);
+    const other = beside(`begin; ${replacement(RELEASE)} select pg_sleep(2.5); commit;`);
+    await paused("2.5");
+    const refused = run(kit.step.sql);
+    assert.notEqual(refused.status, 0);
+    assert.match(refused.stderr, /tuple concurrently updated/);
+    assert.equal((await other).status, 0);
+    assert.notEqual(functionBodyMd5(kit, RELEASE), BODIES[RELEASE][0]);
+    assert.match(fails(kit.step.sql, "55000"), /is not the reviewed body/);
+    q(`${live};`);
+    assert.match(kit.preflight()[0][1], NOT_APPLIED);
+  });
 
   await checkBodiesPreflightAndApply(kit, database, check, {
     label: LABEL,
@@ -658,8 +732,8 @@ await runTwoAdminUpdateCheck(SETUP, async ({ database, check, kit, world, admin 
   const presents = (post, data, contacts = {}) =>
     `insert into private.post_presentations(post_id,data,contacts) values('${post}',${sqlJsonb(data)},${sqlJsonb(contacts)})
       on conflict(post_id) do update set data=excluded.data,contacts=excluded.contacts;`;
-  const access = (premises, methods = ["visit"]) => ({
-    category_details: { customer_access: { version: 2, methods, premises } },
+  const access = (premises, methods = ["visit"], more = {}) => ({
+    category_details: { customer_access: { version: 2, methods, premises, ...more } },
   });
 
   await check("the approved city and a shop type, at every place that asks", () => {
@@ -688,6 +762,12 @@ await runTwoAdminUpdateCheck(SETUP, async ({ database, check, kit, world, admin 
         access("standalone_shop"),
         access("standalone_shop", ["delivery", "visit"]),
         { business_details: { type: "standalone_shop" }, ...access("standalone_shop") },
+        access("standalone_shop", ["visit", "delivery", "online"], {
+          deliveryAreas: "Soweto, Sandton",
+          nationwide: false,
+          serviceAreas: " , ",
+        }),
+        { service_areas: null, delivery_options: ["in_store", "delivery", "collection"] },
       ])
         assert.equal(with_(data).status, "pending_moderation", JSON.stringify(data));
       for (const data of [
@@ -695,6 +775,14 @@ await runTwoAdminUpdateCheck(SETUP, async ({ database, check, kit, world, admin 
         access("market_stall"),
         access("mall_store"),
         access("standalone_shop", ["travel"]),
+        access("standalone_shop", ["visit", "travel"]),
+        access("standalone_shop", ["visit", "delivery"], { nationwide: true }),
+        access("standalone_shop", ["visit", "delivery"], { nationwide: "yes" }),
+        access("standalone_shop", ["visit"], { serviceAreas: "Durban" }),
+        access("standalone_shop", ["visit"], { serviceAreas: ["Durban"] }),
+        { service_areas: { areas: ["Durban"] } },
+        { service_areas: "Durban" },
+        { delivery_options: ["delivery", "nationwide"] },
         access("standalone_shop", []),
         { category_details: { customer_access: { methods: ["visit"] } } },
         { category_details: { customer_access: { premises: "standalone_shop" } } },
@@ -763,6 +851,7 @@ await runTwoAdminUpdateCheck(SETUP, async ({ database, check, kit, world, admin 
       "Call +27 83 000 0001 for an order at our shop",
       "Open 08:00-17:00 since 1998, from R1 250 000 to R2 000 000",
       "Registration 2020/000001/07, shop 12, stand 0830000",
+      ...HARMLESS,
     ])
       assert.equal(text("description", value).status, "pending_moderation", value);
     for (const value of [
@@ -779,7 +868,175 @@ await runTwoAdminUpdateCheck(SETUP, async ({ database, check, kit, world, admin 
     assert.equal(text("title", "Corner Store 083 000 0002"), REFUSED);
   });
 
-  await check("an edit: the copy and the post it edits must both meet every rule", () => {
+  /** The post's description, or one of the other texts a visitor can read. */
+  const TEXTS = {
+    description: (value) =>
+      `update private.posts set description=${sqlLiteral(value)} where id='${sent}';`,
+    title: (value) => `update private.posts set title=${sqlLiteral(value)} where id='${sent}';`,
+    "town label": (value) =>
+      `update private.posts set locality_label=${sqlLiteral(value)} where id='${sent}';`,
+    ...Object.fromEntries(
+      Object.entries({
+        "visitor notes": (value) => ({ business_details: { visitor_notes: value } }),
+        "answering time": (value) => ({ business_details: { support_response_time: value } }),
+        services: (value) => ({ services_offered: ["Repairs", value] }),
+        address: (value) => ({ location_address: value }),
+        town: (value) => ({ location_town: value }),
+        "opening hours": (value) => ({ operating_hours: { Sat: value } }),
+        venue: (value) => access("standalone_shop", ["visit"], { venue: value }),
+        "delivery areas": (value) =>
+          access("standalone_shop", ["visit", "delivery"], { deliveryAreas: value }),
+        "category answer": (value) => ({ category_details: { brands_serviced: value } }),
+        website: (value) => ({ website: `https://example.co.za/?call=${value}` }),
+        "social link": (value) => ({ social_links: { other: `https://example.co.za/${value}` } }),
+        "map link": (value) => ({ map_directions: `https://www.google.com/maps?q=${value}` }),
+        "a later field": (value) => ({ synthetic_field: [{ note: [value] }] }),
+      }).map(([name, data]) => [name, (value) => presents(sent, data(value))])
+    ),
+  };
+  await check("a number in any text of the post: the checked one only", () => {
+    for (const [name, change] of Object.entries(TEXTS))
+      for (const [value, expected] of [
+        ["0830000001", shopKey],
+        ["0830000002", "none"],
+      ])
+        assert.equal(attempt(change(value), keySql(shop, sent)), expected, `${name}: ${value}`);
+  });
+
+  /** Many descriptions at once: which of them leave the post without a key. */
+  const refusedTexts = (values) =>
+    attempt(
+      `create temp table refused(n integer); do $$ declare v text; i integer:=0; begin
+        foreach v in array array[${values.map(sqlLiteral).join(",")}]::text[] loop i:=i+1;
+          update private.posts set description=v where id='${sent}';
+          if internal.posting_permission_key('${shop.id}','${sent}') is null then insert into refused values(i); end if;
+        end loop; end$$;`,
+      "select coalesce(jsonb_agg(n order by n),'[]') from refused;"
+    ).map((n) => values[n - 1]);
+
+  await check("a number is read however it is written; other text is left alone", () => {
+    const styles = (last) => [
+      `083.000.000${last}`,
+      `083/000/000${last}`,
+      `083\u2013000\u2013000${last}`,
+      `083\u2009000\u2009000${last}`,
+      `083\n000\n000${last}`,
+      `083\t000\t000${last}`,
+      `083\u200B000\u200B000${last}`,
+      `083_000_000${last}`,
+      `083, 000, 000${last}`,
+      `083+000+000${last}`,
+      `083 ~*~ 000 ~*~ 000${last}`,
+      `083${" ".repeat(300)}000 000${last}`,
+      `0 8 3 0 0 0 0 0 0 ${last}`,
+      `\uFF10\uFF18\uFF13 \uFF10\uFF10\uFF10 \uFF10\uFF10\uFF10${last}`,
+      `83 000 000${last}`,
+      `27 83 000 000${last}`,
+      `+27 (0)83 000 000${last}`,
+      `0027 83 000 000${last}`,
+      `083%20000%20000${last}`,
+      `083%2520000%2520000${last}`,
+      `%30%38%33 000 000${last}`,
+      `%EF%BC%90830000${last === "1" ? "001" : "002"}`,
+      `24/7 083 000 000${last}`,
+    ];
+    assert.deepEqual(refusedTexts(styles("1")), []);
+    const refused = [
+      ...styles("2"),
+      "083 000 0001, 083 000 0002",
+      "083 000 0001 083 000 0002",
+      "0830000002%30",
+      "+44 20 7946 0000",
+      "0044 20 7946 0000",
+      "00 44 20 7946 0000",
+      // The shape of opening hours or a date, but two digits too many.
+      "0830-0000-02",
+      "0830-0000 02",
+      "0830-0000 0 2",
+      "08:30-00:00:02",
+      "06/11/2026 45",
+      // A stock number with the shape of a phone number is read as one.
+      "Part number 0123456789",
+      "https://wa%2Eme/27830000001",
+      "https://wa%252Eme/27830000001",
+      "https://wa\u3002me/27830000001",
+      "https://wa%E3%80%82me/27830000001",
+      "https://wa\uFF0Eme/27830000001",
+      "https://\uFF57\uFF41.me/27830000001",
+      "https://wa.\u200Bme/27830000001",
+      "https://t.me/other",
+      "https://telegram.me/other",
+      "https://signal.me/#p/+27830000001",
+      "https://m.me/other",
+      "https://discord.gg/other",
+      "whatsapp://send?phone=27830000001",
+    ];
+    assert.deepEqual(refusedTexts(refused), refused);
+    assert.deepEqual(refusedTexts(HARMLESS), []);
+    // Map coordinates and the addresses of uploads are not numbers to call.
+    const upload = "https://media.example.invalid/media/00000000-0000-0830-0000-02abcdefabcd";
+    for (const data of [
+      { map_directions: "https://www.google.com/maps/@-27.1234567,27.8654321,17z" },
+      { business_details: { type: "standalone_shop", mall_photos: [upload] } },
+      { category_details: { venue_photos: [upload] } },
+    ])
+      assert.equal(attempt(presents(sent, data), keySql(shop, sent)), shopKey);
+    assert.equal(attempt(presents(sent, { website: upload }), keySql(shop, sent)), "none");
+  });
+
+  await check("odd data never raises an error, and the longest text stays quick", () => {
+    for (const data of [
+      { business_details: 5, category_details: [1, ["x"]], map_directions: { a: [null, true] } },
+      { business_details: ["x"], category_details: "x", operating_hours: null, website: 7 },
+      { service_areas: null, delivery_options: "delivery", services_offered: { a: {} } },
+      { location_town: "%", location_address: "%zz %2 %f0%9f %00 %7f" },
+    ])
+      assert.equal(
+        attempt(presents(sent, data), keySql(shop, sent)),
+        shopKey,
+        JSON.stringify(data)
+      );
+    // As much as the table holds, built to be slow to read.
+    for (const [text, expected] of [
+      ["repeat('083 000 0001 ',5000)", shopKey],
+      ["repeat('83 000 0001 ',5400)", shopKey],
+      ["repeat('0 ',32000)", shopKey],
+      ["repeat('+ ',32000)", shopKey],
+      ["repeat('%25',21000)", shopKey],
+      ["repeat('0800-1700'||repeat('.',50),1000)", shopKey],
+      ["'0'||repeat('.',65000)||'8'", shopKey],
+      ["repeat(U&'\\200B',21000)", shopKey],
+      ["repeat(U&'\\FDFA',21000)", "none"],
+    ]) {
+      const [key, ms] = attempt(
+        `update private.posts set description=left(${text},5000) where id='${sent}';
+         insert into private.post_presentations(post_id,data) values('${sent}',jsonb_build_object('location_address',${text}));
+         create temp table timed as select clock_timestamp() as started,null::text as key;
+         update timed set key=coalesce(internal.posting_permission_key('${shop.id}','${sent}'),'none');`,
+        "select jsonb_build_array(key,extract(epoch from clock_timestamp()-started)*1000) from timed;"
+      );
+      assert.equal(key, expected, text);
+      assert.ok(ms < 10_000, `${text}: ${ms} ms`);
+    }
+  });
+
+  await check("a caller must own the post it asks about", () => {
+    const ask = (person, post, staff = "false") =>
+      member(
+        person,
+        `reset role; select internal.assert_posting_verification_ready('${post}',${staff}); select '"passed"';`
+      );
+    const theirs = draft(both);
+    assert.equal(outcome(ask(shop, sent)), "passed");
+    assert.equal(outcome(ask(both, theirs)), "passed");
+    // Both owners may post; the caller is the wrong one.
+    const notTheirs = "42501 caller cannot publish this post";
+    assert.equal(outcome(ask(both, sent)), notTheirs);
+    assert.equal(outcome(ask(shop, theirs)), notTheirs);
+    assert.equal(outcome(ask(shop, randomUUID())), "22023 post unavailable");
+  });
+
+  await check("an edit: the copy must meet every rule, the original only the first ones", () => {
     const wrong = {
       "another city": (id) => inCity(id, otherCity),
       "no city": (id) => inCity(id, null),
@@ -795,22 +1052,41 @@ await runTwoAdminUpdateCheck(SETUP, async ({ database, check, kit, world, admin 
       "someone else's": (id) => `update private.posts set owner_id='${plain.id}' where id='${id}';`,
     };
     assert.equal(outcome(keySql(shop, edit)), shopKey);
+    const first = ["another city", "no city", "another kind", "another area", "someone else's"];
+    const original = (name) => (first.includes(name) ? "none" : shopKey);
     for (const [name, change] of Object.entries(wrong)) {
       assert.equal(attempt(change(edit), keySql(shop, edit)), "none", `the copy: ${name}`);
-      assert.equal(attempt(change(live), keySql(shop, edit)), "none", `the original: ${name}`);
+      assert.equal(attempt(change(live), keySql(shop, edit)), original(name), `original: ${name}`);
+      assert.equal(attempt(change(live), keySql(shop, live)), "none", `alone: ${name}`);
       // The post itself is judged without its waiting copy.
       assert.equal(attempt(change(edit), keySql(shop, live)), shopKey, name);
     }
-    for (const name of ["another city", "a home business", "another number"])
-      for (const id of [edit, live])
-        assert.equal(attempt(wrong[name](id), submitSql(shop, edit)), REFUSED, name);
+    const typed = ["a typed number", "another number", "a home business"];
+    for (const name of ["another city", ...typed])
+      assert.equal(attempt(wrong[name](edit), submitSql(shop, edit)), REFUSED, name);
+    assert.equal(attempt(wrong["another city"](live), submitSql(shop, edit)), REFUSED);
+    for (const name of typed)
+      assert.equal(
+        attempt(wrong[name](live), submitSql(shop, edit)).status,
+        "pending_moderation",
+        name
+      );
     json(submitSql(shop, edit));
     editWaiting = edit;
     editLease = claim(editWaiting);
-    for (const name of ["another city", "a home business", "another number"])
-      for (const id of [editWaiting, live])
-        assert.equal(attempt(wrong[name](id), approveSql(editWaiting, editLease)), REFUSED, name);
-    assert.equal(attempt("", approveSql(editWaiting, editLease)).status, "merged");
+    // Approval reads the copy again, and the post once the copy is applied:
+    // an edit can take a number away but never bring one in.
+    const approval = approveSql(editWaiting, editLease);
+    for (const name of ["another city", ...typed])
+      assert.equal(attempt(wrong[name](editWaiting), approval), REFUSED, name);
+    assert.equal(attempt(wrong["another city"](live), approval), REFUSED);
+    for (const name of ["a typed number", "another number"])
+      assert.equal(
+        attempt(`${wrong[name](live)} ${presents(editWaiting, {})}`, approval).status,
+        "merged",
+        name
+      );
+    assert.equal(attempt("", approval).status, "merged");
   });
 
   await check("an accepted ID review comes first, for any post, whatever the approval says", () => {
@@ -824,11 +1100,18 @@ await runTwoAdminUpdateCheck(SETUP, async ({ database, check, kit, world, admin 
       ofType(own, null),
       inCity(own, otherCity),
       presents(own, access("home_business"), { phone: "0830000002" }),
+      presents(own, { business_details: 5, category_details: [1], website: "https://wa.me/1" }),
+      `update private.posts set description='Call 083 000 0002' where id='${own}';`,
     ]) {
       assert.equal(attempt(change, keySql(both, own)), fingerprint, change);
       assert.equal(attempt(change, submitSql(both, own)).status, "pending_moderation", change);
     }
     assert.equal(attempt("", submitSql(both, listing)).status, "pending_moderation");
+    // Nothing after the ID review is evaluated: here every other rule would stop.
+    const stops = `create or replace function internal.posting_route_mode(p_route text) returns text
+      language plpgsql stable set search_path to 'pg_catalog' as $$ begin raise exception 'evaluated'; end $$;`;
+    assert.equal(attempt(stops, keySql(both, own)), fingerprint);
+    assert.match(attempt(stops, keySql(shop, sent)), /evaluated/);
     // Without the ID review only the approval counts, with all its rules.
     const ended = `update private.accepted_identity_facts set revoked_at=now() where owner_id='${both.id}';`;
     assert.notEqual(attempt(ended, keySql(both, own)), fingerprint);
@@ -893,9 +1176,43 @@ await runTwoAdminUpdateCheck(SETUP, async ({ database, check, kit, world, admin 
     assert.deepEqual(everyone("rolled-back"), before);
   });
 
+  const CLOSED_CHECKS = {
+    posting_route_mode_events_to_mode_check: "CHECK ((to_mode = 'off'::text))",
+    posting_route_settings_mode_check: "CHECK ((mode = 'off'::text))",
+  };
   const later = kit.steps.slice(kit.index);
   applySteps(database, later);
   await check("after this and every later update: no route is open and ID members post", () => {
+    assert.equal(kit.count("private.posting_route_settings where mode<>'off'"), 0);
+    // An update that opens a route changes this on purpose, with its own review.
+    assert.deepEqual(
+      json(`select jsonb_object_agg(c.conname,pg_get_constraintdef(c.oid)) from pg_constraint c
+        where c.contype='c' and c.convalidated and c.conrelid in('private.posting_route_settings'::regclass,
+          'private.posting_route_mode_events'::regclass) and c.conname in(${Object.keys(
+            CLOSED_CHECKS
+          )
+            .map(sqlLiteral)
+            .join(",")});`),
+      CLOSED_CHECKS
+    );
+    for (const mode of ["existing_only", "on"])
+      for (const route of ["shop_visit", "company"]) {
+        fails(
+          `insert into private.posting_route_settings(route,mode) values('${route}','${mode}')
+            on conflict(route) do update set mode=excluded.mode;`,
+          "23514"
+        );
+        assert.notEqual(
+          run(
+            staff(
+              admin,
+              `select api.set_posting_route_mode('${route}','${mode}','Synthetic setting reason');`
+            )
+          ).status,
+          0,
+          `${route} ${mode}`
+        );
+      }
     assert.equal(kit.count("private.posting_route_settings where mode<>'off'"), 0);
     const person = ready(world.reviewedId("gate-last", admin));
     assert.equal(outcome(submitSql(person, draft(person))).status, "pending_moderation");

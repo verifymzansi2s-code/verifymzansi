@@ -19,8 +19,19 @@ begin
     or to_regclass('private.posting_route_permission_events') is null then
     raise exception 'posting route gate rollback precondition: the posting route base update is not applied' using errcode='55000';
   end if;
+  -- Hold the four functions until the end: this rewrites each one's catalogue
+  -- row with the setting it already has, so another transaction that replaces
+  -- one of them waits or stops, and what is checked below is what is replaced.
+  for fn in select to_regprocedure(v.signature) as signature from (values
+      ('internal.posting_permission_key(uuid,uuid)'),
+      ('internal.assert_posting_verification_ready(uuid,boolean)'),
+      ('internal.get_owner_verification_readiness()'),
+      ('internal.release_frontend_content_hold(uuid,integer,text)')
+    ) v(signature) where to_regprocedure(v.signature) is not null loop
+    execute format('alter function %s called on null input',fn.signature);
+  end loop;
   for fn in select * from (values
-      ('internal.posting_permission_key(uuid,uuid)','20d8050f04685e4de6a22e1ffd28cd2d'),
+      ('internal.posting_permission_key(uuid,uuid)','ab79e45b0faed324f2f63b8b2f8ef12a'),
       ('internal.assert_posting_verification_ready(uuid,boolean)','757b549981a9a93dec929c81c890ef2b'),
       ('internal.get_owner_verification_readiness()','961a48161dafda3327c51652257eaae9'),
       ('internal.release_frontend_content_hold(uuid,integer,text)','099c9915eee1b29047add1d253953ef2')

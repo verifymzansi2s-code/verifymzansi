@@ -6,7 +6,7 @@
 // string, host or port is accepted, and the PG* environment of the caller is
 // never passed in, so it cannot be pointed at a hosted project.
 import { spawn, spawnSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { FOUNDATION_DIR } from "./foundation-replay.mjs";
@@ -189,9 +189,20 @@ export async function startLintDatabase({ log = () => {}, pgCron = false } = {})
 }
 
 const IDENTITY = "internal.current_verified_identity(uuid)";
-const IDENTITY_FILE = `${FOUNDATION_DIR}/current/functions/internal/current_verified_identity.sql`;
+/**
+ * The body of the ID check that the posting route updates were reviewed with.
+ * A fixed copy, not the current snapshot: a later update may replace the ID
+ * check, and those updates still have to replay over the body they name.
+ */
+export const REVIEWED_IDENTITY_SQL = readFileSync(
+  new URL("./foundation-reviewed-identity.sql", import.meta.url),
+  "utf8"
+).replaceAll("\r\n", "\n");
+export const REVIEWED_IDENTITY_MD5 = createHash("md5")
+  .update(/\$function\$([\s\S]*)\$function\$/.exec(REVIEWED_IDENTITY_SQL)[1])
+  .digest("hex");
 /** An update that applies only over the reviewed body of the ID check. */
-const PINS_IDENTITY = new RegExp(`'${IDENTITY.replace(/[.()]/g, "\\$&")}','[0-9a-f]{32}'`);
+const PINS_IDENTITY = new RegExp(`'${IDENTITY.replace(/[.()]/g, "\\$&")}','([0-9a-f]{32})'`);
 
 /**
  * The step's SQL. Many behaviour checks replace the ID check with a stand-in
@@ -200,12 +211,17 @@ const PINS_IDENTITY = new RegExp(`'${IDENTITY.replace(/[.()]/g, "\\$&")}','[0-9a
  * and the stand-in returns after it. Without schema vmtest nothing is swapped,
  * and a check of the update's own refusals runs its SQL directly, not here.
  */
-function withReviewedIdentity(step) {
-  if (!PINS_IDENTITY.test(step.sql)) return step.sql;
+export function withReviewedIdentity(step) {
+  const pinned = PINS_IDENTITY.exec(step.sql)?.[1];
+  if (!pinned) return step.sql;
+  if (pinned !== REVIEWED_IDENTITY_MD5)
+    throw new Error(
+      `${step.label} names another body of ${IDENTITY} (${pinned}) than scripts/lib/foundation-reviewed-identity.sql`
+    );
   return `select to_regnamespace('vmtest') is not null as vm_world,
   pg_get_functiondef('${IDENTITY}'::regprocedure) as vm_stand_in \\gset
 \\if :vm_world
-${readFileSync(IDENTITY_FILE, "utf8")}
+${REVIEWED_IDENTITY_SQL}
 \\endif
 ${step.sql}
 \\if :vm_world

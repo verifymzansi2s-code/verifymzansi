@@ -4,6 +4,8 @@ import { test } from "node:test";
 import {
   LINT_IMAGE,
   LINT_IMAGE_FALLBACK,
+  REVIEWED_IDENTITY_MD5,
+  REVIEWED_IDENTITY_SQL,
   assertLocalDocker,
   collapseFindings,
   compareLint,
@@ -12,6 +14,7 @@ import {
   pullLintImage,
   nextLintBaseline,
   readLintBaseline,
+  withReviewedIdentity,
 } from "./lib/foundation-sql-lint.mjs";
 
 const finding = (overrides) => ({
@@ -33,6 +36,26 @@ const collapsed = (overrides) => ({
   ...overrides,
 });
 const emptyBaseline = { knownErrors: [], warnings: [] };
+
+test("an update that names a body of the ID check gets the fixed copy with that body", () => {
+  const update = readFileSync(
+    "database/foundation/updates/20261227211500_posting_route_gate.sql",
+    "utf8"
+  );
+  const pinned = /'internal\.current_verified_identity\(uuid\)','([0-9a-f]{32})'/.exec(update)[1];
+  assert.equal(REVIEWED_IDENTITY_MD5, pinned);
+  const step = { label: "gate", sql: update };
+  assert.ok(withReviewedIdentity(step).includes(REVIEWED_IDENTITY_SQL));
+  assert.equal(withReviewedIdentity({ label: "other", sql: "select 1;" }), "select 1;");
+  assert.throws(
+    () =>
+      withReviewedIdentity({
+        label: "a later update",
+        sql: update.replaceAll(pinned, "0".repeat(32)),
+      }),
+    /a later update names another body of internal\.current_verified_identity/
+  );
+});
 
 test("the lint database only runs on a local Docker daemon, without any network", () => {
   for (const host of [

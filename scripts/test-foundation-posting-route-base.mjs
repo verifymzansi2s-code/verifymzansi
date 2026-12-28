@@ -14,13 +14,12 @@
 //
 // Needs a local Docker daemon; it takes no connection settings at all.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import {
   assertReadOnlyPreflight,
   executeGrants,
   sqlLiteral,
 } from "./lib/foundation-sql-checks.mjs";
-import { applySteps } from "./lib/foundation-sql-lint.mjs";
+import { REVIEWED_IDENTITY_SQL, applySteps } from "./lib/foundation-sql-lint.mjs";
 import {
   applyAndProveRollback,
   runTwoAdminUpdateCheck,
@@ -53,12 +52,7 @@ const SETUP = { update: UPDATE, label: "routes", title: "Posting route base" };
 await runTwoAdminUpdateCheck(SETUP, async ({ database, check, kit, world, admin, admin2 }) => {
   const { q, json, fails, member, staff } = kit;
   // The world replaces the ID check with a stand-in; these checks need the real one.
-  q(
-    readFileSync(
-      "database/foundation/current/functions/internal/current_verified_identity.sql",
-      "utf8"
-    )
-  );
+  q(REVIEWED_IDENTITY_SQL);
   const governor = world.staffUser("routes-governor", "governor");
   const moderator = world.staffUser("routes-moderator", "moderator");
   const reviewed = world.reviewedId("routes-reviewed", admin);
