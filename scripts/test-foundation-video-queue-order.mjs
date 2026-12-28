@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Behaviour checks for 20261228211500_video_queue_order.sql: the video queue takes
 // held videos first and, within each group, the longest waiting; a video given
-// back because the copier was busy waits 5 minutes; every other claim rule is
-// unchanged.
+// back because the copier was busy waits 5 minutes; a video that waited an hour
+// gets a turn after three held ones; held videos count as late after 15 minutes;
+// one named video can be tried again; every other claim rule is unchanged.
 //
 // Replays database/foundation (prelude, candidate.sql, every update before this
 // one) into the throwaway, network-less Postgres 17 container of the SQL lint
@@ -21,11 +22,15 @@ const LABEL = "video queue order";
 const BODIES = {
   "internal.claim_video_copy_jobs(integer)": [
     "1af9ab3c4d7b1b67405373d9a9ad5804",
-    "c6c547ed1312e501f30d3c7f7e22caea",
+    "e152b95dc44598949e92ac72338bdb22",
   ],
   "internal.record_video_copies(uuid,uuid,boolean,boolean,text)": [
     "a4c2edfb32fb5a44157add899a271503",
     "61031eda2c3f780cc5b8c7337294bfd5",
+  ],
+  "internal.video_copies_health()": [
+    "ba875bdfcffae8bf4863ab2af48a1bd0",
+    "23e02d7da253f52c594a93a315a00781",
   ],
 };
 const COUNTS = "videos waiting: \\d+; held: \\d+; given back before: \\d+$";
@@ -185,5 +190,83 @@ await runTwoAdminUpdateCheck(SETUP, async ({ database, check, kit, world, admin 
     );
     const open = video(1);
     assert.deepEqual(work(), [open]);
+  });
+
+  await check("held videos that keep arriving cannot hold back a video that waited an hour", () => {
+    clear();
+    q("update private.media_objects set copied_at=copied_at-interval '1 day' where kind='video';");
+    const waiting = [video(120), video(90)];
+    const young = video(30);
+    const taken = [];
+    for (let run = 0; run < 12; run++) {
+      video(0, true);
+      video(0, true);
+      const [job] = claim();
+      record(job, "done", true);
+      taken.push(job.object_id);
+    }
+    // Every fourth turn, longest waiting first; one waiting under an hour gets none.
+    const turn = (id) => taken.indexOf(id);
+    assert.deepEqual(
+      waiting.map(turn).sort((a, b) => a - b),
+      waiting.map(turn)
+    );
+    assert.ok(turn(waiting[0]) <= 3, `first at ${turn(waiting[0])}`);
+    assert.equal(turn(waiting[1]) - turn(waiting[0]), 4);
+    assert.equal(turn(young), -1);
+    assert.equal(taken.filter((id) => !waiting.includes(id)).length, 10, "held keep the rest");
+  });
+
+  await check("a turn for the others never lets a withheld or unposted video through", () => {
+    clear();
+    const withheld = video(600);
+    q(`update private.media_objects set withheld_at=now() where id='${withheld}';`);
+    const unposted = video(600);
+    q(`delete from private.post_media where object_id='${unposted}';`);
+    const held = Array.from({ length: 5 }, (_, n) => video(20 - n, true));
+    assert.deepEqual(work(), held);
+  });
+
+  await check("a held video counts as late after 15 minutes, any other after an hour", () => {
+    clear();
+    const late = () => json(service("select api.video_copies_health();")).waiting;
+    video(14, true);
+    video(59);
+    assert.equal(late(), 0);
+    video(16, true);
+    assert.equal(late(), 1);
+    video(61);
+    assert.equal(late(), 2);
+  });
+
+  await check("one failed video is tried again, and nothing else changes", () => {
+    clear();
+    const again = (id) => json(service(`select api.requeue_video_copy('${id}');`)).requeued;
+    const all = (except) =>
+      q(
+        `select md5(string_agg(m::text,'|' order by m.id)) from private.media_objects m where m.id<>'${except}';`
+      );
+    const gaveUp = (minutes) => {
+      const id = video(minutes, true);
+      q(`update private.media_objects set copy_attempt=3,copy_given_back=4 where id='${id}';`);
+      return id;
+    };
+    const [chosen, other, withheld, unposted] = [gaveUp(50), gaveUp(40), gaveUp(30), gaveUp(20)];
+    q(`update private.media_objects set withheld_at=now() where id='${withheld}';`);
+    q(`delete from private.post_media where object_id='${unposted}';`);
+    const waiting = video(10);
+    const before = all(chosen);
+    assert.equal(again(chosen), true);
+    assert.equal(again(chosen), false, "a second time changes nothing");
+    assert.deepEqual([row(chosen).attempt, row(chosen).returned], [0, 0]);
+    for (const id of [withheld, unposted, waiting]) assert.equal(again(id), false);
+    assert.equal(all(chosen), before);
+    assert.equal(row(other).attempt, 3);
+    assert.deepEqual(work(), [chosen, waiting]);
+    for (const role of ["anon", "authenticated"])
+      assert.equal(
+        q(`select has_function_privilege('${role}','api.requeue_video_copy(uuid)','execute');`),
+        "f"
+      );
   });
 });

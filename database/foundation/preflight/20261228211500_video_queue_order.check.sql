@@ -13,8 +13,10 @@ with bodies as (
   select e.signature, e.reviewed, e.updated,
     (select md5(replace(p.prosrc,E'\r\n',E'\n')) from pg_proc p where p.oid=to_regprocedure(e.signature)) as body
   from (values
-    ('internal.claim_video_copy_jobs(integer)','1af9ab3c4d7b1b67405373d9a9ad5804','c6c547ed1312e501f30d3c7f7e22caea'),
-    ('internal.record_video_copies(uuid,uuid,boolean,boolean,text)','a4c2edfb32fb5a44157add899a271503','61031eda2c3f780cc5b8c7337294bfd5')
+    ('internal.claim_video_copy_jobs(integer)','1af9ab3c4d7b1b67405373d9a9ad5804','e152b95dc44598949e92ac72338bdb22'),
+    ('internal.record_video_copies(uuid,uuid,boolean,boolean,text)','a4c2edfb32fb5a44157add899a271503','61031eda2c3f780cc5b8c7337294bfd5'),
+    ('internal.video_copies_health()','ba875bdfcffae8bf4863ab2af48a1bd0','23e02d7da253f52c594a93a315a00781'),
+    ('internal.requeue_video_copy(uuid)',null,'8fd1eacca117e3fd240c269dc764a652')
   ) as e(signature,reviewed,updated)
 ), waiting as (
   select count(*) as total, count(*) filter (where m.video_facts @> '{"held": true}'::jsonb) as held,
@@ -34,4 +36,4 @@ from waiting w
 union all
 select 'problem', signature || ' is neither the reviewed body nor the update''s (md5 '
     || coalesce(body, 'missing') || '); do not apply the update'
-  from bodies where body is null or body not in (reviewed, updated);
+  from bodies where body is distinct from reviewed and body is distinct from updated;

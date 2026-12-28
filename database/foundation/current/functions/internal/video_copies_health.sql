@@ -9,7 +9,8 @@ CREATE OR REPLACE FUNCTION internal.video_copies_health()
 AS $function$
   select jsonb_build_object(
     'waiting', count(*) filter (where m.copy_attempt < 3
-      and m.created_at < statement_timestamp() - interval '1 hour'),
+      and m.created_at < statement_timestamp()
+        - case when internal.video_is_held(m) then interval '15 minutes' else interval '1 hour' end),
     'gave_up', count(*) filter (where m.copy_attempt >= 3
       and coalesce(m.copy_lease_until, '-infinity'::timestamptz) <= statement_timestamp()))
   from private.media_objects m

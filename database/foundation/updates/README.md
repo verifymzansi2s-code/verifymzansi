@@ -100,17 +100,24 @@ preflight then reports the database ahead, and a forward fix is preferred.
 ## Video queue: held videos first, 28 December 2026
 
 `20261228211500_video_queue_order.sql` is pending (see the
-[applied register](#applied-register)). Two replaced bodies,
-`internal.claim_video_copy_jobs(integer)` and
-`internal.record_video_copies(uuid,uuid,boolean,boolean,text)`; no table, index,
-command, argument, result or grant changes.
+[applied register](#applied-register)). Three replaced bodies
+(`internal.claim_video_copy_jobs(integer)`,
+`internal.record_video_copies(uuid,uuid,boolean,boolean,text)` and
+`internal.video_copies_health()`), one index and one new service command
+(`api.requeue_video_copy(uuid)`); no table, argument, result or grant of an
+existing command changes.
 
 The video copies job now takes held videos first (their post cannot be approved
 until the video is converted), then the others, the longest waiting first in
 each group. Until now the newest went first, so an earlier video could wait as
-long as new ones kept arriving. A video given back because the copier could not
-run waits 5 minutes before its next try, so the 12 returns still last about an
-hour now that the Worker runs every minute, and other videos get their turn.
+long as new ones kept arriving. Held videos cannot hold the others back for
+ever: while another video has waited an hour, it gets the turn after three held
+ones in a row. `api.video_copies_health` counts a held video as late after 15
+minutes (others after an hour, as before), and `api.requeue_video_copy` gives
+one named failed video fresh tries without touching any other. A video given
+back because the copier could not run waits 5 minutes before its next try, so
+the 12 returns still last about an hour now that the Worker runs every minute,
+and other videos get their turn.
 
 **Order:** apply first, then merge: the Worker in use works with it unchanged.
 Merged before it is applied, a copier outage would use up a video's 12 returns

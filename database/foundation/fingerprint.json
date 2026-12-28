@@ -61,20 +61,20 @@
       "fingerprint": "821f7d069c595c075754fad9309136ac"
     },
     "function_bodies": {
-      "items": 1366,
-      "fingerprint": "61d38501297e502a5011ade61bd65c35"
+      "items": 1368,
+      "fingerprint": "73026a0c5339041cb365ff4f15162689"
     },
     "function_grants": {
-      "items": 980,
-      "fingerprint": "5ffd12ca60ed482b59253751621e661d"
+      "items": 982,
+      "fingerprint": "51c89a06fffd82c9d59c5409d4595707"
     },
     "function_metadata": {
-      "items": 1366,
-      "fingerprint": "40e1dc01fd1fc52a8e5748224060c675"
+      "items": 1368,
+      "fingerprint": "c49759bdceb7258022288635936e141a"
     },
     "indexes": {
-      "items": 687,
-      "fingerprint": "3cc2a4a8e1a05667259d5593deb6bacd"
+      "items": 688,
+      "fingerprint": "69560f073ab4be0dc0ca4a26eac8d695"
     },
     "policies": {
       "items": 4,

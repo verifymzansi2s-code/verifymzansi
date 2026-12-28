@@ -34,6 +34,7 @@ import {
   noteEmailsSentToday,
   notePhotoTransformations,
   noteSignInEmailLimit,
+  noteVideosBehind,
   resetCostAlertsForTests,
 } from "./cost-alerts";
 
@@ -53,6 +54,19 @@ describe("Free-plan cost alerts", () => {
     expect(await noteEmailsSentToday(Number.NaN, day, mocks.send)).toBe(false);
     expect(mocks.store!.get).not.toHaveBeenCalled();
     expect(mocks.send).not.toHaveBeenCalled();
+  });
+
+  it("emails the support address once a day while posted videos wait or failed", async () => {
+    expect(await noteVideosBehind({ waiting: 0, gave_up: 0 }, day, mocks.send)).toBe(false);
+    expect(await noteVideosBehind({ waiting: 2, gave_up: 1 }, day, mocks.send)).toBe(true);
+    expect(await noteVideosBehind({ waiting: 3, gave_up: 1 }, day, mocks.send)).toBe(false);
+    expect(mocks.send).toHaveBeenCalledTimes(1);
+    expect(mocks.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: [SUPPORT_CONTACT_EMAIL],
+        subject: "VerifyMzansi: 3 posted videos need attention",
+      })
+    );
   });
 
   it("emails the support address once a day when Auth's hourly email limit is reached", async () => {

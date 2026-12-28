@@ -1,11 +1,12 @@
 -- Reviewed rollback for updates/20261228211500_video_queue_order.sql.
 -- Not part of the replay. Run it only if that update must be undone, after the
--- owner has decided so; prefer a forward fix. It puts back both earlier bodies:
--- newest video first, and no wait after a 'busy' answer. First put the video
+-- owner has decided so; prefer a forward fix. It puts back the three earlier
+-- bodies (newest video first, no wait after a 'busy' answer, one hour before a
+-- video counts as waiting) and drops api.requeue_video_copy and the index. First put the video
 -- copies Worker back on its 5-minute schedule: with a run every minute and no
 -- wait, an outage uses up a video's 12 returns in 12 minutes. No record changes;
 -- a wait already set (at most 5 minutes) simply ends.
--- It refuses (55000) unless both functions have the update's bodies.
+-- It refuses (55000) unless its functions have the update's bodies.
 begin;
 set local lock_timeout='5s';
 
@@ -13,8 +14,10 @@ do $$
 declare item record; body text;
 begin
   for item in select * from (values
-    ('internal.claim_video_copy_jobs(integer)',array['c6c547ed1312e501f30d3c7f7e22caea']),
-    ('internal.record_video_copies(uuid,uuid,boolean,boolean,text)',array['61031eda2c3f780cc5b8c7337294bfd5'])
+    ('internal.claim_video_copy_jobs(integer)',array['e152b95dc44598949e92ac72338bdb22']),
+    ('internal.record_video_copies(uuid,uuid,boolean,boolean,text)',array['61031eda2c3f780cc5b8c7337294bfd5']),
+    ('internal.video_copies_health()',array['23e02d7da253f52c594a93a315a00781']),
+    ('internal.requeue_video_copy(uuid)',array['8fd1eacca117e3fd240c269dc764a652'])
   ) as expected(signature,allowed) loop
     body:=(select md5(replace(p.prosrc,E'\r\n',E'\n')) from pg_proc p where p.oid=to_regprocedure(item.signature));
     if body is null or not body=any(item.allowed) then
@@ -108,5 +111,28 @@ $function$;
 alter function internal.record_video_copies(uuid,uuid,boolean,boolean,text) owner to postgres;
 revoke all on function internal.record_video_copies(uuid,uuid,boolean,boolean,text) from public;
 grant execute on function internal.record_video_copies(uuid,uuid,boolean,boolean,text) to service_role;
+
+CREATE OR REPLACE FUNCTION internal.video_copies_health()
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog'
+AS $function$
+  select jsonb_build_object(
+    'waiting', count(*) filter (where m.copy_attempt < 3
+      and m.created_at < statement_timestamp() - interval '1 hour'),
+    'gave_up', count(*) filter (where m.copy_attempt >= 3
+      and coalesce(m.copy_lease_until, '-infinity'::timestamptz) <= statement_timestamp()))
+  from private.media_objects m
+  where m.kind = 'video' and m.state = 'ready' and m.copied_at is null and m.withheld_at is null
+    and exists (select 1 from private.post_media pm where pm.object_id = m.id)
+$function$;
+alter function internal.video_copies_health() owner to postgres;
+revoke all on function internal.video_copies_health() from public;
+grant execute on function internal.video_copies_health() to service_role;
+
+drop function api.requeue_video_copy(uuid);
+drop function internal.requeue_video_copy(uuid);
+drop index private.media_objects_copied_idx;
 
 commit;
