@@ -6730,7 +6730,7 @@
         {
           "file": "database/foundation/current/functions/internal/restored_owner_dashboard.sql",
           "symbol": "internal.restored_owner_dashboard",
-          "contains": "order by content_updated_at desc,id desc limit 10) post),'[]'::jsonb),"
+          "contains": "order by content_updated_at desc,id desc limit 10) post"
         }
       ],
       "tests": [

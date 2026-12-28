@@ -97,6 +97,22 @@ preflight then reports the database ahead, and a forward fix is preferred.
   fails) and `pnpm db:foundation:lint` (plpgsql_check; no new errors, no more
   warnings than `../lint-baseline.json`). CI runs all four.
 
+## Owner reads set-based slot resolution, 28 December 2026
+
+- `20261228020000_owner_reads_set_based_slots.sql`: speeds up owner dashboard
+  and post list reads (`internal.restored_owner_dashboard()`,
+  `internal.list_my_frontend_posts_v2`, `internal.list_my_frontend_posts`,
+  `internal.frontend_owner_post`, `internal.frontend_owner_post_v2`) by adding
+  `internal.owner_posts_shown_until(uuid, uuid[])` to resolve active slot
+  chains, B4 package renewals, and package takeovers once per owner request
+  instead of per row, rewriting `paid_plans` to avoid full active entitlement
+  scans, and tightening per-post media and presentation lookups. Expand/replace
+  only; no table, argument, result field, or grant changes. Apply-first; the
+  live website works unchanged before and after application. Read-only
+  preflight:
+  `../preflight/20261228020000_owner_reads_set_based_slots.check.sql`. Rollback:
+  `../rollback/20261228020000_owner_reads_set_based_slots.down.sql`.
+
 ## Posting routes: settings and records, switched off, 26 December 2026
 
 `20261226024500_posting_route_base.sql` is applied (see the
@@ -11233,5 +11249,7 @@ Dates and times must be real (CI rejects, for example, `2026-02-30`).
   `update not applied`, after: `already applied`, all counts 0; production
   fingerprint read at 19:51 UTC (fingerprint.sql, read-only) matched the full
   replay (except the known schema grant difference)
+
+- `20261228020000_owner_reads_set_based_slots.sql`: pending
 
 <!-- applied-register:end -->
