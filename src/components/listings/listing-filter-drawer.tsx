@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { SponsorFilterSelect } from "@/components/listings/sponsor-filter-select";
 import { Search, X } from "lucide-react";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, focusSheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { FilterEdgeTab } from "./filter-edge-tab";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -190,7 +190,7 @@ export function ListingFilterDrawer() {
       <SheetContent
         side="bottom"
         className="max-h-[90dvh] overflow-y-auto rounded-t-3xl"
-        onOpenAutoFocus={(e) => e.preventDefault()}
+        onOpenAutoFocus={focusSheet}
       >
         <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-border" aria-hidden="true" />
         <SheetHeader className="flex flex-row items-center justify-between pb-3">
