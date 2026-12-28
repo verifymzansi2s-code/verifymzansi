@@ -38,6 +38,50 @@ function countActivePromotionFilters(filters: PromotionFilterState, showType: bo
   return count;
 }
 
+/** Mounted only while Radix Sheet Presence is active (avoids closed-state JSX work). */
+function PromotionFilterDrawerBody({
+  activeFilterCount,
+  onClose,
+  ...panelProps
+}: PromotionFilterDrawerProps & { activeFilterCount: number; onClose: () => void }) {
+  return (
+    <>
+      <SheetHeader className="flex flex-row items-center justify-between pb-3">
+        <SheetTitle>Filters</SheetTitle>
+        {activeFilterCount > 0 && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-destructive hover:text-destructive"
+            onClick={() => {
+              triggerHaptic("light");
+              panelProps.onClearAll();
+              onClose();
+            }}
+          >
+            <X className="mr-1 h-3 w-3" />
+            Clear all
+          </Button>
+        )}
+      </SheetHeader>
+
+      <PromotionFilterPanel {...panelProps} mode="mobile" className="border-0 p-0 shadow-none" />
+
+      <div className="fixed bottom-0 left-0 right-0 border-t bg-background p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+        <Button
+          className="w-full"
+          onClick={() => {
+            triggerHaptic("success");
+            onClose();
+          }}
+        >
+          Show results
+        </Button>
+      </div>
+    </>
+  );
+}
+
 export function PromotionFilterDrawer({
   filters,
   activeTab,
@@ -57,7 +101,6 @@ export function PromotionFilterDrawer({
   onDetailChange,
 }: PromotionFilterDrawerProps) {
   const [open, setOpen] = useState(false);
-  // The Events tab always carries type=event: the tab says so, not a filter.
   const showType = Boolean(filters.type) && activeTab !== "events";
   const detailChips =
     activeTab === "all"
@@ -65,7 +108,6 @@ export function PromotionFilterDrawer({
       : detailFilterChips(activeTab, filters.subcategory, filters.details ?? {});
   const activeFilterCount = countActivePromotionFilters(filters, showType) + detailChips.length;
 
-  /* ── Build active-filter chips for the strip ───────── */
   const activeChips: FilterChip[] = [];
   if (filters.query) {
     activeChips.push({ key: "query", label: filters.query, onRemove: onClearQuery });
@@ -140,7 +182,6 @@ export function PromotionFilterDrawer({
         setOpen(next);
       }}
     >
-      {/* ── Active filter chips (mobile only, inline) ── */}
       <div className="lg:hidden">
         <ActiveFilterChips
           chips={activeChips}
@@ -151,7 +192,6 @@ export function PromotionFilterDrawer({
         />
       </div>
 
-      {/* ── Filters on the right wall (phones and tablets) ── */}
       <FilterEdgeTab
         label="Open tourism and events filters"
         count={activeFilterCount}
@@ -162,32 +202,12 @@ export function PromotionFilterDrawer({
         }}
       />
 
-      {/* ── Drawer Content ───────────────────────────── */}
       <SheetContent
         side="bottom"
         className="max-h-[90dvh] overflow-y-auto rounded-t-2xl pb-[calc(6.5rem+env(safe-area-inset-bottom))]"
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
-        <SheetHeader className="flex flex-row items-center justify-between pb-3">
-          <SheetTitle>Filters</SheetTitle>
-          {activeFilterCount > 0 && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="text-destructive hover:text-destructive"
-              onClick={() => {
-                triggerHaptic("light");
-                onClearAll();
-                setOpen(false);
-              }}
-            >
-              <X className="mr-1 h-3 w-3" />
-              Clear all
-            </Button>
-          )}
-        </SheetHeader>
-
-        <PromotionFilterPanel
+        <PromotionFilterDrawerBody
           filters={filters}
           activeTab={activeTab}
           cities={cities}
@@ -204,22 +224,9 @@ export function PromotionFilterDrawer({
           onClearAll={onClearAll}
           onOrganisationChange={onOrganisationChange}
           onDetailChange={onDetailChange}
-          mode="mobile"
-          className="border-0 p-0 shadow-none"
+          activeFilterCount={activeFilterCount}
+          onClose={() => setOpen(false)}
         />
-
-        {/* ── Apply button ─────────────────────────────── */}
-        <div className="fixed bottom-0 left-0 right-0 border-t bg-background p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
-          <Button
-            className="w-full"
-            onClick={() => {
-              triggerHaptic("success");
-              setOpen(false);
-            }}
-          >
-            Show results
-          </Button>
-        </div>
       </SheetContent>
     </Sheet>
   );

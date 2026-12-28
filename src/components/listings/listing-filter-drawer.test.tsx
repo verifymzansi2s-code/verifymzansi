@@ -8,7 +8,10 @@ const { useMarketplaceStoreMock } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/stores", () => ({
-  useMarketplaceStore: useMarketplaceStoreMock,
+  useMarketplaceStore: (selector?: (state: unknown) => unknown) => {
+    const state = useMarketplaceStoreMock();
+    return typeof selector === "function" ? selector(state) : state;
+  },
   cloneMarketplaceFilters: (filters: Record<string, unknown> = {}) => {
     const { attributes, ...rest } = filters;
     return {

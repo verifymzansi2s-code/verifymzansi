@@ -93,6 +93,11 @@ function createDropSpring(draw: (width: number) => void) {
     get held() {
       return state.held;
     },
+    reset() {
+      cancelAnimationFrame(state.frame);
+      Object.assign(state, { w: REST_W, v: 0, frame: 0, last: 0, held: false });
+      draw(REST_W);
+    },
     stop() {
       cancelAnimationFrame(state.frame);
       state.frame = 0;
@@ -232,22 +237,23 @@ export function LiquidEdgeTab({
     baseY: number;
     min: number;
     max: number;
+    boundsMeasured: boolean;
     axis: "x" | "y" | null;
   } | null>(null);
   const suppressClick = useRef(false);
 
   const onPointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
     if (!event.isPrimary) return;
-    const element = event.currentTarget;
-    const restingTop = element.getBoundingClientRect().top - offsetY;
-    const { min, max } = bounds(restingTop, element.offsetHeight);
+    // Defer getBoundingClientRect/offsetHeight until an actual vertical slide
+    // locks on "y", avoiding a forced layout reflow on every tap.
     drag.current = {
       id: event.pointerId,
       x: event.clientX,
       y: event.clientY,
       baseY: offsetY,
-      min: Math.min(min, max),
-      max,
+      min: 0,
+      max: 0,
+      boundsMeasured: false,
       axis: null,
     };
     // Pressed: the drop gives a little under the finger.
@@ -274,6 +280,14 @@ export function LiquidEdgeTab({
       const stretch = MAX_PULL * (1 - Math.exp(-Math.max(0, pull) / MAX_PULL));
       spring.current?.hold(REST_W + stretch);
     } else {
+      if (!state.boundsMeasured) {
+        const element = event.currentTarget;
+        const restingTop = element.getBoundingClientRect().top - state.baseY;
+        const { min, max } = bounds(restingTop, element.offsetHeight);
+        state.min = Math.min(min, max);
+        state.max = max;
+        state.boundsMeasured = true;
+      }
       setOffsetY(Math.min(state.max, Math.max(state.min, state.baseY + dy)));
     }
   };
@@ -285,7 +299,10 @@ export function LiquidEdgeTab({
     if (state.axis === "x") {
       // Let go: the stretched drop snaps back to the wall.
       const stretched = spring.current?.release() ?? 0;
-      if (stretched >= PULL_TO_ACTIVATE) onActivate();
+      if (stretched >= PULL_TO_ACTIVATE) {
+        spring.current?.reset();
+        onActivate();
+      }
     } else if (state.axis === "y") {
       try {
         window.sessionStorage.setItem(storageKey, String(Math.round(offsetY)));
@@ -308,6 +325,9 @@ export function LiquidEdgeTab({
           suppressClick.current = false;
           return;
         }
+        // Stop the press-squish rAF spring immediately so SVG path mutations
+        // never compete with the opening sheet's first-frame paint.
+        spring.current?.reset();
         onActivate();
       }}
       onPointerDown={onPointerDown}
