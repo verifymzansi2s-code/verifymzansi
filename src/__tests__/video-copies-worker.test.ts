@@ -5,7 +5,7 @@ import worker, { VideoCopier } from "../../workers/video-copies";
 const objectId = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const claimUuid = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
 /** Not a minute of the hour's first run, so no health check is sent. */
-const scheduledTime = Date.UTC(2026, 11, 2, 10, 30);
+const scheduledTime = Date.UTC(2026, 11, 2, 10, 31);
 
 type Answer = (init: RequestInit) => Response;
 let jobs: unknown[];
@@ -214,17 +214,17 @@ describe("video copies Worker", () => {
   });
 });
 
-describe("video copies hourly health check", () => {
-  it("asks once an hour, on the hour's first run", async () => {
+describe("video copies health check", () => {
+  it("asks every 15 minutes", async () => {
     jobs = [];
     const hour = Date.UTC(2026, 11, 2, 14, 0);
-    for (const minutes of [0, 1, 4, 5, 59])
+    for (const minutes of [0, 1, 14, 15, 16, 30, 45, 59])
       await worker.scheduled!(
         { cron: "* * * * *", scheduledTime: hour + minutes * 60_000 },
         env,
         {} as never
       );
-    expect(actions().filter((action) => action === "health")).toHaveLength(1);
+    expect(actions().filter((action) => action === "health")).toHaveLength(4);
   });
 });
 
@@ -419,13 +419,14 @@ describe("video copies monthly budget", () => {
     expect(await seconds(copier)).toBe(600 + 3 * 60);
   });
 
-  it("does not count the same minutes in two months", async () => {
+  it("counts minutes past midnight in the new month too, never less than it was up", async () => {
     vi.setSystemTime(Date.UTC(2026, 11, 31, 23, 58));
     const { copier } = working(() => minute);
     await convert(copier); // counted to 00:01
     vi.setSystemTime(Date.UTC(2027, 0, 1, 0, 0));
+    expect(await seconds(copier)).toBe(60);
     await convert(copier); // up to 00:03
-    expect(await seconds(copier)).toBe(2 * 60);
+    expect(await seconds(copier)).toBe(3 * 60);
   });
 
   it("reuses verified open budget across consecutive idle ticks to avoid unnecessary DO wakes", async () => {
@@ -453,12 +454,12 @@ describe("video copies monthly budget", () => {
     expect(actions()).toEqual(["moves"]);
   });
 
-  it("closes at about $20 of running time, alerts once that month, and opens next month", async () => {
+  it("closes when a whole video no longer fits below about $20, alerts once that month, and opens next month", async () => {
     const store = storage();
     const copier = new VideoCopier({ storage: store } as never);
     expect(await (await ask(copier)).json()).toEqual({ open: true, seconds: 0 });
     // $20 at $0.000036 a second: 555,555 seconds (about 154 hours).
-    store.saved.set("usage", { month: "2026-12", seconds: 555_554, alerted: false });
+    store.saved.set("usage", { month: "2026-12", seconds: 553_515, alerted: false });
     expect(await (await ask(copier)).json()).toMatchObject({ open: true });
     store.saved.set("usage", { month: "2026-12", seconds: 555_555, alerted: false });
     expect(await (await ask(copier)).json()).toMatchObject({ open: false });
@@ -470,6 +471,100 @@ describe("video copies monthly budget", () => {
     expect(alerts[0]![1]).toMatchObject({ month: "2026-12", budgetUsd: 20, estimatedUsd: 20 });
     vi.setSystemTime(Date.UTC(2027, 0, 1, 0, 1));
     expect(await (await ask(copier)).json()).toEqual({ open: true, seconds: 0 });
+  });
+
+  it("starts nothing that could pass the budget: the longest run must still fit", async () => {
+    const { copier, store, container } = working(() => 10 * minute);
+    container.running = false;
+    store.saved.set("usage", { month: "2026-12", seconds: 555_554, alerted: false });
+    expect(await (await ask(copier)).json()).toMatchObject({ open: false });
+    expect((await convert(copier)).status).toBe(503);
+    expect(container.start).not.toHaveBeenCalled();
+    expect(await seconds(copier)).toBe(555_554);
+  });
+
+  it("a video let through the budget check can finish all its copies inside it", async () => {
+    const took = [10 * minute, minute, 2 * minute];
+    const { copier, store } = working(() => took.shift()!);
+    // The last count that opens: two whole runs (17 minutes each) still fit.
+    store.saved.set("usage", { month: "2026-12", seconds: 555_555 - 2040, alerted: false });
+    expect(await (await ask(copier)).json()).toMatchObject({ open: true });
+    for (let copy = 0; copy < 3; copy++) expect((await convert(copier)).status).toBe(200);
+    expect(await seconds(copier)).toBe(555_555 - 2040 + 15 * 60);
+  });
+
+  it("keeps the whole reservation when the final count cannot be saved", async () => {
+    const { copier, store } = working(() => 10 * minute);
+    const save = store.put.getMockImplementation()!;
+    store.put.mockImplementationOnce(save).mockRejectedValueOnce(new Error("storage"));
+    expect((await convert(copier)).status).toBe(200);
+    // Never less than the 12 minutes it was up: the 17 set aside stay counted.
+    expect(await seconds(copier)).toBe(17 * 60);
+    // The next conversion settles the count again.
+    vi.setSystemTime(Date.now() + minute);
+    await convert(copier);
+    expect(await seconds(copier)).toBe(23 * 60);
+  });
+
+  it("keeps the reservation of a conversion that never came back", async () => {
+    const { copier, store } = working(() => 0);
+    let stuck = true;
+    const saved = store.saved;
+    const container = {
+      running: true,
+      start: vi.fn(),
+      setInactivityTimeout: vi.fn(async () => {}),
+      getTcpPort: () => ({
+        fetch: (input: string) =>
+          !String(input).endsWith("/health") && stuck
+            ? new Promise<Response>(() => {})
+            : Promise.resolve(new Response("ok")),
+      }),
+    };
+    void convert(new VideoCopier({ storage: store, container } as never));
+    await vi.waitFor(() => expect(saved.get("usage")).toMatchObject({ seconds: 17 * 60 }));
+    // The copier restarts; a later conversion adds only its own time.
+    stuck = false;
+    vi.setSystemTime(start + 60 * minute);
+    await convert(copier);
+    expect(await seconds(copier)).toBe(19 * 60);
+  });
+
+  it("two overlapping calls never give back each other's time", async () => {
+    const store = storage();
+    const release: (() => void)[] = [];
+    const container = {
+      running: true,
+      start: vi.fn(),
+      setInactivityTimeout: vi.fn(async () => {}),
+      getTcpPort: () => ({
+        fetch: (input: string) =>
+          String(input).endsWith("/health")
+            ? Promise.resolve(new Response("ok"))
+            : new Promise<Response>((done) => release.push(() => done(new Response("ok")))),
+      }),
+    };
+    const copier = new VideoCopier({ storage: store, container } as never);
+    const first = convert(copier);
+    await vi.waitFor(() => expect(release).toHaveLength(1));
+    vi.setSystemTime(start + minute);
+    const second = convert(copier);
+    await vi.waitFor(() => expect(release).toHaveLength(2));
+    vi.setSystemTime(start + 2 * minute);
+    release[1]!();
+    await second;
+    // The first still runs: its reservation (to minute 17) stays.
+    expect(await seconds(copier)).toBe(17 * 60);
+    vi.setSystemTime(start + 10 * minute);
+    release[0]!();
+    await first;
+    expect(await seconds(copier)).toBe(12 * 60);
+  });
+
+  it("starts nothing without storage to count in", async () => {
+    const container = { running: false, start: vi.fn() };
+    expect((await convert(new VideoCopier({ container } as never))).status).toBe(503);
+    expect(container.start).not.toHaveBeenCalled();
   });
 
   it("never starts the container for budget calls", async () => {

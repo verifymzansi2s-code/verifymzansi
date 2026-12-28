@@ -33,12 +33,15 @@
 // empties, one job at a time) would be about $95 before the included usage.
 // The monthly budget below stops that: the copier counts the time its instance
 // is up (each conversion plus the 2 minutes the instance stays up after it,
-// time shared by two conversions counted once) in its own storage, and once
-// this month's count reaches about $20 no video is claimed until the next
+// time shared by two conversions counted once) in its own storage. The longest
+// possible run is counted before the container starts and the part not used is
+// given back at the end, so a run cut off, or an end that cannot be saved,
+// leaves the count too high, never too low. Once a whole run no longer fits
+// below about $20 no video is claimed until the next
 // month (uploads are not affected; videos wait
 // un-copied, and converted ones wait in review) and one
 // `ALERT video copies budget reached` line is logged that month.
-// The hourly health alert says when videos wait.
+// The health alert, checked every 15 minutes, says when videos wait too long.
 //
 // This Worker holds only its own job credential (VIDEO_COPIES_SECRET), which
 // the app accepts on the video copies routes only: no database or storage
@@ -92,12 +95,27 @@ const CONTAINER_USD_PER_SECOND = 0.000036;
 /** About 154 hours of running time a month. */
 const BUDGET_SECONDS = Math.floor(MONTHLY_BUDGET_USD / CONTAINER_USD_PER_SECOND);
 
+/** The most one conversion can keep the instance up: a run's 15 minutes, then the idle minutes. */
+const RESERVE_MS = 15 * 60_000 + IDLE_STOP_MS;
+/**
+ * Room a new video needs: its run, and the reservation of its last copy, which
+ * may start as that run ends. A video that was let in is never cut off half-way.
+ */
+const RESERVE_SECONDS_PER_VIDEO = (2 * RESERVE_MS) / 1000;
+
 /**
  * This month's counted running time (UTC months), whether its alert was logged,
- * and the moment up to which running time is already counted (`countedTo`,
- * milliseconds; absent in a count saved before it existed).
+ * the moment up to which running time is already counted (`countedTo`,
+ * milliseconds; absent in a count saved before it existed), and until when each
+ * unfinished conversion has time set aside (`reserved`).
  */
-type Usage = { month: string; seconds: number; alerted: boolean; countedTo?: number };
+type Usage = {
+  month: string;
+  seconds: number;
+  alerted: boolean;
+  countedTo?: number;
+  reserved?: Record<string, number>;
+};
 const thisMonth = () => new Date().toISOString().slice(0, 7);
 /** Avoid waking the VideoCopier DO on every idle tick while budget is confirmed open. */
 const BUDGET_IDLE_CACHE_MS = 30 * 60_000;
@@ -142,40 +160,64 @@ export class VideoCopier {
     throw new Error("Container did not start");
   }
 
-  /** This month's usage (a new month starts at zero). */
+  /** This month's usage. Time already counted past midnight also opens the new month's count. */
   private async usage(storage: CopierStorage): Promise<Usage> {
     const month = thisMonth();
     const saved = await storage.get<Usage>("usage");
-    if (saved?.month === month) return saved;
-    // A new month starts at zero, but time already counted is not counted again.
-    return { month, seconds: 0, alerted: false, countedTo: saved?.countedTo };
+    if (saved?.month === month) return { ...saved };
+    const past = Math.max(0, (saved?.countedTo ?? 0) - Date.parse(`${month}-01T00:00:00Z`));
+    return { ...saved, month, seconds: past / 1000, alerted: false };
+  }
+
+  /** Counts running time up to `until`: more than was counted, or less when some was not used. */
+  private countTo(usage: Usage, startedAt: number, until: number) {
+    const counted = usage.countedTo ?? 0;
+    const from = until < counted ? counted : Math.max(startedAt, counted);
+    usage.seconds = Math.max(0, usage.seconds + (until - from) / 1000);
+    usage.countedTo = until;
   }
 
   /**
-   * Counts the instance as up from `startedAt` until it stops, 2 minutes from
-   * now. Time an earlier call already counted is left out, so conversions that
-   * follow each other closely do not count the same idle minutes twice.
+   * Counts the longest this conversion can keep the instance up, before it
+   * starts. Time an earlier call already counted is left out. Throws, so that
+   * nothing starts, when it does not fit this month's budget or cannot be saved.
    */
-  private async countRunning(startedAt: number): Promise<void> {
+  private async reserve(id: string, startedAt: number): Promise<void> {
     const storage = this.state.storage;
-    if (!storage) return;
-    const until = Date.now() + IDLE_STOP_MS;
+    if (!storage) throw new Error("No storage to count running time in");
     const usage = await this.usage(storage);
-    const from = Math.max(startedAt, usage.countedTo ?? 0);
-    if (until <= from) return;
-    usage.seconds += (until - from) / 1000;
-    usage.countedTo = until;
+    const until = startedAt + RESERVE_MS;
+    this.countTo(usage, startedAt, Math.max(until, usage.countedTo ?? 0));
+    if (usage.seconds > BUDGET_SECONDS) throw new Error("Monthly budget used up");
+    // Reservations that ended without an answer stay counted; only their entry goes.
+    const live = Object.entries(usage.reserved ?? {}).filter(([, end]) => end > startedAt);
+    usage.reserved = { ...Object.fromEntries(live), [id]: until };
     await storage.put("usage", usage);
   }
 
   /**
-   * GET /budget: whether this month's running time is still inside the
+   * Gives back what a finished conversion did not use: the instance stops 2
+   * minutes from now, or when another unfinished conversion's reservation ends.
+   */
+  private async settle(id: string, startedAt: number): Promise<void> {
+    const storage = this.state.storage;
+    if (!storage) return;
+    const usage = await this.usage(storage);
+    if (!usage.reserved?.[id]) return;
+    const { [id]: _finished, ...others } = usage.reserved;
+    this.countTo(usage, startedAt, Math.max(Date.now() + IDLE_STOP_MS, ...Object.values(others)));
+    usage.reserved = others;
+    await storage.put("usage", usage);
+  }
+
+  /**
+   * GET /budget: whether a whole new video still fits this month's
    * budget; the first refusal of a month logs the alert. Never starts the
    * container.
    */
   private async budget(storage: CopierStorage): Promise<Response> {
     const usage = await this.usage(storage);
-    const open = usage.seconds < BUDGET_SECONDS;
+    const open = usage.seconds + RESERVE_SECONDS_PER_VIDEO <= BUDGET_SECONDS;
     if (!open && !usage.alerted) {
       console.error("ALERT video copies budget reached", {
         alert: "video_copies_budget",
@@ -197,10 +239,9 @@ export class VideoCopier {
     if (url.pathname !== "/convert" || request.method !== "POST")
       return new Response("Not found", { status: 404 });
     const startedAt = Date.now();
+    const id = crypto.randomUUID();
     try {
-      // Counted before the container starts: a count that cannot be saved starts
-      // nothing, and a conversion cut off half-way still counts its idle minutes.
-      await this.countRunning(startedAt);
+      await this.reserve(id, startedAt);
       const container = await this.ready();
       return await container.getTcpPort(PORT).fetch(`http://container/convert${url.search}`, {
         method: "POST",
@@ -211,9 +252,10 @@ export class VideoCopier {
       return new Response(`Container unavailable: ${String(error)}`, { status: 503 });
     } finally {
       try {
-        await this.countRunning(startedAt);
+        await this.settle(id, startedAt);
       } catch (error) {
-        console.error("Video copies usage not recorded", { error: String(error) });
+        // The whole reservation stays counted.
+        console.error("Video copies usage not settled", { error: String(error) });
       }
     }
   }
@@ -380,11 +422,12 @@ async function copyVideo(env: Env, copier: CopierStub, job: Job) {
 }
 
 /**
- * Once an hour (the first run of each hour), before anything else: the app
- * checks how many posted videos wait for copies and logs an ALERT when any do.
+ * Every 15 minutes, before anything else: the app checks how many posted videos
+ * wait too long for copies (held ones 15 minutes, others an hour) and logs an
+ * ALERT when any do.
  */
 async function checkHealth(env: Env, scheduledTime: number) {
-  if (new Date(scheduledTime).getUTCMinutes() !== 0) return;
+  if (new Date(scheduledTime).getUTCMinutes() % 15 !== 0) return;
   try {
     const answered = await appRequest(env, APP_PATH, {
       method: "POST",
