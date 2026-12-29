@@ -23,6 +23,10 @@ vi.mock("@/lib/utils/logger", () => ({
 const { retryPendingAlerts } = vi.hoisted(() => ({ retryPendingAlerts: vi.fn(async () => 0) }));
 vi.mock("@/lib/monitoring/cost-alerts", () => ({ retryPendingAlerts }));
 vi.mock("@/lib/monitoring/storage-watch", () => ({ watchStorage: vi.fn(async () => null) }));
+const { watchVideoReadiness } = vi.hoisted(() => ({
+  watchVideoReadiness: vi.fn(async () => null),
+}));
+vi.mock("@/lib/monitoring/video-readiness", () => ({ watchVideoReadiness }));
 vi.mock("@/lib/services/email", () => ({ sendStaffOperationsEmail: vi.fn() }));
 
 import { POST } from "./route";
@@ -69,6 +73,7 @@ describe("POST /api/webhooks/ops-jobs", () => {
     retryPendingAlerts.mockRejectedValueOnce(new Error("no memory"));
     expect((await scoped("emails")).status).toBe(200);
     await vi.waitFor(() => expect(retryPendingAlerts).toHaveBeenCalledOnce());
+    expect(watchVideoReadiness).toHaveBeenCalledOnce();
   });
 
   it("returns 500 without details when the run fails", async () => {

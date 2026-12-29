@@ -4,6 +4,7 @@ import type { OperationsHealth } from "@/lib/foundation/operations-health";
 import { readOperationsHealth } from "@/lib/foundation/staff-waiting-reads";
 import { readCloudflareTraffic, type CloudflareTraffic } from "@/lib/monitoring/cloudflare";
 import { readStorageWatch, type StorageWatchState } from "@/lib/monitoring/storage-watch";
+import { readVideoReadiness, type VideoReadiness } from "@/lib/monitoring/video-readiness";
 import { formatCount, SectionHeading } from "./home-cards";
 
 /**
@@ -11,7 +12,8 @@ import { formatCount, SectionHeading } from "./home-cards";
  * 10, 11): traffic and errors from Cloudflare, the database and storage
  * against their plan limits and the services' allowances from our own
  * allowance list (api.staff_cost_overview), and email delivery from our own
- * send list (api.get_staff_operations_health). No new tables, no stored
+ * send list (api.get_staff_operations_health), and whether video processing
+ * runs this release (its Worker deploys apart from the website). No new tables, no stored
  * history. Each card stands alone: one that is not set up says "Not
  * connected", one that could not be read says "Could not load", never zero
  * or "All clear".
@@ -115,14 +117,27 @@ export function TrafficCard({ traffic }: { traffic: CloudflareTraffic }) {
   );
 }
 
+const dayText = (at: string) =>
+  new Intl.DateTimeFormat("en-ZA", { day: "numeric", month: "long", timeZone: "UTC" }).format(
+    new Date(at)
+  );
+
 /** "5.2 GB of 10 GB on 29 December", or why there is no size. */
 export function storageText(storage: StorageWatchState): string {
   if (storage.status !== "ok") {
     if (storage.status === "not_connected") return NOT_CONNECTED;
     return storage.status === "error" ? COULD_NOT_LOAD : "Not measured yet";
   }
-  const day = new Intl.DateTimeFormat("en-ZA", { day: "numeric", month: "long", timeZone: "UTC" });
-  return `${(storage.bytes / 1e9).toFixed(1)} GB of 10 GB on ${day.format(new Date(storage.day))}`;
+  return `${(storage.bytes / 1e9).toFixed(1)} GB of 10 GB on ${dayText(storage.day)}`;
+}
+
+/** Why the size above is missing or not today's; null when it is complete. */
+export function storageProblem(storage: StorageWatchState): string | null {
+  if (storage.status === "not_measured" && storage.reason)
+    return `No complete size yet: ${storage.reason}.`;
+  if (storage.status !== "ok" || !storage.incomplete) return null;
+  const { since, reason } = storage.incomplete;
+  return `Not up to date: no complete size since ${dayText(since)}${reason ? ` (${reason})` : ""}. The real size may be higher.`;
 }
 
 export function DatabaseCard({
@@ -133,6 +148,7 @@ export function DatabaseCard({
   storage: StorageWatchState;
 }) {
   const line = (metric: string) => costs?.lines.find((l) => l.metric === metric);
+  const problem = storageProblem(storage);
   return (
     <Card title="Database" source="Our own database, against the plan limits">
       <Rows
@@ -142,6 +158,46 @@ export function DatabaseCard({
           ["All files, measured by Cloudflare", storageText(storage)],
         ]}
       />
+      {problem ? <p className="mt-2 font-medium">{problem}</p> : null}
+    </Card>
+  );
+}
+
+/** What staff may rely on: never "ready" from the website's own health. */
+export function videoText(video: VideoReadiness): [state: string, meaning: string] {
+  switch (video.status) {
+    case "silent":
+      return [
+        "Not running",
+        video.at
+          ? `The video processor last called the website on ${dayText(video.at)}. Videos wait.`
+          : "The video processor has not called the website yet. Videos wait.",
+      ];
+    case "other_version":
+      return [
+        "Not ready",
+        "The video processor runs another release than the website: its last deploy failed, or one of the two was rolled back.",
+      ];
+    case "not_tested":
+      return ["Not tested", "It runs this release, but has processed no video with it yet."];
+    case "conversion_not_tested":
+      return [
+        "Partly tested",
+        `It processed a video on ${dayText(video.at)}, but none yet that had to be converted.`,
+      ];
+    case "verified":
+      return ["Working", `With this release, a video was converted on ${dayText(video.at)}.`];
+    default:
+      return [NOT_CONNECTED, "The website cannot tell which release the video processor runs."];
+  }
+}
+
+export function VideoCard({ video }: { video: VideoReadiness }) {
+  const [state, meaning] = videoText(video);
+  return (
+    <Card title="Video processing" source="Released apart from the website">
+      <p className="font-medium">{state}</p>
+      <p className="text-muted-foreground">{meaning}</p>
     </Card>
   );
 }
@@ -190,15 +246,16 @@ export function CostsCard({ costs }: { costs: Costs | null }) {
   );
 }
 
-/** The four cards, each read on its own (admins only; the page decides). */
+/** The cards, each read on its own (admins only; the page decides). */
 export async function SiteHealth() {
   const { api } = await readFoundationServerSession();
-  const [traffic, costs, health, storage] = await Promise.allSettled([
+  const [traffic, costs, health, storage, video] = await Promise.allSettled([
     readCloudflareTraffic(),
     readFoundationStaffCosts(api),
     // The same read as the figures above it on the home.
     readOperationsHealth(),
     readStorageWatch(),
+    readVideoReadiness(),
   ]);
   const costRead = costs.status === "fulfilled" ? costs.value : null;
   return (
@@ -206,7 +263,7 @@ export async function SiteHealth() {
       <div id="home-site-health">
         <SectionHeading
           title="Website health"
-          description="Traffic and errors, the database, email and this month's costs."
+          description="Traffic and errors, the database, email, video processing and this month's costs."
         />
       </div>
       <div className="grid gap-4 md:grid-cols-2">
@@ -218,6 +275,7 @@ export async function SiteHealth() {
           storage={storage.status === "fulfilled" ? storage.value : { status: "error" }}
         />
         <EmailCard emails={health.status === "fulfilled" ? health.value.emails : null} />
+        <VideoCard video={video.status === "fulfilled" ? video.value : { status: "unknown" }} />
         <CostsCard costs={costRead} />
       </div>
     </section>
@@ -229,7 +287,7 @@ export function SiteHealthSkeleton() {
     <section className="space-y-3" aria-label="Website health" aria-busy="true">
       <SectionHeading title="Website health" />
       <div className="grid gap-4 md:grid-cols-2">
-        {[0, 1, 2, 3].map((i) => (
+        {[0, 1, 2, 3, 4].map((i) => (
           <div key={i} className="h-32 animate-pulse rounded-xl border bg-muted/40" />
         ))}
       </div>

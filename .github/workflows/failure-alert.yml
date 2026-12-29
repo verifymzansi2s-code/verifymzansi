@@ -130,10 +130,15 @@ jobs:
           fi
 
           case "$WORKFLOW" in
+            "Deploy")
+              meaning="A release did not finish; the live site may still run the previous version, or only part of the new one."
+              if [ "${failed:-}" = "Require this release's video copies Worker" ]; then
+                meaning="The website release is live and healthy, but video processing is not ready: its Worker does not run this release. See docs/RUNBOOK.md, Is video processing ready?"
+              fi
+              ;;
             "Synthetic Monitoring") meaning="The live website check failed: the site may be down or broken for visitors." ;;
             "Database Backup") meaning="A database backup run did not finish." ;;
             "Backup freshness") meaning="No new database backup was stored in time, or scheduled jobs are about to pause." ;;
-            "Deploy") meaning="A release did not finish; the live site may still run the previous version, or only part of the new one." ;;
             "Main deployed") meaning="The latest change on main has not reached the live site for hours." ;;
             *) meaning="An automated check failed." ;;
           esac

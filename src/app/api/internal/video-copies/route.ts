@@ -15,6 +15,7 @@ import {
   videoCoverNeeded,
 } from "@/lib/foundation/video-copy-jobs";
 import { MAX_VIDEO_UPLOAD_BYTES } from "@/lib/media/upload-policy";
+import { noteVideoMade, noteVideoWorkerSeen } from "@/lib/monitoring/video-readiness";
 import { reserveIsolateUploadBytes } from "@/lib/media/isolate-upload-budget";
 import { createLogger } from "@/lib/utils/logger";
 import {
@@ -51,6 +52,8 @@ const log = createLogger("VideoCopiesRoute");
  *   picture made from the converted video), stored only while that claim is live;
  * - POST {"action":"finish",...,"outcome":"done"|"busy"|"failed"}: ends the
  *   claim ('busy': try later, no try used, at most 12 times a video).
+ * The health and finish calls carry the Worker's version in a header; what the
+ * admin home says about video processing comes from it (video-readiness.ts).
  */
 const NO_STORE = { "Cache-Control": "private, no-store" };
 const command = z.discriminatedUnion("action", [
@@ -135,14 +138,20 @@ export async function POST(request: Request) {
     const service = createFoundationServiceApi();
     if (input.action === "claim")
       return reply({ jobs: await claimVideoCopyJobs(service, input.limit) });
-    if (input.action === "health") return reply({ health: await checkVideoCopiesHealth(service) });
+    if (input.action === "health") {
+      await noteVideoWorkerSeen(request.headers);
+      return reply({ health: await checkVideoCopiesHealth(service) });
+    }
     if (input.action === "budget") return reply({ alerted: await noteVideoBudget(input) });
     if (input.action === "moves") return reply({ moved: await moveWithheldVideos(service) });
     if (input.action === "cover") {
       const needed = await videoCoverNeeded(service, input);
       return needed === "claim_gone" ? reply({ problem: needed }, 409) : reply({ needed }, 200);
     }
-    return reply({ result: await finishVideoCopies(service, input) });
+    const result = await finishVideoCopies(service, input);
+    if (result === "recorded" && input.outcome === "done" && (input.light || input.hd))
+      await noteVideoMade(request.headers, input.hd);
+    return reply({ result });
   } catch {
     return reply({ error: "Video copies job could not be completed" }, 503);
   }

@@ -56,9 +56,11 @@ export async function POST(request: Request) {
       Promise.all([
         import("@/lib/monitoring/cost-alerts"),
         import("@/lib/monitoring/storage-watch"),
+        import("@/lib/monitoring/video-readiness"),
         import("@/lib/services/email"),
-      ]).then(async ([alerts, storage, sender]) => {
+      ]).then(async ([alerts, storage, video, sender]) => {
         await storage.watchStorage(new Date(), sender.sendStaffOperationsEmail);
+        await video.watchVideoReadiness(new Date(), sender.sendStaffOperationsEmail);
         await alerts.retryPendingAlerts(new Date(), sender.sendStaffOperationsEmail);
       }),
       "staff alerts"

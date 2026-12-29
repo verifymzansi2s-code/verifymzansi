@@ -37,11 +37,16 @@ import { createLogger } from "@/lib/utils/logger";
  * copies racing within the same minute, and a try whose answer was lost, still
  * deliver one email. Never throws.
  *
+ * Every message names its own day or month (UTC), and is tried only while that
+ * lasts. After it the message is marked "expired unsent" and staff get one late
+ * notice, under its own key, that says the day or month has ended; none when the
+ * new day or month already raised the same warning.
+ *
  * The caller passes the email service's sendStaffOperationsEmail, so this
  * module does not import the email service, which calls it.
  */
 
-type SendStaffEmail = typeof sendStaffOperationsEmail;
+export type SendStaffEmail = typeof sendStaffOperationsEmail;
 
 const EMAILS_DAILY_FREE_LIMIT = 100;
 
@@ -87,6 +92,39 @@ const doneHere = new Set<string>();
 const pendingHere = new Map<string, Pending>();
 const sending = new Set<string>();
 
+const MONTHS =
+  "January February March April May June July August September October November December".split(
+    " "
+  );
+/** "December 2026", or "5 December 2026". */
+const named = (period: string) => {
+  const [year, month, date] = period.split("-");
+  return `${date ? `${Number(date)} ` : ""}${MONTHS[Number(month) - 1]} ${year}`;
+};
+const dayOf = (at: Date) => at.toISOString().slice(0, 10);
+const monthOf = (at: Date) => at.toISOString().slice(0, 7);
+const thisDay = (at: Date) => named(dayOf(at));
+const thisMonth = (at: Date) => named(monthOf(at));
+/** "1 January 2027": when a monthly allowance opens again. */
+const nextMonth = (at: Date) =>
+  named(dayOf(new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 1))));
+
+/** The day or month (UTC) an alert is about: its key ends with it. A late
+ * notice has none, so it is tried like any other until it is sent. */
+function periodOf(key: string) {
+  const found = /^(.*\/)(\d{4}-\d{2}(-\d{2})?)$/.exec(key);
+  if (!found) return null;
+  const [, prefix, period, day] = found;
+  return {
+    period,
+    isOver: (at: Date) => current(at) > period,
+    keyNow: (at: Date) => prefix + current(at),
+  };
+  function current(at: Date) {
+    return day ? dayOf(at) : monthOf(at);
+  }
+}
+
 const reasonOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** The shared memory, or undefined when it cannot be reached. */
@@ -123,14 +161,21 @@ async function remembered(store: Store, key: string): Promise<"done" | Pending |
   return shared && shared.attempts > here.attempts ? shared : here;
 }
 
-async function remember(store: Store, key: string, state: "done" | Pending) {
-  if (state === "done") {
+async function remember(store: Store, key: string, state: "done" | "expired" | Pending) {
+  const over = state === "done" || state === "expired";
+  if (over) {
     doneHere.add(key);
     pendingHere.delete(key);
   } else pendingHere.set(key, state);
   try {
-    if (state === "done")
-      await store?.put(key, new Date().toISOString(), { expirationTtl: DONE_TTL_SECONDS });
+    if (over)
+      await store?.put(
+        key,
+        `${state === "expired" ? "expired unsent " : ""}${new Date().toISOString()}`,
+        {
+          expirationTtl: DONE_TTL_SECONDS,
+        }
+      );
     else
       await store?.put(PENDING_PREFIX + key, JSON.stringify(state), {
         expirationTtl: PENDING_TTL_SECONDS,
@@ -187,6 +232,30 @@ async function deliver(store: Store, pending: Pending, now: number, send: SendSt
   return false;
 }
 
+/** Its day or month ended before the email was confirmed: the message is no
+ * longer true as written. Kept on record, and replaced by one late notice whose
+ * words depend only on the first message, so racing copies send the same one. */
+async function expire(store: Store, { alert }: Pending, at: Date, send: SendStaffEmail) {
+  const { period, keyNow } = periodOf(alert.key)!;
+  log.error("ALERT cost alert email expired unsent", { alert: alert.key, used: alert.used });
+  await remember(store, alert.key, "expired");
+  if ((await remembered(store, keyNow(at))) !== null) return false;
+  const when = named(period);
+  return raiseOnce(
+    {
+      key: `${alert.key}/late`,
+      subject: `VerifyMzansi: late notice about ${when}: ${alert.title}`,
+      title: `Late notice about ${when}`,
+      intro: `This warning is about ${when} (UTC), which has ended. Its email was not confirmed as delivered in time, so it may no longer be true: check how things are now. It said: ${alert.title}. ${alert.intro}`,
+      used: alert.used,
+      closing: alert.closing,
+      reason: alert.reason,
+    },
+    at,
+    send
+  );
+}
+
 /** Raises the alert, or tries its email again when that is due. True when this
  * call tried to send it. */
 async function raiseOnce(alert: CostAlert, at: Date, send: SendStaffEmail): Promise<boolean> {
@@ -196,7 +265,9 @@ async function raiseOnce(alert: CostAlert, at: Date, send: SendStaffEmail): Prom
     const now = at.getTime();
     const store = await sharedStore();
     const earlier = await remembered(store, alert.key);
-    if (earlier === "done" || (earlier && earlier.nextAt > now)) return false;
+    if (earlier === "done") return false;
+    if (earlier && periodOf(alert.key)?.isOver(at)) return await expire(store, earlier, at, send);
+    if (earlier && earlier.nextAt > now) return false;
     if (!earlier) {
       log.error(`ALERT ${alert.title}`, { alert: alert.key, used: alert.used });
       void import("@sentry/nextjs")
@@ -251,11 +322,11 @@ export async function noteEmailsSentToday(
   if (!Number.isSafeInteger(count) || count < EMAILS_DAILY_ALERT_AT) return false;
   return raiseOnce(
     {
-      key: `cost-alert/emails/${now.toISOString().slice(0, 10)}`,
-      subject: `VerifyMzansi: ${count} of ${EMAILS_DAILY_FREE_LIMIT} free emails sent today`,
+      key: `cost-alert/emails/${dayOf(now)}`,
+      subject: `VerifyMzansi: ${count} of ${EMAILS_DAILY_FREE_LIMIT} free emails sent on ${thisDay(now)}`,
       title: "Daily email allowance nearly used",
-      intro: `The email provider counts ${count} emails sent today. The email provider's free plan sends ${EMAILS_DAILY_FREE_LIMIT} a day; after that, emails fail until the daily allowance resets, sign-in links and payment receipts included.`,
-      used: `${count} of ${EMAILS_DAILY_FREE_LIMIT} today`,
+      intro: `The email provider counts ${count} emails sent on ${thisDay(now)} (UTC). The email provider's free plan sends ${EMAILS_DAILY_FREE_LIMIT} a day; after that, emails fail until the daily allowance resets, sign-in links and payment receipts included.`,
+      used: `${count} of ${EMAILS_DAILY_FREE_LIMIT} on ${thisDay(now)}`,
     },
     now,
     send
@@ -270,18 +341,18 @@ export async function notePhotoTransformations(
   send: SendStaffEmail
 ): Promise<boolean> {
   if (!Number.isSafeInteger(count) || count < PHOTOS_MONTHLY_ALERT_AT) return false;
-  const month = now.toISOString().slice(0, 7);
+  const month = monthOf(now);
   const shown = count.toLocaleString("en-ZA");
   const included = IMAGES_INCLUDED_MONTHLY_TRANSFORMATIONS.toLocaleString("en-ZA");
   const budget = IMAGES_MONTHLY_BUDGET.toLocaleString("en-ZA");
-  const used = `about ${shown} this month; ${included} included, budget ${budget}`;
+  const used = `about ${shown} in ${thisMonth(now)}; ${included} included, budget ${budget}`;
   if (count >= PHOTOS_BUDGET_ALERT_AT)
     return raiseOnce(
       {
         key: `cost-alert/photos-budget/${month}`,
-        subject: `VerifyMzansi: about ${shown} of ${budget} budgeted photo transformations used this month`,
+        subject: `VerifyMzansi: about ${shown} of ${budget} budgeted photo transformations used in ${thisMonth(now)}`,
         title: "Monthly photo budget nearly used",
-        intro: `About ${shown} photo transformations are counted this month (UTC). At ${budget} the website stops making small photo copies until the 1st, so new photos load slower on phones. Photo uploads go on, and are still billed.`,
+        intro: `About ${shown} photo transformations are counted in ${thisMonth(now)} (UTC). At ${budget} the website stops making small photo copies until ${nextMonth(now)}, so new photos load slower on phones. Photo uploads go on, and are still billed.`,
         used,
       },
       now,
@@ -290,9 +361,9 @@ export async function notePhotoTransformations(
   return raiseOnce(
     {
       key: `cost-alert/photos/${month}`,
-      subject: `VerifyMzansi: about ${shown} photo transformations used this month`,
+      subject: `VerifyMzansi: about ${shown} photo transformations used in ${thisMonth(now)}`,
       title: "Included photo transformations nearly used",
-      intro: `About ${shown} photo transformations are counted this month (UTC). The plan includes ${included}; each 1,000 after that costs US$0.50. Check that photo uploads still work after ${included}: if they fail, the Cloudflare Images plan is not a paid one.`,
+      intro: `About ${shown} photo transformations are counted in ${thisMonth(now)} (UTC). The plan includes ${included}; each 1,000 after that costs US$0.50. Check that photo uploads still work after ${included}: if they fail, the Cloudflare Images plan is not a paid one.`,
       used,
     },
     now,
@@ -306,11 +377,10 @@ export async function notePhotoTransformations(
 export async function noteSignInEmailLimit(now: Date, send: SendStaffEmail): Promise<boolean> {
   return raiseOnce(
     {
-      key: `cost-alert/sign-in-emails/${now.toISOString().slice(0, 10)}`,
+      key: `cost-alert/sign-in-emails/${dayOf(now)}`,
       subject: "VerifyMzansi: the hourly limit of sign-in emails was reached",
       title: "Hourly sign-in email limit reached",
-      intro:
-        "Supabase sent no email to at least one person who signed up, asked for a new confirmation link or asked to reset a password, because the hourly limit of emails was reached. They were told to try again. If this happens often, raise the limit in Supabase, Authentication, Rate limits, within what the email provider allows.",
+      intro: `On ${thisDay(now)} (UTC) Supabase sent no email to at least one person who signed up, asked for a new confirmation link or asked to reset a password, because the hourly limit of emails was reached. They were told to try again. If this happens often, raise the limit in Supabase, Authentication, Rate limits, within what the email provider allows.`,
       used: "the whole hourly limit",
     },
     now,
@@ -337,11 +407,11 @@ export async function noteVideosBehind(
   if (counts.late === 0 && counts.exhausted === 0) return false;
   return raiseOnce(
     {
-      key: `cost-alert/videos-behind/${now.toISOString().slice(0, 10)}`,
+      key: `cost-alert/videos-behind/${dayOf(now)}`,
       subject: `VerifyMzansi: ${counts.late + counts.exhausted} posted videos need attention`,
       title: "Posted videos are waiting too long",
-      intro: `${counts.late} posted videos still wait for processing (a post held for its video for over 15 minutes, any other for over an hour) and ${counts.exhausted} gave up after 3 tries. A post held for its video cannot be approved until it is processed.`,
-      used: `Now: ${counts.waiting} waiting, ${counts.active} being processed, ${counts.delayed} delayed because the processor was unavailable, ${counts.failed} failed and waiting for another try, ${counts.exhausted} given up. Longest wait: ${counts.oldest_waiting_minutes} minutes.`,
+      intro: `Counted on ${thisDay(now)} at ${now.toISOString().slice(11, 16)} UTC: ${counts.late} posted videos still wait for processing (a post held for its video for over 15 minutes, any other for over an hour) and ${counts.exhausted} gave up after 3 tries. A post held for its video cannot be approved until it is processed.`,
+      used: `${counts.waiting} waiting, ${counts.active} being processed, ${counts.delayed} delayed because the processor was unavailable, ${counts.failed} failed and waiting for another try, ${counts.exhausted} given up. Longest wait: ${counts.oldest_waiting_minutes} minutes.`,
       closing: "See docs/RUNBOOK.md, Videos waiting or failed.",
       reason: "VerifyMzansi tells the support address when posted videos wait too long.",
     },
@@ -363,20 +433,21 @@ export async function noteVideoBudget(
   now: Date,
   send: SendStaffEmail
 ): Promise<boolean> {
+  const month = thisMonth(now);
   const percent = Math.floor((usedSeconds / budgetSeconds) * 100);
   if (!stopped && !(percent >= 80)) return false;
   return raiseOnce(
     {
-      key: `cost-alert/video-budget-${stopped ? "used" : "80"}/${now.toISOString().slice(0, 7)}`,
+      key: `cost-alert/video-budget-${stopped ? "used" : "80"}/${monthOf(now)}`,
       subject: stopped
-        ? "VerifyMzansi: video processing stopped for this month"
-        : "VerifyMzansi: 80% of this month's video processing time used",
+        ? `VerifyMzansi: video processing stopped for ${month}`
+        : `VerifyMzansi: 80% of the video processing time of ${month} used`,
       title: stopped
         ? "Monthly video processing time used up"
         : "Video processing time running low",
       intro: stopped
-        ? "A whole new video no longer fits inside the month's own limit, so none is processed until the 1st (UTC). Uploads still work; posts held for their video cannot be approved meanwhile."
-        : "When the month's own limit is reached no new video is processed until the 1st (UTC). Uploads still work; posts held for their video could then not be approved.",
+        ? `A whole new video no longer fits inside the limit of ${month}, so none is processed until ${nextMonth(now)} (UTC). Uploads still work; posts held for their video cannot be approved meanwhile.`
+        : `When the limit of ${month} is reached no new video is processed until ${nextMonth(now)} (UTC). Uploads still work; posts held for their video could then not be approved.`,
       used: `${percent}% (${Math.round(usedSeconds / 3600)} of ${Math.round(budgetSeconds / 3600)} hours)`,
       closing: "See docs/RUNBOOK.md, Videos waiting or failed.",
     },
@@ -404,10 +475,10 @@ export async function noteStorageSize(
   const cost = Math.max(0, gigabytes - 10) * 0.015;
   return raiseOnce(
     {
-      key: `cost-alert/storage-${passed}/${now.toISOString().slice(0, 7)}`,
+      key: `cost-alert/storage-${passed}/${monthOf(now)}`,
       subject: `VerifyMzansi: file storage is at ${size} GB of the free 10 GB`,
       title: `File storage passed ${passed} GB`,
-      intro: `Photos, videos and other files take ${size} GB in Cloudflare R2. 10 GB are free; each GB past that costs about US$0.015 a month${cost > 0 ? ` (now about US$${cost.toFixed(2)} a month)` : ""}. ${
+      intro: `On ${thisDay(now)} (UTC) photos, videos, backups and other files take ${size} GB in Cloudflare R2. 10 GB are free; each GB past that costs about US$0.015 a month${cost > 0 ? ` (now about US$${cost.toFixed(2)} a month)` : ""}. ${
         forecast
           ? `In the last ${forecast.days} days it grew by about ${((forecast.bytesPerDay * 30) / 1e9).toFixed(1)} GB a month${forecast.fullOn && gigabytes < 10 ? `; at that pace it reaches 10 GB around ${forecast.fullOn}` : ""}.`
           : "There are not enough days, or not enough growth, for a forecast yet."
@@ -430,16 +501,16 @@ export async function noteStorageUnread(
   if (days < 3) return false;
   return raiseOnce(
     {
-      key: `cost-alert/storage-unread/${now.toISOString().slice(0, 7)}`,
+      key: `cost-alert/storage-unread/${monthOf(now)}`,
       subject: "VerifyMzansi: file storage is no longer measured",
       title: "File storage could not be measured for 3 days",
-      intro: `${
+      intro: `Checked on ${thisDay(now)} (UTC): ${
         incomplete
           ? `Cloudflare's daily answer about how much storage is used is not complete (${incomplete}), so the total is unknown`
           : "Cloudflare did not answer the daily question about how much storage is used"
       }, so the 5, 7 and 9 GB warnings may not arrive. ${
         incomplete
-          ? "If you deleted that storage bucket, nothing needs doing: it is left out a week after it was last seen."
+          ? "Check that the bucket is still there; for the backup bucket, also that a new backup exists. If it was retired on purpose, confirm that by adding its name to STORAGE_RETIRED_BUCKETS (docs/RUNBOOK.md, Free-plan cost alerts). Until then it is never left out of the total."
           : "The usual cause is an expired or changed analytics token."
       }`,
       used: "unknown",
@@ -454,4 +525,30 @@ export function resetCostAlertsForTests() {
   doneHere.clear();
   pendingHere.clear();
   sending.clear();
+}
+
+/** From video-readiness.ts: the video copies Worker does not call, or still
+ * runs another release than the website. */
+export async function noteVideoNotReady(
+  problem: "silent" | "other_version",
+  now: Date,
+  send: SendStaffEmail
+): Promise<boolean> {
+  return raiseOnce(
+    {
+      key: `cost-alert/video-not-ready/${dayOf(now)}`,
+      subject: "VerifyMzansi: video processing is not ready",
+      title: "Video processing is not ready",
+      intro: `Checked on ${thisDay(now)} at ${now.toISOString().slice(11, 16)} UTC: ${
+        problem === "silent"
+          ? "the video processor has not called the website for 30 minutes"
+          : "the video processor runs another release than the website: its last deploy failed, or one of the two was rolled back alone"
+      }. The website itself works and uploads go on; posts held for their video may not be approved until this is fixed.`,
+      used: problem === "silent" ? "no call for 30 minutes" : "another release",
+      closing: "See docs/RUNBOOK.md, Is video processing ready?",
+      reason: "VerifyMzansi tells the support address when video processing is not ready.",
+    },
+    now,
+    send
+  );
 }

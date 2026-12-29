@@ -1177,6 +1177,48 @@ commands in Git Bash, or use the PowerShell equivalents noted).
    Deploy workflow and run it by hand (Actions → Deploy → Run workflow) so
    production matches `main` again.
 
+### Is video processing ready?
+
+A release has **two results**. The website can be live and healthy while the
+video copies Worker's own deploy failed; that never rolls the website back. The
+second result shows in three places:
+
+- **The release**: the Deploy run's job "Video readiness" is red, and the
+  failure alert says "The website release is live and healthy, but video
+  processing is not ready". It checks that the Worker's deploy succeeded and
+  that this exact commit takes all its traffic
+  (`scripts/check-video-readiness.mjs`).
+- **The admin home**, card "Video processing" (needs no GitHub). The Worker
+  names its release every 5 minutes and with each finished video:
+
+  | It says       | Meaning                                                                          |
+  | ------------- | -------------------------------------------------------------------------------- |
+  | Not running   | No call for 30 minutes: not deployed, no schedule, or a wrong secret             |
+  | Not ready     | It runs another release than the website                                         |
+  | Not tested    | The right release, but no video processed with it yet                            |
+  | Partly tested | A video was processed, but none that had to be converted                         |
+  | Working       | This release's Worker and container converted a real video, checked and recorded |
+  | Not connected | The website cannot read its own release (a deploy without `--tag`)               |
+
+- **One staff email a day** while it is "Not running" or "Not ready", from an
+  hour after the website's release (operations job).
+
+**Before a pilot, and after each release during one:**
+
+1. The Deploy run is green, "Video readiness" included.
+2. The card says "Not tested" or better within 10 minutes.
+3. Post one disposable video that must be converted (an iPhone MOV) from a test
+   account. The card says "Working" within about 15 minutes; play the video on a
+   phone, approve it, then remove the post.
+4. No video waits or failed (below), and backups are recent.
+
+Only then invite people. "Working" is about video processing; it does not
+approve the pilot. If any step fails, do not start or widen the pilot: new posts
+whose video must be converted would wait. To repair it, fix the cause named in
+the "Deploy Video Copies Worker" step's log and run Deploy again, or deploy only
+the Worker (step 2 under "Rolling back the video copies job"). The website stays
+as it is.
+
 ### Videos waiting or failed
 
 The queue is checked every 5 minutes. A staff email (once a day), the log line
@@ -1231,8 +1273,12 @@ steps in this order; stop after the first one that solves the problem.
 
    ```bash
    pnpm exec wrangler deploy --dry-run --config wrangler.video-copies.toml
-   pnpm exec wrangler deploy --config wrangler.video-copies.toml --containers-rollout=immediate
+   pnpm exec wrangler deploy --config wrangler.video-copies.toml --containers-rollout=immediate --tag "$(git rev-parse HEAD)"
    ```
+
+   The tag is the release the Worker names. The admin home says "Not ready"
+   while it differs from the website's: right after going back alone, and gone
+   with the next release.
 
    The Worker's secrets stay. Then check `pnpm exec wrangler containers list`,
    and under Trigger events that the schedule is that commit's.
@@ -1867,6 +1913,13 @@ update `20261112080000_payment_problem_alerts.sql`; see
 `src/lib/monitoring/cost-alerts.ts` (owner decision Q6). One email to the
 support address, one `ALERT` log line and one Sentry warning:
 
+Every message names its own day or month (UTC). One that could not be delivered
+before that day or month ended is never sent afterwards as if it were current:
+it is marked `expired unsent` in KV (log line
+`ALERT cost alert email expired unsent`), and staff get one "late notice" that
+says which day or month it was about, unless the new day or month already raised
+the same warning.
+
 - **80 emails sent today** (Resend free plan: 100 a day). The count is the
   `x-resend-daily-quota` header Resend returns with every send on the free plan,
   so it is seen on the site's next send. No token is needed. On a paid Resend
@@ -1886,15 +1939,23 @@ support address, one `ALERT` log line and one Sentry warning:
   about US$0.015 per GB a month). Measured once a day by the operations job
   (`src/lib/monitoring/storage-watch.ts`) with the analytics token of owner step
   6, added up over every bucket of the account. A total counts only when it is
-  complete: a size of the last 30 hours for the site's own two buckets and for
-  every other bucket seen in the last 7 days. Otherwise the last complete total
-  stays, the partial one is kept out of the forecast, and it asks again every
-  hour; a part that already passes a limit still sends that warning ("at
-  least"). The email carries a forecast from the last 30 days
-  (`storage-watch/history` in KV) once there are 7. If there is no complete
-  total for 3 days, one email says so and names the bucket. The admin home shows
-  the last complete total and its day; without the token nothing is measured and
-  it says "Not connected".
+  complete: a size of the last 30 hours for the site's own two buckets, for
+  those named in `STORAGE_WATCH_BUCKETS` (`wrangler.toml`: the database backups)
+  and for every other bucket ever seen. A bucket that is really empty reports 0
+  and is complete; one that is missing is not, however long it is missing. To
+  retire one on purpose, add its name to `STORAGE_RETIRED_BUCKETS`
+  (`wrangler.toml`, separated by commas) and take it out of
+  `STORAGE_WATCH_BUCKETS`. Otherwise the last complete total stays, the partial
+  one is kept out of the forecast, and it asks again every hour; a part that
+  already passes a limit still sends that warning ("at least"). The email
+  carries a forecast from the last 30 days (`storage-watch/history` in KV) once
+  there are 7. If there is no complete total for 3 days, one email says so and
+  names the bucket. The admin home shows the last complete total and its day,
+  and says "Not up to date", since when and which bucket is missing. The size
+  says nothing about how new the backups are: that is checked apart from it
+  (`backup-freshness.yml` every 6 hours on GitHub, and outside GitHub the
+  "Database backup" heartbeat, owner step 2). Without the token nothing is
+  measured and it says "Not connected".
 - **80% of the month's video processing time was used**, and once more when no
   new video starts any more (`cost-alert/video-budget-80/YYYY-MM`,
   `cost-alert/video-budget-used/YYYY-MM`). The video copies Worker says so
@@ -1952,6 +2013,9 @@ one transformation each and stop too: members are told that photos are paused
    | Video copies      | `HEARTBEAT_URL_VIDEO_COPIES`      | Worker secret, `--config wrangler.video-copies.toml`      | 1 minute    | 20 minutes |
    | Video queue       | `HEARTBEAT_URL_VIDEO_QUEUE`       | Worker secret, `--config wrangler.video-copies.toml`      | 5 minutes   | 15 minutes |
    | Database backup   | `HEARTBEAT_URL_DATABASE_BACKUP`   | GitHub repository secret                                  | twice a day | 6 hours    |
+
+   While GitHub does not run the workflows, neither the backup nor its freshness
+   check runs. Only the heartbeat then reports it, and only once it is set up.
 
    Set a Worker secret in the Cloudflare dashboard (Workers & Pages, the Worker,
    Settings, Variables and Secrets, type Secret) or with

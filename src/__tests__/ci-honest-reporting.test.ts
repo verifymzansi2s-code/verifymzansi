@@ -1179,7 +1179,7 @@ esac
   done
   case "$1 $2" in
     "issue create") echo create >> calls.txt; echo "https://github.com/o/r/issues/300"; return ;;
-    "issue comment") echo "comment $3" >> calls.txt; return ;;
+    "issue comment") echo "comment $3" >> calls.txt; echo "$5"; return ;;
     "issue list") key=issues ;;
     "api -X") echo "assign $4 $6" >> calls.txt; key=assign ;;
     "api "*) key=$(printf '%s' "$2" | sed -e 's/[?].*//' -e 's#^repos/o/r/##' -e 's#[^A-Za-z0-9]#_#g') ;;
@@ -1359,6 +1359,44 @@ esac
         const result = run({ commits_main });
         expect(result.calls, result.log).toContain("comment 157");
       }
+    });
+
+    it("says it is only video processing when the website release itself is live", () => {
+      const live: [string, string, StepResult[]] = [
+        "deploy",
+        "success",
+        [
+          ["Deploy to Cloudflare", "success"],
+          ["Roll back every Worker", "skipped"],
+          // continue-on-error: GitHub names these steps successful.
+          ["Deploy Video Copies Worker", "success"],
+        ],
+      ];
+      const gate = "Require this release's video copies Worker";
+      const failed = run({
+        commits_main: { sha: sha("a") },
+        actions_runs_500_attempts_1_jobs: jobs(live, [
+          "Video readiness",
+          "failure",
+          [[gate, "failure"]],
+        ]),
+      });
+      expect(failed.status, failed.log).toBe(0);
+      expect(failed.calls).toContain("comment 157");
+      expect(failed.log).toContain("website release is live and healthy, but video processing");
+      // Anything else that failed as well is the release's own failure.
+      const both = run({
+        commits_main: { sha: sha("a") },
+        actions_runs_500_attempts_1_jobs: jobs(
+          ["deploy", "failure", [["Recheck live sign-in settings", "failure"]]],
+          ["Video readiness", "failure", [[gate, "failure"]]]
+        ),
+      });
+      expect(both.log).toContain("A release did not finish");
+      const deploy = parse(readFileSync(".github/workflows/deploy.yml", "utf8")) as {
+        jobs: Record<string, Job>;
+      };
+      expect(deploy.jobs["video-readiness"].steps.map((step) => step.name)).toEqual([gate]);
     });
 
     it("still alerts, and assigns the owner, for any other deploy failure", () => {

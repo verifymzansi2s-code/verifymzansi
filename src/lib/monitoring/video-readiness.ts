@@ -1,0 +1,158 @@
+import "server-only";
+
+import { counterStore } from "@/lib/monitoring/free-plan-limits";
+import type { SendStaffEmail } from "@/lib/monitoring/cost-alerts";
+import { createLogger } from "@/lib/utils/logger";
+
+/**
+ * Whether video processing is ready, apart from whether the website is: a
+ * release can succeed while the video copies Worker's own deploy fails. The
+ * Worker names its version (the release commit it was deployed with) in a
+ * header of its 5-minute queue check and of each finished video; the website
+ * compares that with its own. Kept in the shared memory:
+ * - `video-copies/seen`: the version that called last, and when;
+ * - `video-copies/made`: the last video processed, by which version, and
+ *   whether the container ran the program that version was deployed with;
+ * - `video-copies/converted`: the same for the last video that had to be converted.
+ * A header, not a field of the call: an earlier website ignores it, so either
+ * can be rolled back alone. Never throws.
+ */
+const log = createLogger("VideoReadiness");
+const KEY = "video-copies/";
+const TTL_SECONDS = 90 * 86_400;
+/** A call is noted at most this often; the Worker calls every 5 minutes. */
+const NOTE_EVERY_MS = 10 * 60_000;
+const SILENT_AFTER_MS = 30 * 60_000;
+/** The video copies Worker deploys last in a release, after the website. */
+const RELEASE_GRACE_MS = 60 * 60_000;
+
+export const VIDEO_WORKER_VERSION_HEADER = "x-video-worker-version";
+/** "current" when the container ran the program its Worker was deployed with. */
+export const VIDEO_CONTAINER_HEADER = "x-video-container";
+const VERSION = /^[0-9A-Za-z._-]{1,100}$/;
+
+type Note = { version: string; at: string; container?: string };
+type Release = { version: string; since: number };
+
+export type VideoReadiness =
+  /** Not on Cloudflare, or its shared memory or version could not be read. */
+  | { status: "unknown" }
+  /** No call for 30 minutes (since `at`), or never. */
+  | { status: "silent"; at: string | null }
+  /** The Worker runs another release than the website. */
+  | { status: "other_version"; at: string }
+  /** The right Worker runs, but has processed no video since this release. */
+  | { status: "not_tested" }
+  /** It processed a video, but none yet that had to be converted. */
+  | { status: "conversion_not_tested"; at: string }
+  | { status: "verified"; at: string };
+
+/** The website's own release (wrangler.toml, version_metadata). */
+async function release(): Promise<Release | null> {
+  try {
+    const { getCloudflareContext } = await import("@opennextjs/cloudflare");
+    const { env } = await getCloudflareContext({ async: true });
+    const own = (env as Record<string, unknown>).VERSION as
+      { tag?: unknown; timestamp?: unknown } | undefined;
+    if (typeof own?.tag !== "string" || !VERSION.test(own.tag)) return null;
+    const since = Date.parse(String(own.timestamp));
+    return { version: own.tag, since: Number.isFinite(since) ? since : 0 };
+  } catch {
+    return null;
+  }
+}
+
+type Store = NonNullable<Awaited<ReturnType<typeof counterStore>>>;
+
+async function read(store: Store, name: string): Promise<Note | null> {
+  const value = await store.get(KEY + name);
+  if (!value) return null;
+  const note = JSON.parse(value) as Partial<Note> | null;
+  return typeof note?.version === "string" && typeof note.at === "string" ? (note as Note) : null;
+}
+
+const write = (store: Store, name: string, note: Note) =>
+  store.put(KEY + name, JSON.stringify(note), { expirationTtl: TTL_SECONDS });
+
+/** The Worker called (its 5-minute queue check). An earlier Worker names no version. */
+export async function noteVideoWorkerSeen(headers: Headers, now = new Date()): Promise<void> {
+  try {
+    const store = await counterStore();
+    if (!store) return;
+    const named = headers.get(VIDEO_WORKER_VERSION_HEADER) ?? "";
+    const version = VERSION.test(named) ? named : "none";
+    const last = await read(store, "seen").catch(() => null);
+    if (last?.version === version && now.getTime() - Date.parse(last.at) < NOTE_EVERY_MS) return;
+    await write(store, "seen", { version, at: now.toISOString() });
+  } catch (error) {
+    log.warn("Video Worker's call not noted", { error: String(error) });
+  }
+}
+
+/** A video's copies were made, checked, stored and recorded. */
+export async function noteVideoMade(
+  headers: Headers,
+  converted: boolean,
+  now = new Date()
+): Promise<void> {
+  try {
+    const version = headers.get(VIDEO_WORKER_VERSION_HEADER) ?? "";
+    const store = await counterStore();
+    if (!store || !VERSION.test(version)) return;
+    const container = headers.get(VIDEO_CONTAINER_HEADER) === "current" ? "current" : "other";
+    const note = { version, at: now.toISOString(), container };
+    await write(store, "made", note);
+    if (converted) await write(store, "converted", note);
+  } catch (error) {
+    log.warn("Processed video not noted", { error: String(error) });
+  }
+}
+
+export async function readVideoReadiness(
+  now = new Date(),
+  own?: Release | null
+): Promise<VideoReadiness> {
+  try {
+    const [store, website] = await Promise.all([
+      counterStore(),
+      own === undefined ? release() : own,
+    ]);
+    if (!store || !website) return { status: "unknown" };
+    const [seen, made, converted] = await Promise.all([
+      read(store, "seen"),
+      read(store, "made"),
+      read(store, "converted"),
+    ]);
+    if (!seen || now.getTime() - Date.parse(seen.at) >= SILENT_AFTER_MS)
+      return { status: "silent", at: seen?.at ?? null };
+    if (seen.version !== website.version) return { status: "other_version", at: seen.at };
+    const proves = (note: Note | null): note is Note =>
+      note?.version === website.version && note.container === "current";
+    if (proves(converted)) return { status: "verified", at: converted.at };
+    if (proves(made)) return { status: "conversion_not_tested", at: made.at };
+    return { status: "not_tested" };
+  } catch (error) {
+    log.warn("Video readiness not read", { error: String(error) });
+    return { status: "unknown" };
+  }
+}
+
+/**
+ * Every 5 minutes, from the operations job, so it needs neither GitHub nor the
+ * video Worker: staff get one email a day while the Worker is silent or still
+ * runs another release an hour after the website changed.
+ */
+export async function watchVideoReadiness(
+  now: Date,
+  send: SendStaffEmail,
+  own?: Release | null
+): Promise<VideoReadiness["status"] | null> {
+  const website = own === undefined ? await release() : own;
+  if (!website || now.getTime() - website.since < RELEASE_GRACE_MS) return null;
+  const state = await readVideoReadiness(now, website);
+  if (state.status === "silent" || state.status === "other_version") {
+    const { noteVideoNotReady } = await import("@/lib/monitoring/cost-alerts");
+    await noteVideoNotReady(state.status, now, send);
+  }
+  return state.status;
+}
