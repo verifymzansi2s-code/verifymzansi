@@ -17,6 +17,7 @@ assumptions and the speed budgets live in one file,
 | Limit                           | Value                             | Where it is recorded                                                    |
 | ------------------------------- | --------------------------------- | ----------------------------------------------------------------------- |
 | Emails (Resend free plan)       | 100 a day                         | `docs/RUNBOOK.md` "Free-plan cost alerts"; alert at 80                  |
+| Account emails (Cloudflare)     | 200 a day                         | same place; alert at 160 (`ACCOUNT_EMAILS_DAILY_LIMIT`)                 |
 | Photo transformations (Images)  | 5,000 included a month            | then US$0.50 per 1,000; copies stop at 25,000 (`IMAGES_MONTHLY_BUDGET`) |
 | SMS codes (site-wide cap)       | 500 a day                         | `private.cost_allowances` `sms_codes_day` (owner can raise it)          |
 | Website requests (Workers Paid) | 333,000 a day included            | `private.cost_allowances` `worker_requests_day`                         |
@@ -43,17 +44,18 @@ its busiest seconds twice the hour's average; every post has 3 photos, each one
 re-encode plus one phone-sized copy; 2% of visitors send an enquiry; each visit
 reads about 65 KB from the database (the home page 8 KB, two search pages 13.5
 KB each, two posts with their similar posts 15 KB each: the measured reply sizes
-below) with no cache hits; emails are one per sign-up, one per enquiry and two
-per post (receipt and review outcome); 1.5 SMS codes per sign-up; a stored photo
-and its copy take 0.4 MB; a slot runs 30 days and an ended post is deleted 3
-days later (`internal.post_lifecycle_clock`), taking its photos and enquiries
-with it.
+below) with no cache hits; account emails are one per sign-up; other emails are
+one per enquiry and two per post (receipt and review outcome); 1.5 SMS codes per
+sign-up; a stored photo and its copy take 0.4 MB; a slot runs 30 days and an
+ended post is deleted 3 days later (`internal.post_lifecycle_clock`), taking its
+photos and enquiries with it.
 
 | At 5x                                 | Launch     | 6 months | 12 months | Limit                |
 | ------------------------------------- | ---------- | -------- | --------- | -------------------- |
 | Website requests a day                | 30,000     | 251,500  | 800,000   | 333,000/day included |
 | Requests a second, busiest moments    | 1.7        | 14       | 44        | not recorded         |
-| Emails a day                          | 280        | 904      | 2,450     | 100/day              |
+| Account emails a day (Cloudflare)     | 150        | 150      | 150       | 200/day              |
+| Other emails a day (Resend)           | 130        | 754      | 2,300     | 100/day              |
 | SMS codes a day                       | 225        | 225      | 225       | 500/day              |
 | Photo transformations a month         | 9,000      | 45,200   | 135,000   | 5,000/month included |
 | ... with ID photos of every sign-up   | 18,000     | 54,200   | 144,000   | 5,000/month included |
@@ -73,17 +75,20 @@ checkout, the payment notice); staff review about 3 (queue, claim, decision).
 
 ### The first limit that breaks
 
-**At 5x, the Resend free plan's 100 emails a day breaks on launch day** (280 a
-day expected), followed in the launch month by the Images allowance (5,000
-transformations are used up by about day 17, or day 9 when every sign-up uploads
-ID photos) and the database's 5 GB of egress a month (about day 20, if no read
-is served from a cache), stored photos past 10 GB in month 7 and, if every
-member signed in each month, Auth's 50,000 monthly active users in month 11. SMS
-codes stay under their cap all year.
+**At 5x, the Resend free plan's 100 emails a day breaks on launch day** (130 a
+day expected). Sign-up emails go through Cloudflare instead and stay under its
+200 a day, with room for about 50 more (new links, passwords). In the launch
+month the Images allowance goes next (5,000 transformations are used up by about
+day 17, or day 9 when every sign-up uploads ID photos), then the free database's
+5 GB of egress a month (about day 20, if no read is served from a cache). Stored
+photos pass 10 GB in month 7 and, if every member signed in each month, Auth's
+50,000 monthly active users pass in month 11. SMS codes stay under their cap all
+year.
 
 At the owner's figures themselves (1x), the order is photo transformations in
-month 2 (month 3 without ID photos), emails in month 3, database egress in month
-7; storage, database size and active users stay under their limits for the year.
+month 2 (month 3 without ID photos), Resend emails in month 4, database egress
+in month 7; storage, database size and active users stay under their limits for
+the year.
 
 The database size stays under 500 MB for the year at 5x (305 MB at 12 months,
 growing about 30 MB a month in the second half, mostly kept payments and their
