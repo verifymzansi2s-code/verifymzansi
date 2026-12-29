@@ -259,9 +259,23 @@ describe("uploadFoundationMediaRequest", () => {
         urls: [object(1).url],
         objects: [object(1)],
         errors: ["A file could not be uploaded. Check the format and storage allowance."],
+        stored: [object(1).url, null],
       },
       cache: "private, no-store",
     });
+    expect(response.headers.has("X-Partial-Failure")).toBe(false);
+  });
+
+  it("says which files arrived, and that the server failed the other", async () => {
+    vi.mocked(uploadFoundationMedia)
+      .mockResolvedValueOnce(object(1))
+      .mockRejectedValueOnce(new Error("storage down"))
+      .mockResolvedValueOnce(object(3));
+    const response = await uploadFoundationMediaRequest(
+      request([file("a.png"), file("b.png"), file("c.png")])
+    );
+    expect(response.headers.get("X-Partial-Failure")).toBe("server");
+    expect((await json(response)).body.stored).toEqual([object(1).url, null, object(3).url]);
   });
 
   it("tells the member when photo uploads are paused for the month", async () => {

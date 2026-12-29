@@ -166,10 +166,12 @@ describe("website health cards", () => {
     );
     expect(screen.getByText("2 of 10 · 2 of 10")).toBeInTheDocument();
     expect(screen.getByText("0 of 0 · 4 of 100")).toBeInTheDocument();
-    expect(screen.getByText("0 of 0 · 7 of 96")).toBeInTheDocument();
+    // Late starts and stops are different things: a video can do both.
+    expect(screen.getByText("0 of 0 · 6 of 96")).toBeInTheDocument();
+    expect(screen.getByText("0 of 0 · 1 of 96")).toBeInTheDocument();
     expect(screen.getByText("0 of 3 · 2 of 20")).toBeInTheDocument();
     rerender(<FailuresCard outcomes={{ status: "error" }} emails={{ status: "not_connected" }} />);
-    expect(screen.getAllByText("Could not load")).toHaveLength(4);
+    expect(screen.getAllByText("Could not load")).toHaveLength(5);
     expect(screen.getByText("Not connected")).toBeInTheDocument();
   });
 });

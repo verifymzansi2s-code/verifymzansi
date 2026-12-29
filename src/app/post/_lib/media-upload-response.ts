@@ -1,6 +1,7 @@
 type UploadResponse = {
   urls?: unknown;
   errors?: unknown;
+  stored?: unknown;
   error?: unknown;
   message?: unknown;
   traceId?: unknown;
@@ -17,6 +18,14 @@ export function parseUploadResponse(payload: UploadResponse | null) {
     : [];
 
   return { urls, errors };
+}
+
+/** After a partly failed group: the address of each file that arrived, in the
+ * order sent. Null when the answer does not say so for exactly these files. */
+export function parseStoredFiles(payload: UploadResponse | null, sent: number) {
+  const stored = payload?.stored;
+  if (!Array.isArray(stored) || stored.length !== sent) return null;
+  return stored.map((url) => (typeof url === "string" && url.length > 0 ? url : null));
 }
 
 export function getPayloadError(payload: UploadResponse | null): string | null {

@@ -104,6 +104,15 @@ describe("watching videos start", () => {
     expect(counted()).toEqual(["video_started", "video_stalled"]);
   });
 
+  it("never counts one that did not start as one that stopped to load", () => {
+    fire("play");
+    vi.advanceTimersByTime(16_000);
+    fire("waiting");
+    fire("playing");
+    fire("waiting");
+    expect(counted()).toEqual(["video_not_started"]);
+  });
+
   it("ignores a video scrolled past before it started, and asks afresh later", () => {
     fire("play");
     fire("pause");

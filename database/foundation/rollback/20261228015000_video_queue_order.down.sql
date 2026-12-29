@@ -16,7 +16,7 @@ declare item record; body text;
 begin
   for item in select * from (values
     ('internal.claim_video_copy_jobs(integer)',array['9e0af87f9e5db99ee01f6c5912fdf925']),
-    ('internal.record_video_copies(uuid,uuid,boolean,boolean,text)',array['a0aaea4c1ca795da7a35153823238097']),
+    ('internal.record_video_copies(uuid,uuid,boolean,boolean,text)',array['c13d3bb0a024e2cc45dedfe0da9a16d4']),
     ('internal.video_copies_health()',array['3ccc90c97e73605d2db3dbd79c4a9231']),
     ('internal.requeue_video_copies()',array['08d0b56d18e50e92af972b9b5140979d']),
     ('internal.video_copies_queue()',array['e114320bca1a13e2a27312bbdb3fe811']),

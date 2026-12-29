@@ -292,7 +292,7 @@ describe("Delivery of a staff alert", () => {
       }
       return first === content
         ? { success: true }
-        : { success: false, error: "409", outcomeUnknown: true };
+        : { success: false, error: "409", outcomeUnknown: true, keyAlreadyUsed: true };
     });
     try {
       const copies = await Promise.all(
@@ -314,8 +314,19 @@ describe("Delivery of a staff alert", () => {
     }
   });
 
-  it("counts as delivered when the provider twice refuses the key as a repeat", async () => {
-    const repeat = { success: false, error: "409", outcomeUnknown: true };
+  it("is never counted as delivered while a try is only said to be in progress", async () => {
+    const busy = { success: false, error: "409", outcomeUnknown: true, keyAlreadyUsed: false };
+    for (let n = 0; n < 3; n++) mocks.send.mockResolvedValueOnce(busy);
+    await noteVideosBehind(queue(2), day, mocks.send);
+    await job(5, 45);
+    expect(mocks.values.has(key)).toBe(false);
+    await job(55, 600);
+    expect(mocks.values.has(key)).toBe(true);
+    expect(mocks.send).toHaveBeenCalledTimes(4);
+  });
+
+  it("counts as delivered when the provider twice says the key was already used", async () => {
+    const repeat = { success: false, error: "409", outcomeUnknown: true, keyAlreadyUsed: true };
     mocks.send.mockResolvedValueOnce(repeat).mockResolvedValueOnce(repeat);
     await noteVideosBehind(queue(2), day, mocks.send);
     await job(5, 600);

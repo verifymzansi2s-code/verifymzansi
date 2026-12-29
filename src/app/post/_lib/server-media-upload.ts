@@ -7,6 +7,7 @@ import {
   appendTraceId,
   getPayloadError,
   getPayloadTraceId,
+  parseStoredFiles,
   parseUploadJson,
   parseUploadResponse,
 } from "@/app/post/_lib/media-upload-response";
@@ -14,6 +15,8 @@ import { normalizeCreatePostRuntimeError } from "@/app/post/_lib/create-post-err
 import { videoReportHeaders, type VideoReport } from "@/lib/media/video-rule";
 import type { UploadArea } from "@/types/enums";
 
+/** Tries after the first, when the connection drops. */
+const MAX_RETRIES = 2;
 /** A dropped signal (a lift, a taxi between towers) may take this long to return. */
 const OFFLINE_WAIT_MS = 60_000;
 
@@ -30,6 +33,12 @@ const uploadedPhotos = new WeakMap<File, Map<UploadArea, { url: string; expires:
 function rememberedPhoto(file: File, area: UploadArea): string | null {
   const saved = uploadedPhotos.get(file)?.get(area);
   return saved && saved.expires > Date.now() ? saved.url : null;
+}
+
+function rememberPhoto(file: File, area: UploadArea, url: string) {
+  const saved = uploadedPhotos.get(file) ?? new Map();
+  saved.set(area, { url, expires: Date.now() + REMEMBER_PHOTO_MS });
+  uploadedPhotos.set(file, saved);
 }
 
 function photoGroups(files: File[]): File[][] {
@@ -85,9 +94,7 @@ export async function uploadMediaViaServer(upload: MediaUpload): Promise<string[
     });
     sentBytes += groupBytes;
     group.forEach((file, index) => {
-      const saved = uploadedPhotos.get(file) ?? new Map();
-      saved.set(area, { url: groupUrls[index]!, expires: Date.now() + REMEMBER_PHOTO_MS });
-      uploadedPhotos.set(file, saved);
+      rememberPhoto(file, area, groupUrls[index]!);
       urls.set(file, groupUrls[index]!);
     });
   }
@@ -127,16 +134,23 @@ async function sendMedia({
 
   const effectiveTimeout =
     timeoutMs ?? mediaUploadTimeoutMs(files.reduce((total, file) => total + file.size, 0));
-  const fetcher = onProgress
-    ? (input: RequestInfo | URL, init: RequestInit) => xhrFetch(input, init, onProgress)
-    : undefined;
+  const send = (input: RequestInfo | URL, init: RequestInit) =>
+    onProgress ? xhrFetch(input, init, onProgress) : fetch(input, init);
+  // Tries lost on the way are counted over the whole upload, also after a busy
+  // answer: a large file never leaves the phone more than three times.
+  let lost = 0;
+  const fetcher = (input: RequestInfo | URL, init: RequestInit) =>
+    send(input, init).catch((error: unknown) => {
+      lost++;
+      throw error;
+    });
 
   let response: Response;
   for (let busyAttempt = 0; ; busyAttempt++) {
     response = await fetchWithRetry(
       "/api/media/upload",
       { method: "POST", headers, body },
-      undefined,
+      Math.max(0, MAX_RETRIES - lost),
       effectiveTimeout,
       fetcher,
       OFFLINE_WAIT_MS
@@ -164,6 +178,10 @@ async function sendMedia({
   const uploadSucceeded = response.ok && errors.length === 0 && urls.length === files.length;
 
   if (!uploadSucceeded) {
+    if (!video)
+      parseStoredFiles(payload, files.length)?.forEach((url, index) => {
+        if (url) rememberPhoto(files[index]!, area, url);
+      });
     const traceId = getPayloadTraceId(payload, response);
     const payloadMessage = errors[0] ?? getPayloadError(payload);
     const shouldPreferPayloadError =

@@ -10,6 +10,7 @@ const storage = vi.hoisted(() => ({
   copyR2Object: vi.fn(async (_from: string, _to: string, _file: string) => false),
   putR2Bytes: vi.fn(async () => undefined),
   getR2ObjectStream: vi.fn(async (_bucket: string, _key: string) => null as unknown),
+  getR2ObjectSize: vi.fn(async (_bucket: string, _key: string) => null as number | null),
   deleteFromR2: vi.fn(async () => undefined),
   deleteManyFromR2: vi.fn(async () => []),
 }));
@@ -460,15 +461,49 @@ describe("moveWithheldVideos", () => {
     expect(edge.purge).toHaveBeenCalledWith([light], expect.any(AbortSignal));
   });
 
-  it("a file already moved is skipped; a held video with no light copy only records", async () => {
-    files();
+  it("withholds what an unfinished attempt left public of a held video, keeping its original", async () => {
+    storage.getR2ObjectSize.mockResolvedValueOnce(1000);
     const { api, rpc } = moves([moveRow("withhold", { held: true, light: false })]);
     expect(await moveWithheldVideos(api, env)).toBe(1);
+    expect(storage.getR2ObjectSize).toHaveBeenCalledWith("priv", key);
     expect(storage.copyR2Object).not.toHaveBeenCalled();
-    expect(edge.purge).not.toHaveBeenCalled();
+    expect(storage.deleteManyFromR2).toHaveBeenCalledExactlyOnceWith("pub", [light, key]);
+    expect(edge.purge).toHaveBeenCalledWith([key, light], expect.any(AbortSignal));
     expect(rpc).toHaveBeenCalledWith(
       "record_withheld_video_move",
       expect.objectContaining({ p_moved: true })
+    );
+  });
+
+  it("a held video without its private original is moved, never deleted", async () => {
+    files(`pub/${key}`);
+    storage.getR2ObjectSize.mockResolvedValueOnce(null);
+    const { api } = moves([moveRow("withhold", { held: true, light: false })]);
+    expect(await moveWithheldVideos(api, env)).toBe(1);
+    expect(storage.copyR2Object).toHaveBeenCalledWith("pub", "priv", key, expect.anything());
+    expect(storage.deleteManyFromR2).toHaveBeenCalledExactlyOnceWith("pub", [light]);
+  });
+
+  it("restoring a held video moves nothing: it waits for its conversion", async () => {
+    const { api } = moves([moveRow("restore", { held: true, light: false })], "restored");
+    expect(await moveWithheldVideos(api, env)).toBe(1);
+    expect(storage.copyR2Object).not.toHaveBeenCalled();
+    expect(storage.deleteManyFromR2).not.toHaveBeenCalled();
+  });
+
+  it("a takedown is not recorded on the live site while no purge is set up", async () => {
+    files(`pub/${key}`);
+    edge.on = false;
+    const live = { ...env, MEDIA_CACHE_ZONE_ID: "0".repeat(32) } as NodeJS.ProcessEnv;
+    const { api, rpc } = moves([moveRow("withhold")], "failed");
+    try {
+      expect(await moveWithheldVideos(api, live)).toBe(0);
+    } finally {
+      edge.on = true;
+    }
+    expect(rpc).toHaveBeenCalledWith(
+      "record_withheld_video_move",
+      expect.objectContaining({ p_moved: false })
     );
   });
 

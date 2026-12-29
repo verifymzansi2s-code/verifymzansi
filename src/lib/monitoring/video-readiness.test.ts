@@ -23,6 +23,7 @@ import { resetCostAlertsForTests } from "./cost-alerts";
 import {
   noteVideoMade,
   noteVideoWorkerSeen,
+  noteWrongContainer,
   readVideoReadiness,
   watchVideoReadiness,
 } from "./video-readiness";
@@ -111,6 +112,35 @@ describe("Video readiness", () => {
     expect((await readVideoReadiness(at(63), { ...website, version: OLD })).status).toBe(
       "not_tested"
     );
+  });
+
+  it("has to prove itself again when the same release is deployed again", async () => {
+    await noteVideoWorkerSeen(from(NEW), at(5));
+    await noteVideoMade(from(NEW), true, at(6));
+    expect(await status(10)).toBe("verified");
+    const again = { version: NEW, since: at(20).getTime() };
+    await noteVideoWorkerSeen(from(NEW), at(25));
+    expect((await readVideoReadiness(at(26), again)).status).toBe("not_tested");
+    await noteVideoMade(from(NEW), true, at(27));
+    expect((await readVideoReadiness(at(28), again)).status).toBe("verified");
+  });
+
+  it("takes 'working' back when a video fails in another container", async () => {
+    await noteVideoWorkerSeen(from(NEW), at(5));
+    await noteVideoMade(from(NEW), true, at(6));
+    await noteWrongContainer(from(NEW), at(7));
+    await noteWrongContainer(from(NEW, "none"), at(7));
+    expect(await status(8)).toBe("verified");
+    await noteWrongContainer(from(NEW, "other"), at(9));
+    expect(await status(10)).toBe("other_container");
+  });
+
+  it("emails a day later when nothing was converted since an early mismatch", async () => {
+    await noteVideoMade(from(NEW, "other"), true, at(10));
+    const next = 24 * 60 + 11;
+    await noteVideoWorkerSeen(from(NEW), at(next));
+    expect(await watchVideoReadiness(at(next), send, website)).toBe("other_container");
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it("says when the Worker went silent, whatever it did before", async () => {

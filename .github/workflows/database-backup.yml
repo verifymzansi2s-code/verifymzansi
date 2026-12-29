@@ -304,7 +304,11 @@ jobs:
                 --recipient-file "$GITHUB_WORKSPACE/.github/backup/database-backup-public-key.asc" \
                 --output "$name" --encrypt
           echo "BACKUP_FILE=$RUNNER_TEMP/backup/$name" >> "$GITHUB_ENV"
-          echo "BACKUP_KEY=database/$(date -u +%Y/%m/%d)/$name" >> "$GITHUB_ENV"
+          # A backup with a recorded problem is kept apart, so the freshness
+          # check (backup-freshness.yml) counts only complete ones.
+          folder=database
+          if [ -s problems.txt ]; then folder=incomplete; fi
+          echo "BACKUP_KEY=$folder/$(date -u +%Y/%m/%d)/$name" >> "$GITHUB_ENV"
           # A shred failure must not stop the encrypted copy being stored: it
           # is recorded and fails the run after the upload. The runner is
           # discarded after the job either way.

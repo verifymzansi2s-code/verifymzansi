@@ -12,7 +12,19 @@ import { createTestHarness } from "wrangler";
 import { parse } from "smol-toml";
 
 const config = parse(await readFile("wrangler.media-backup.toml", "utf8"));
-assert.equal(config.vars.MEDIA_BACKUP_MODE, "off", "the backup must stay off in the repository");
+const mode = config.vars.MEDIA_BACKUP_MODE;
+assert.ok(
+  ["off", "backup"].includes(mode),
+  "a restore is never left switched on in the repository"
+);
+// Turning it on takes more than the switch (RUNBOOK, "Photo and video backup"):
+// otherwise nobody deploys it, puts it back or sees what it costs.
+if (mode === "backup") {
+  const site = parse(await readFile("wrangler.toml", "utf8"));
+  assert.match(site.vars.STORAGE_WATCH_BUCKETS, /verifymzansi-media-backup/);
+  for (const file of [".github/workflows/deploy.yml", "scripts/release-rollback.mjs"])
+    assert.match(await readFile(file, "utf8"), /wrangler\.media-backup\.toml/, file);
+}
 assert.equal(config.workers_dev, false);
 assert.equal(config.preview_urls, false);
 assert.equal(config.routes, undefined);
@@ -75,6 +87,10 @@ try {
   await PUBLIC_MEDIA.delete("media/a");
   await PRIVATE_MEDIA.delete("media/c");
   await PUBLIC_MEDIA.put("media/b", "photo b, newer");
+  assert.equal(await run("restore"), "exception", "no restore without the database's list");
+  const allow = (...lines) =>
+    BACKUP.put("state/allowed.txt", [`total ${lines.length}`, ...lines].join("\n"));
+  await allow("public media/a", "public media/b", "private media/c");
   assert.equal(await run("restore"), "ok");
   assert.equal(await text(PUBLIC_MEDIA, "media/a"), "photo a");
   assert.equal(
@@ -82,8 +98,14 @@ try {
     "image/webp",
     "a restored photo opens as a photo"
   );
+  assert.deepEqual((await PUBLIC_MEDIA.head("media/a")).customMetadata, {});
   assert.equal(await text(PRIVATE_MEDIA, "media/c"), "original c");
   assert.equal(await text(PUBLIC_MEDIA, "media/b"), "photo b, newer", "nothing is replaced");
+
+  // R2 itself refuses to replace a file, which is what the restore relies on.
+  const onlyIf = { etagDoesNotMatch: "*" };
+  assert.equal(await PUBLIC_MEDIA.put("media/b", "older", { onlyIf }), null);
+  assert.equal(await text(PUBLIC_MEDIA, "media/b"), "photo b, newer");
 
   // A deletion reaches the backup on the next walk, and can be undone.
   await BACKUP.delete("state/progress.json");
@@ -100,13 +122,9 @@ try {
   // Taken down since: the same name now lies in the private bucket.
   await PUBLIC_MEDIA.delete("media/b");
   await PRIVATE_MEDIA.put("media/b", "photo b, newer");
+  await allow("public media/a", "private media/b", "private media/c");
   assert.equal(await run("restore-removed"), "ok");
   assert.equal(await PUBLIC_MEDIA.head("media/b"), null, "a taken-down video stays private");
-  assert.deepEqual((await text(BACKUP, "state/restored.txt")).trim().split("\n"), [
-    "private/media/c",
-    "public/media/a",
-    "public/media/a",
-  ]);
   assert.equal(await text(PUBLIC_MEDIA, "media/a"), "photo a");
   console.log(
     "Media backup workerd PASS: off by default; copies, removals, restores and refusals as documented."

@@ -3,7 +3,7 @@ import { StrictMode } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { FeedSlide } from "@/lib/feed/types";
-import { VideoModeMedia } from "./video-mode-media";
+import { useConstrainedNetwork, VideoModeMedia } from "./video-mode-media";
 
 const slide = {
   key: "listings:1",
@@ -139,4 +139,47 @@ it("measures the still image directly without spawning duplicate window.Image pr
       value: OriginalImage,
     });
   }
+});
+
+it("knows Data Saver from the first render, before a video can start to load", () => {
+  const seen: boolean[] = [];
+  const Probe = () => {
+    seen.push(useConstrainedNetwork());
+    return null;
+  };
+  Object.defineProperty(navigator, "connection", {
+    configurable: true,
+    value: { saveData: true },
+  });
+  try {
+    render(<Probe />);
+    expect(seen[0]).toBe(true);
+  } finally {
+    Reflect.deleteProperty(navigator, "connection");
+  }
+});
+
+it("reports playing only once the picture moves, not when it was asked to", async () => {
+  const onPlayingChange = vi.fn();
+  await act(async () => {
+    render(
+      <VideoModeMedia
+        slide={slide}
+        active
+        mediaIndex={0}
+        muted
+        held={false}
+        constrained={false}
+        analytics={false}
+        ignoreTap={() => false}
+        onPlayingChange={onPlayingChange}
+        onUserPause={vi.fn()}
+        onSoundBlocked={vi.fn()}
+      />
+    );
+  });
+  expect(play).toHaveBeenCalled();
+  expect(onPlayingChange).not.toHaveBeenCalledWith(true);
+  act(() => void document.querySelector("video")!.dispatchEvent(new Event("playing")));
+  expect(onPlayingChange).toHaveBeenLastCalledWith(true);
 });

@@ -27,7 +27,7 @@ const BODIES = {
   ],
   "internal.record_video_copies(uuid,uuid,boolean,boolean,text)": [
     "a4c2edfb32fb5a44157add899a271503",
-    "a0aaea4c1ca795da7a35153823238097",
+    "c13d3bb0a024e2cc45dedfe0da9a16d4",
   ],
   "internal.video_copies_health()": [
     "ba875bdfcffae8bf4863ab2af48a1bd0",
@@ -380,6 +380,36 @@ await runTwoAdminUpdateCheck(SETUP, async ({ database, check, kit, world, admin 
         q(`select has_function_privilege('${role}','api.requeue_video_copy(uuid)','execute');`),
         "f"
       );
+  });
+
+  await check("an answer after its 30 minutes changes nothing, unless the video is gone", () => {
+    clear();
+    const id = video(30, true);
+    for (const attempt of [0, 2]) {
+      q(`update private.media_objects set copy_attempt=${attempt} where id='${id}';`);
+      const [job] = claim();
+      later(id);
+      const before = q(`select md5(m::text) from private.media_objects m where m.id='${id}';`);
+      for (const outcome of ["done", "busy", "failed"])
+        kit.fails(
+          service(
+            `select api.record_video_copies('${id}','${job.claim_token}',false,false,'${outcome}');`
+          ),
+          "PT409",
+          /copy claim not found/
+        );
+      assert.equal(
+        q(`select md5(m::text) from private.media_objects m where m.id='${id}';`),
+        before
+      );
+    }
+    // Removed meanwhile: the late answer still says so, so its files are deleted.
+    q(`update private.media_objects set copy_attempt=0 where id='${id}';`);
+    const [job] = claim();
+    later(id);
+    q(`delete from private.post_media where object_id='${id}';
+      update private.media_objects set state='cleanup_required' where id='${id}';`);
+    assert.equal(record(job, "done"), "removed");
   });
 
   await check("a video in progress survives a rollback and a second release", () => {

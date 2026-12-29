@@ -20,6 +20,8 @@ type Watched = {
   askedAt: number;
   timer: ReturnType<typeof setTimeout> | null;
   counted: boolean;
+  /** The picture moved. */
+  started: boolean;
   stalled: boolean;
 };
 
@@ -60,6 +62,7 @@ export function watchVideoStarts(root: Document = document): () => void {
           askedAt: performance.now(),
           timer: null,
           counted: false,
+          started: false,
           stalled: false,
         };
         videos.set(video, started);
@@ -75,15 +78,17 @@ export function watchVideoStarts(root: Document = document): () => void {
         return;
       }
       case "playing":
-        if (watched)
-          settle(
-            watched,
-            performance.now() - watched.askedAt > SLOW_AFTER_MS ? "video_slow" : "video_started"
-          );
+        if (!watched) return;
+        // Counted as never started: a later start cannot make it one that stopped.
+        watched.started ||= !watched.counted;
+        settle(
+          watched,
+          performance.now() - watched.askedAt > SLOW_AFTER_MS ? "video_slow" : "video_started"
+        );
         return;
       case "waiting":
         // Moving the slider also waits; that is not a stall.
-        if (!watched?.counted || watched.stalled || video.seeking || video.ended) return;
+        if (!watched?.started || watched.stalled || video.seeking || video.ended) return;
         watched.stalled = true;
         countOutcome("video_stalled");
         return;
@@ -104,7 +109,14 @@ export function watchVideoStarts(root: Document = document): () => void {
           return;
         }
         if (!watched) {
-          watched = { src, askedAt: 0, timer: null, counted: false, stalled: false };
+          watched = {
+            src,
+            askedAt: 0,
+            timer: null,
+            counted: false,
+            started: false,
+            stalled: false,
+          };
           videos.set(video, watched);
         }
         settle(watched, "video_failed");

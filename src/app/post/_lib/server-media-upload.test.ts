@@ -1,3 +1,4 @@
+import type * as FetchRetry from "@/lib/utils/fetch-retry";
 import { beforeEach, expect, it, vi } from "vitest";
 import { uploadMediaViaServer } from "./server-media-upload";
 import { MAX_VIDEO_UPLOAD_BYTES, mediaUploadTimeoutMs } from "@/lib/media/upload-policy";
@@ -8,6 +9,8 @@ vi.mock("@/lib/analytics/outcome-beacon", () => ({ countOutcome }));
 vi.mock("@/lib/utils/csrf", () => ({
   withCsrfHeaders: (headers?: HeadersInit) => new Headers(headers),
 }));
+const { fetchWithRetry: realFetchRetry } =
+  await vi.importActual<typeof FetchRetry>("@/lib/utils/fetch-retry");
 beforeEach(() => {
   fetchRetry.mockReset();
   fetchRetry.mockResolvedValue({
@@ -114,6 +117,54 @@ it("sends only the photos that did not arrive when the member tries again", asyn
     await send();
     expect(fetchRetry).toHaveBeenCalledTimes(3);
   } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("sends only the refused photo of a group again", async () => {
+  const files = [photo("a.jpg", MB / 2), photo("b.jpg", MB / 2), photo("c.jpg", MB / 2)];
+  const send = () => uploadMediaViaServer({ files, area: "listing", fallbackMessage: "failed" });
+  fetchRetry.mockReset();
+  fetchRetry.mockResolvedValueOnce({
+    ok: true,
+    status: 207,
+    headers: new Headers(),
+    json: async () => ({
+      urls: ["https://m/a.jpg", "https://m/c.jpg"],
+      stored: ["https://m/a.jpg", null, "https://m/c.jpg"],
+      errors: ["busy"],
+    }),
+  });
+  await expect(send()).rejects.toThrow("failed");
+  fetchRetry.mockClear();
+  answerPhotos();
+  expect(await send()).toEqual(["https://m/a.jpg", "https://m/b.jpg", "https://m/c.jpg"]);
+  expect(sentNames()).toEqual([["b.jpg"]]);
+});
+
+it("shares one number of tries between lost connections and a busy server", async () => {
+  vi.useFakeTimers();
+  const network = vi.fn();
+  vi.stubGlobal("fetch", network);
+  try {
+    network
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce(new Response(null, { status: 503, headers: { "Retry-After": "1" } }))
+      .mockRejectedValue(new TypeError("Failed to fetch"));
+    fetchRetry.mockImplementation(realFetchRetry);
+    const upload = uploadMediaViaServer({
+      files: [new File(["video"], "clip.mp4", { type: "video/mp4" })],
+      area: "listing",
+      fallbackMessage: "failed",
+    });
+    const refused = expect(upload).rejects.toThrow("Failed to fetch");
+    await vi.advanceTimersByTimeAsync(20_000);
+    await refused;
+    expect(network).toHaveBeenCalledTimes(4);
+  } finally {
+    fetchRetry.mockReset();
+    vi.unstubAllGlobals();
     vi.useRealTimers();
   }
 });
