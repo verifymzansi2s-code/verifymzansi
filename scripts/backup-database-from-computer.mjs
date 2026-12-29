@@ -249,3 +249,8 @@ if (dumped !== 0 || sealed !== 0)
 renameSync(partial, target);
 console.log(`Backup stored: ${target} (${statSync(target).size} bytes, encrypted).`);
 console.log("Copy it to a second place, for example a USB stick kept elsewhere.");
+// The privacy page says backups are kept for 35 days; only R2 deletes by itself.
+const deleteOn = new Date(Date.now() + 35 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+console.log(
+  `Delete this file and every copy of it on ${deleteOn} (35 days, as the privacy page says).`
+);
