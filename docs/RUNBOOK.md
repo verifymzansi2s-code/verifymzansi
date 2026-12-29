@@ -1572,6 +1572,14 @@ Owner steps:
    Supabase > Project Settings > Database > Network Restrictions shows only
    `192.0.2.1/32` and `2001:db8::1/128`.
 
+`pnpm database:access:check` says at any time whether the list is closed,
+limited or open to every address (read-only, `SUPABASE_ACCESS_TOKEN` in
+`.env.local`). Run it once a month and whenever the backup job is switched off:
+a job that does not run leaves the list as it was. To close the list without the
+job: Supabase > Project Settings > Database > Network Restrictions, only
+`192.0.2.1/32` and `2001:db8::1/128`. The website keeps working; a direct login
+(the backup from a computer) then needs that computer's address added first.
+
 Each run replaces the whole list. To sign in from a computer, add its address
 there for the time it is needed. When the token expires, runs fail until it is
 replaced; to go back to accepting every address, delete the secret and choose
