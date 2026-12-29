@@ -1495,10 +1495,9 @@ It asks for the database password (Supabase > Project Settings > Database), only
 reads the database, and runs the same dump commands, checks and row counts as
 the workflow. The rows are never written to disk unencrypted: the folder
 receives one `.tar.gz.gpg` file for the same private key. Copy each file to a
-second place, such as a USB stick kept elsewhere. Unlike the workflow it leaves
-out the Supabase-managed `realtime` and `supabase_migrations` schemas; their one
-custom rule, `owner_inbox_receive`, is in `database/foundation/`. If the login
-is refused, see the next section. Restore it as below.
+second place, such as a USB stick kept elsewhere. It holds the same files as the
+workflow's archive, `restore.sh` included. If the login is refused, see the next
+section. Restore it as below.
 
 ### Database login addresses
 
@@ -1530,55 +1529,67 @@ replaced; to go back to accepting every address, delete the secret and choose
 
 ### Restoring
 
-1. Download the newest `.tar.gz.gpg` from the R2 bucket (Cloudflare dashboard >
-   R2 > `verifymzansi-backups`).
-2. Import the private key once, then decrypt and unpack:
+Archives made since 29 December 2026 carry `restore.sh` and everything it needs.
+It refuses an archive with a missing or altered file and a project that is not
+empty, restores, and then proves the result.
+
+1. Take the newest `.tar.gz.gpg` from the R2 bucket (Cloudflare dashboard > R2 >
+   `verifymzansi-backups`) or from the folder or USB stick of a computer backup.
+2. Import the private key once, then decrypt, unpack and check it:
 
    ```bash
    gpg --import verifymzansi-database-backup-PRIVATE-key.asc
    gpg --output backup.tar.gz --decrypt verifymzansi-db-<timestamp>.tar.gz.gpg
-   tar -xzf backup.tar.gz
-   sha256sum -c MANIFEST.txt --ignore-missing
+   mkdir backup && tar -xzf backup.tar.gz -C backup
+   bash backup/restore.sh backup --check
    ```
 
-3. Restore into an empty Supabase project, never on top of live data. The dump
-   does not create extensions, and the search indexes need one, so the first
-   command comes first or the restore stops:
+3. Create a new, empty Supabase project in the same region with Postgres 17.
+   When it has finished starting, restore into it, never on top of live data:
 
    ```bash
-   psql --dbname "$TARGET_DB_URL" --command \
-     'create extension if not exists pg_trgm with schema extensions'
-   psql --single-transaction --variable ON_ERROR_STOP=1 \
-     --file roles.sql --file schema.sql \
-     --command 'SET session_replication_role = replica' \
-     --file data.sql --dbname "$TARGET_DB_URL"
+   read -rs PGPASSWORD && export PGPASSWORD
+   bash backup/restore.sh backup "host=<db host> user=<db user> dbname=postgres sslmode=require"
    ```
 
-   The dump also leaves out event triggers. Put back the one that refuses new
-   tables without row level security:
+   It needs bash and `psql` 17. On Windows without them, use Docker Desktop:
+   `docker run --rm -it -e PGPASSWORD -v "<folder>:/backup" --entrypoint bash ghcr.io/supabase/postgres:17.11.0.004 /backup/restore.sh /backup "<connection>"`.
 
-   ```sql
-   create event trigger require_table_rls on ddl_command_end
-     when tag in ('CREATE TABLE', 'CREATE TABLE AS', 'SELECT INTO', 'ALTER TABLE')
-     execute function internal.require_table_rls();
-   ```
+   The structure comes from `app-schema.sql` (the application's own schemas): a
+   project already has Supabase's Auth tables, which nobody else may change, so
+   replaying the whole `schema.sql` is refused there. `restore-after.sql` then
+   puts back what those dumps leave out: the sign-up triggers on `auth.users`
+   and `auth.mfa_factors`, the event trigger that refuses tables without row
+   level security, the owner inbox rule on `realtime.messages`, the closed
+   default rights of new tables and functions, and the migration history.
 
-   The new project already has its own `realtime` and `supabase_migrations`
-   tables, so do not replay `platform-schema.sql` whole: run only its
-   `CREATE POLICY "owner_inbox_receive" ON "realtime"."messages"` statement
-   (after the foundation functions exist), and load `platform-data.sql` only if
-   the migration history should be carried over.
+4. Read the last line. `Restored and proven: <n> tables, <n> rows` means equal
+   row counts for every table in the dump, an equal structure fingerprint and
+   every rule above in force. After `STOPPED: the restore is not proven` do not
+   use the project. The note `constraints: ... printed differently` is expected:
+   Postgres prints one rule with fewer brackets after a restore. A backup job
+   that recorded a problem is refused; `--accept-problems` as a third argument
+   restores what there is.
 
-4. Prove completeness: `select count(*)` on each table should equal the
-   `dump_rows` column of `ROW-COUNTS.tsv`, and
-   `database/foundation/fingerprint.sql`, run after
-   `set search_path to "$user", public;`, should return the rows in
-   `FINGERPRINT.tsv`. One line may differ: `constraints` has the same count but
-   another hash, because Postgres prints one rule with fewer brackets after a
-   restore (`payment_refund_requests_send_state`). Last drill, on local test
-   data, 29 December 2026: 191 tables and 615,950 rows, all counts equal.
+5. Set what is not in a database, in the new project's dashboard: API > Exposed
+   schemas `api` only; Authentication: the before-user-created hook
+   (`internal.acceptance_signup_guard`), email sending, URLs and limits, then
+   `pnpm auth:settings:check` (`supabase/auth-settings.expected.json`). Then
+   change the app's Supabase address and keys. Everybody signs in again.
 
-5. Point the app at the restored project only after checking accounts, posts and
+Rehearsed on 29 December 2026 with local test data, between two complete local
+Supabase stacks: 214 tables with equal rows; a member signed in with the old
+password, read their own data and opened only their own live inbox; a new
+account got its profile; a visitor was refused. Not rehearsed: a hosted project,
+real data, and Supabase's own daily backup.
+
+**An older archive** has no `restore.sh` and no `app-schema.sql`. Its rows are
+complete, but its `schema.sql` restores only into a plain Postgres as superuser
+(rehearsed), not into a Supabase project, which refuses it. Using one for a new
+project needs an engineer, so make a new backup as soon as this version is in
+use.
+
+6. Point the app at the restored project only after checking accounts, posts and
    payments. Uploaded media and ID documents live in R2 and are not part of this
    backup.
 

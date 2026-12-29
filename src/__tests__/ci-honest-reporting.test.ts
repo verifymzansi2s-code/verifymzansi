@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -447,7 +448,18 @@ describe("scheduled monitoring reports what it checked", () => {
     expect(manifest).toContain("\\ir ../../database/foundation/fingerprint.sql");
     expect(manifest).toContain('set local search_path to "$user", public;');
 
-    expect(step("Write the manifest")).toContain("ROW-COUNTS.tsv FINGERPRINT.tsv");
+    // Everything restore.sh asks for is made and listed, or recorded as a problem.
+    const listing = step("Write the manifest").replaceAll("\\\n", " ");
+    const restore = readFileSync(".github/backup/restore.sh", "utf8");
+    const required = /REQUIRED=\(([^)]+)\)/.exec(restore)![1]!.split(/\s+/).sort();
+    const listed = [...listing.matchAll(/(?:files=\(|for extra in )([^);]+)/g)]
+      .flatMap((match) => match[1]!.trim().split(/\s+/))
+      .sort();
+    expect(listed).toEqual(required);
+    expect(listing).toContain('echo "no ${extra}" >> problems.txt');
+    const local = readFileSync("scripts/backup-database-from-computer.mjs", "utf8");
+    expect(/^files="([^"]+)"$/m.exec(local)![1]!.split(" ").sort()).toEqual(required);
+    expect(local).toContain("bash restore.sh . --check");
     const encrypt = step("Encrypt the backup");
     expect(encrypt).toContain("--files-from archive-files.txt");
     expect(encrypt).toContain("xargs shred -u < archive-files.txt");
@@ -818,6 +830,50 @@ describe("backup and alert scripts, run for real on sample inputs", () => {
       expect(result.fingerprint).toBeNull();
     });
   });
+
+  it("refuses to restore a backup with a missing, altered or failed part", () => {
+    const script = posix(".github/backup/restore.sh");
+    const files = /REQUIRED=\(([^)]+)\)/
+      .exec(readFileSync(script, "utf8"))![1]!
+      .split(/\s+/)
+      .map((name) => [name, `-- ${name}\n`] as const);
+    const check = (change: (dir: string, manifest: string) => string, extra = "") =>
+      withDir((dir) => {
+        for (const [name, text] of files) writeFileSync(path.join(dir, name), text);
+        const sums = files
+          .map(([name, text]) => `${createHash("sha256").update(text).digest("hex")}  ${name}\n`)
+          .join("");
+        const manifest = change(dir, `project: test\n${sums}`);
+        writeFileSync(path.join(dir, "MANIFEST.txt"), manifest);
+        return sh(dir, `bash "${script}" . --check ${extra}`);
+      });
+    const same = (_dir: string, manifest: string) => manifest;
+    expect(check(same)).toMatchObject({ status: 0 });
+    for (const [name] of files) {
+      const gone = check((dir, manifest) => {
+        rmSync(path.join(dir, name));
+        return manifest;
+      });
+      expect(gone.status, gone.log).toBe(1);
+      expect(gone.log).toContain(`not complete: ${name}`);
+    }
+    const unlisted = check((dir, manifest) => {
+      rmSync(path.join(dir, "platform-schema.sql"));
+      return manifest.replace(/^.*platform-schema\.sql\n/m, "");
+    });
+    expect(unlisted.status).toBe(1);
+    expect(unlisted.log).toContain("platform-schema.sql (not in MANIFEST.txt)");
+    const altered = check((dir, manifest) => {
+      writeFileSync(path.join(dir, "data.sql"), "-- other\n");
+      return manifest;
+    });
+    expect(altered.status).toBe(1);
+    expect(altered.log).toContain("does not match");
+    const failed = (_dir: string, manifest: string) =>
+      `problem: a table was cut short\n${manifest}`;
+    expect(check(failed)).toMatchObject({ status: 1 });
+    expect(check(failed, "--accept-problems")).toMatchObject({ status: 0 });
+  }, 60_000);
 
   it("stores the encrypted file even when shredding the plaintext fails", () =>
     withDir((dir) => {
