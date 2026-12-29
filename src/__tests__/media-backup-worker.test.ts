@@ -28,7 +28,12 @@ class MemoryBucket {
   async get(key: string) {
     const file = this.files.get(key);
     return file
-      ? { ...this.about(key, file), body: file.text, json: async () => JSON.parse(file.text) }
+      ? {
+          ...this.about(key, file),
+          body: file.text,
+          json: async () => JSON.parse(file.text),
+          text: async () => file.text,
+        }
       : null;
   }
   async head(key: string) {
@@ -181,6 +186,86 @@ describe("photo and video backup", () => {
     expect(site.keys).toEqual(["media/b"]);
     env.MEDIA_RESTORE_REMOVED_SINCE = "3 March";
     await expect(runMediaRestore(env)).rejects.toThrow("must be a day");
+  });
+
+  it("never makes a taken-down video public again", async () => {
+    for (const name of ["taken", "taken.light.mp4", "seen"]) await site.put(`media/${name}`, name);
+    await run();
+    // Taken down after the walk: same name, now only in the private bucket.
+    for (const name of ["taken", "taken.light.mp4"]) {
+      await originals.put(`media/${name}`, name);
+      await site.delete(`media/${name}`);
+    }
+    await site.delete("media/seen");
+    await runMediaRestore(env, big, () => now);
+    expect(site.keys).toEqual(["media/seen"]);
+
+    // Also when the walk had moved the public copy, and the accident took both buckets.
+    now += DAY;
+    await run();
+    site.files.clear();
+    originals.files.clear();
+    await backup.delete("state/restore.json");
+    env.MEDIA_RESTORE_REMOVED_SINCE = "2027-03-01";
+    await runMediaRestore(env, big, () => now);
+    expect(originals.keys).toEqual(["media/taken", "media/taken.light.mp4"]);
+    expect(site.keys).toEqual(["media/seen"]);
+  });
+
+  it("names every file it restores, before copying it and over several runs", async () => {
+    for (let n = 0; n < 700; n++) await site.put(`media/${number(n)}`, `photo ${n}`);
+    await run();
+    site.files.clear();
+    site.failOn = "media/00002";
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const step = () => runMediaRestore(env, small, () => now);
+    await expect(step()).rejects.toThrow("storage refused");
+    error.mockRestore();
+    site.failOn = null;
+    while (!(await step()).finishedAt);
+    const named = backup.files.get("state/restored.txt")!.text.trim().split("\n");
+    expect(new Set(named)).toEqual(new Set(site.keys.map((key) => `public/${key}`)));
+    expect(site.keys).toHaveLength(700);
+  });
+
+  it("keeps the version a changed file replaced for 30 days, and restores it only by hand", async () => {
+    await site.put("media/a", "good");
+    await run();
+    now += DAY;
+    await site.put("media/a", "bad!");
+    await run();
+    expect(backup.files.get("replaced/2027-03-02/public/media/a")?.text).toBe("good");
+    await site.delete("media/a");
+    env.MEDIA_RESTORE_REMOVED_SINCE = "2027-03-01";
+    await runMediaRestore(env, big, () => now);
+    expect(site.files.get("media/a")?.text).toBe("bad!");
+    now += 32 * DAY;
+    await run();
+    expect(backup.keys).toEqual(["public/media/a"]);
+  });
+
+  it("spreads a mass deletion over runs, and still copies what is new", async () => {
+    for (let n = 0; n < 5000; n++) await site.put(`media/${number(n)}`, "photo");
+    await run();
+    now += DAY;
+    site.files.clear();
+    for (const name of ["00000a", "04999a", "99999"]) await site.put(`media/${name}`, "new");
+    let runs = 0;
+    let progress;
+    do {
+      const { puts } = backup;
+      progress = await run({ files: 1500, runMs: 60_000 });
+      expect(backup.puts - puts).toBeLessThan(2600);
+      runs++;
+      now += 3_600_000;
+    } while (progress.walk && runs < 20);
+    expect(runs).toBe(3);
+    expect(progress.complete).toMatchObject({ copied: 3, removed: 5000 });
+    expect(backup.keys.filter((key) => key.startsWith("public/"))).toEqual([
+      "public/media/00000a",
+      "public/media/04999a",
+      "public/media/99999",
+    ]);
   });
 
   it("does nothing at all unless it is switched on", async () => {

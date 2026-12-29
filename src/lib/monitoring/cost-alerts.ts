@@ -11,6 +11,7 @@ import {
   R2_USD_PER_GB_MONTH,
   STORAGE_ALERTS_AT_GB,
 } from "@/lib/monitoring/free-plan-limits";
+import type { Failing } from "@/lib/monitoring/outcome-counts";
 import type { sendStaffOperationsEmail } from "@/lib/services/email";
 import { createLogger } from "@/lib/utils/logger";
 
@@ -355,20 +356,20 @@ export async function noteAccountEmailsSentToday(
   );
 }
 
-/** Many uploads, enquiries, videos or account emails failed in 24 hours
- * (./outcome-counts.ts). True when this call raised the day's alert. */
+/** Many uploads, enquiries, videos or account emails failed
+ * (./outcome-counts.ts). True when this call raised the day's alert for that kind. */
 export async function noteFailures(
-  failing: string[],
+  failing: Failing,
   now: Date,
   send: SendStaffEmail
 ): Promise<boolean> {
   return raiseOnce(
     {
-      key: `cost-alert/failures/${dayOf(now)}`,
-      subject: `VerifyMzansi: many failures: ${failing.join("; ")}`,
+      key: `cost-alert/failures-${failing.kind}/${dayOf(now)}`,
+      subject: `VerifyMzansi: many failures: ${failing.text}`,
       title: "More failures than usual",
-      intro: `Checked on ${thisDay(now)} at ${now.toISOString().slice(11, 16)} UTC. In the last 24 hours these failed: ${failing.join("; ")}.`,
-      used: failing.join("; "),
+      intro: `Checked on ${thisDay(now)} at ${now.toISOString().slice(11, 16)} UTC. Failed: ${failing.text}.`,
+      used: failing.text,
       closing: "See docs/RUNBOOK.md, Failures people meet.",
       reason: "VerifyMzansi tells the support address when many things fail for people.",
     },

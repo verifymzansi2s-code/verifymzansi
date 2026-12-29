@@ -3,6 +3,8 @@ import { uploadMediaViaServer } from "./server-media-upload";
 import { MAX_VIDEO_UPLOAD_BYTES, mediaUploadTimeoutMs } from "@/lib/media/upload-policy";
 const fetchRetry = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/utils/fetch-retry", () => ({ fetchWithRetry: fetchRetry }));
+const countOutcome = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/analytics/outcome-beacon", () => ({ countOutcome }));
 vi.mock("@/lib/utils/csrf", () => ({
   withCsrfHeaders: (headers?: HeadersInit) => new Headers(headers),
 }));
@@ -218,6 +220,33 @@ it("uses raw-body upload for parameterized mobile video MIME types and retries b
     expect(init.body).toBe(video);
     expect((init.headers as Headers).get("content-type")).toBe("video/mp4");
   } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("counts an upload that met a busy server at every try, once", async () => {
+  vi.useFakeTimers();
+  try {
+    countOutcome.mockClear();
+    fetchRetry.mockReset();
+    fetchRetry.mockResolvedValue({
+      ok: false,
+      status: 503,
+      headers: new Headers({ "retry-after": "1" }),
+      json: async () => ({ error: "Upload server is busy." }),
+    });
+    const upload = uploadMediaViaServer({
+      files: [new File(["video"], "clip.mp4", { type: "video/mp4" })],
+      area: "listing",
+      fallbackMessage: "failed",
+    });
+    const refused = expect(upload).rejects.toThrow("failed");
+    await vi.advanceTimersByTimeAsync(3_000);
+    await refused;
+    expect(fetchRetry).toHaveBeenCalledTimes(3);
+    expect(countOutcome).toHaveBeenCalledExactlyOnceWith("upload_no_answer");
+  } finally {
+    fetchRetry.mockReset();
     vi.useRealTimers();
   }
 });

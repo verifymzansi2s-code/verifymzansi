@@ -69,6 +69,14 @@ describe("counting", () => {
     });
   });
 
+  it("does not count 'busy, try again': the phone does", async () => {
+    const writeDataPoint = vi.fn();
+    cloudflare.env = { OUTCOMES: { writeDataPoint } };
+    const busy = new Response(null, { status: 503, headers: { "Retry-After": "2" } });
+    expect(await countAnswer("upload", busy)).toBe(busy);
+    expect(writeDataPoint).not.toHaveBeenCalled();
+  });
+
   it("never fails its caller", async () => {
     await expect(countOutcomes({ upload_ok: 1 })).resolves.toBeUndefined();
     cloudflare.env = {
@@ -140,17 +148,17 @@ describe("the warning", () => {
     expect(failingNow(day({ upload_failed: 4 }), null)).toEqual([]);
     expect(failingNow(day({ upload_failed: 5, upload_ok: 21 }), null)).toEqual([]);
     expect(failingNow(day({ upload_failed: 3, upload_no_answer: 2, upload_ok: 20 }), null)).toEqual(
-      ["5 of 25 uploads"]
+      [{ kind: "uploads", text: "5 of 25 uploads in the last 24 hours" }]
     );
     expect(failingNow(day({ video_not_started: 5 }), { sent: 9, failed: 5 })).toEqual([
-      "5 of 5 videos",
-      "5 of 9 sign-up and password emails",
+      { kind: "videos", text: "5 of 5 videos in the last 24 hours" },
+      { kind: "emails", text: "5 of 9 sign-up and password emails today" },
     ]);
   });
 
   it("does not count refusals: any number can be made by a robot", () => {
     expect(failingNow(day({ enquiry_refused: 5000, enquiry_failed: 5 }), null)).toEqual([
-      "5 of 5 enquiries",
+      { kind: "enquiries", text: "5 of 5 enquiries in the last 24 hours" },
     ]);
   });
 
@@ -176,12 +184,30 @@ describe("the warning", () => {
     await watchOutcomes(at, send as never, env, ask);
     expect(ask).toHaveBeenCalledTimes(2);
     expect(send.mock.calls.map(([email]) => email.subject)).toEqual([
-      "VerifyMzansi: many failures: 6 of 6 enquiries",
+      "VerifyMzansi: many failures: 6 of 6 enquiries in the last 24 hours",
       "VerifyMzansi: 160 of 200 sign-up and password emails sent on 29 December 2026",
     ]);
     kept.delete("outcome-counts/checked");
     await watchOutcomes(at, send as never, env, ask);
     expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("still emails about another kind that starts to fail later the same day", async () => {
+    const kept = sharedMemory();
+    const send = vi.fn(async (_email: { subject: string }) => ({ success: true }));
+    const failed = [{ name: "video_failed", day: 5, week: 5 }];
+    const ask = answers(
+      () => rows(failed),
+      () => emailRows([])
+    );
+    await watchOutcomes(at, send as never, env, ask);
+    failed.push({ name: "upload_failed", day: 7, week: 7 });
+    kept.delete("outcome-counts/checked");
+    await watchOutcomes(at, send as never, env, ask);
+    expect(send.mock.calls.map(([email]) => email.subject)).toEqual([
+      "VerifyMzansi: many failures: 5 of 5 videos in the last 24 hours",
+      "VerifyMzansi: many failures: 7 of 7 uploads in the last 24 hours",
+    ]);
   });
 
   it("stays quiet when all is well, not connected, or without the shared memory", async () => {

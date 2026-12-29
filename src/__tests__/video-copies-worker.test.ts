@@ -259,6 +259,10 @@ describe("video copies version", () => {
     for (const action of ["health", "finish"])
       expect(headersOf(action).get("X-Video-Worker-Version"), action).toBe("a".repeat(40));
     expect(headersOf("finish").get("X-Video-Container")).toBe("current");
+    // A secret changed by hand makes a version without a tag; the variable stays.
+    app.mockClear();
+    await at(35, { ...env, RELEASE: "b".repeat(40), VERSION: { tag: "" } } as never);
+    expect(headersOf("health").get("X-Video-Worker-Version")).toBe("b".repeat(40));
     // An earlier website refuses a call with a field it does not know.
     expect(Object.keys(finished()).sort()).toEqual(
       ["action", "claimToken", "hd", "light", "objectId", "outcome"].sort()

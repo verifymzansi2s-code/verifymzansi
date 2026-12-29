@@ -10,8 +10,15 @@
 // real ones), then sends each through the container one after the other, as the
 // queue does: HD copy, light copy, cover. A computer's processor differs from
 // Cloudflare's, so the times are for planning, not a promise.
+//
+// Before that it checks the results themselves, for an MP4 and for an iPhone's
+// MOV (HEVC), both naming a place and a phone: every copy is a playable file of
+// the right kind and length, and none names the place or the phone. "clean" is
+// what every upload that needs no conversion goes through; when it fails, the
+// website keeps the upload as it came, so nothing else would show it.
 import { spawnSync } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
@@ -66,6 +73,20 @@ try {
   const mb = (bytes) => (bytes / 1e6).toFixed(1);
   console.log(`Source: ${seconds} s, ${values.size}, ${mb(source.length)} MB; ${batch} post(s)`);
 
+  /** What ffprobe says of a file: its streams, length and every tag. */
+  const probe = async (file, bytes) => {
+    await writeFile(path.join(folder, file), bytes);
+    docker("cp", path.join(folder, file), `${name}:/tmp/${file}`);
+    const show = ["-show_entries", "format=duration:format_tags:stream=codec_name:stream_tags"];
+    return JSON.parse(
+      docker("exec", name, "ffprobe", "-v", "error", ...show, "-of", "json", `/tmp/${file}`)
+    );
+  };
+  const PLACE = "-29.8587+031.0218/";
+  const PHONE = "Test Phone 15";
+  const codecs = (about) => about.streams.map((stream) => stream.codec_name);
+  const named = (about) => [PLACE, PHONE].some((tag) => JSON.stringify(about).includes(tag));
+
   const convert = async (mode, body) => {
     const started = performance.now();
     const response = await fetch(`${address}/convert?mode=${mode}`, { method: "POST", body });
@@ -73,6 +94,33 @@ try {
     if (response.status !== 200) throw new Error(`${mode}: HTTP ${response.status}`);
     return { copy, took: (performance.now() - started) / 1000 };
   };
+  for (const [kind, file, video] of [
+    ["MP4", "tagged.mp4", ["-c:v", "copy"]],
+    ["iPhone MOV", "tagged.mov", ["-c:v", "libx265", "-preset", "ultrafast", "-tag:v", "hvc1"]],
+  ]) {
+    docker(
+      ...["exec", name, "ffmpeg", "-loglevel", "error", "-y", "-i", "/tmp/source.mp4", "-t", "3"],
+      ...[...video, "-c:a", "copy", "-movflags", "use_metadata_tags"],
+      ...["-metadata", `location=${PLACE}`, "-metadata", `model=${PHONE}`, `/tmp/${file}`]
+    );
+    docker("cp", `${name}:/tmp/${file}`, path.join(folder, file));
+    const tagged = await readFile(path.join(folder, file));
+    const before = await probe("before", tagged);
+    assert.ok(named(before), `${kind}: the test file must name a place and a phone`);
+    const made = { clean: codecs(before), hd: ["h264", "aac"], light: ["h264", "aac"] };
+    for (const [mode, expected] of Object.entries(made)) {
+      const after = await probe(`${mode}.mp4`, (await convert(mode, tagged)).copy);
+      assert.deepEqual(codecs(after), expected, `${kind}, ${mode}: video and sound`);
+      assert.ok(!named(after), `${kind}, ${mode}: still names the place or the phone`);
+      const change = Math.abs(Number(after.format.duration) - Number(before.format.duration));
+      assert.ok(change < 0.3, `${kind}, ${mode}: ${change} s longer or shorter`);
+    }
+    const cover = await probe("cover.jpg", (await convert("cover", tagged)).copy);
+    assert.deepEqual(codecs(cover), ["mjpeg"], `${kind}: cover`);
+    assert.ok(!named(cover), `${kind}: the cover still names the place or the phone`);
+    console.log(`${kind}: clean, HD, light and cover are right, without place or phone`);
+  }
+
   const began = performance.now();
   const posts = [];
   for (let post = 0; post < batch; post++) {

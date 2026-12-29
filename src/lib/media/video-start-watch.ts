@@ -1,12 +1,16 @@
 import { countOutcome } from "@/lib/analytics/outcome-beacon";
 import type { BrowserOutcome } from "@/lib/analytics/outcomes";
+import { isLightCopyUrl } from "@/lib/media/video-copies";
 
 /**
  * Watches every video on the page from one place, so no player has to report
  * for itself: media events do not bubble, but a capturing listener on the
  * document sees them all. Each file is counted once per video element, from
  * the moment it is asked to play: it started (within 3 seconds, or later), it
- * had not after 15, or it failed; and once more if it then stopped to load.
+ * had not after 15, or it failed; and once more if it then stopped to load. A
+ * file that fails while it is still loading counts too: the browser then never
+ * asks it to play. A light copy that fails does not: the player goes on in HD
+ * (hooks/use-video-source.ts), and that file is watched as a new one.
  */
 const SLOW_AFTER_MS = 3_000;
 const NOT_STARTED_AFTER_MS = 15_000;
@@ -92,7 +96,17 @@ export function watchVideoStarts(root: Document = document): () => void {
         return;
       case "error":
         // An aborted load is the page's own doing (scrolled past, file changed).
-        if (!watched || !video.error || video.error.code === MediaError.MEDIA_ERR_ABORTED) return;
+        if (!isRemote(src) || !video.error) return;
+        if (video.error.code === MediaError.MEDIA_ERR_ABORTED) return;
+        if (isLightCopyUrl(src)) {
+          if (watched) stopTimer(watched);
+          videos.delete(video);
+          return;
+        }
+        if (!watched) {
+          watched = { src, askedAt: 0, timer: null, counted: false, stalled: false };
+          videos.set(video, watched);
+        }
         settle(watched, "video_failed");
     }
   }

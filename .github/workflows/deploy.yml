@@ -630,7 +630,8 @@ jobs:
         run: >-
           pnpm exec opennextjs-cloudflare deploy --env production
           --secrets-file "$RUNNER_TEMP/cloudflare-candidate-secrets.json"
-          --tag "$DEPLOY_TARGET_SHA" --message verified-main-deployment
+          --tag "$DEPLOY_TARGET_SHA" --var "RELEASE:$DEPLOY_TARGET_SHA"
+          --message verified-main-deployment
 
       - name: Deploy Rate Limiter Worker
         id: deploy-limiter
@@ -807,7 +808,7 @@ jobs:
           secrets="$RUNNER_TEMP/cloudflare-video-copies-secrets.json"
           trap 'rm -f -- "$secrets"' EXIT
           node -e 'const k = process.env.VIDEO_COPIES_SECRET; require("node:fs").writeFileSync(process.argv[1], JSON.stringify({ VIDEO_COPIES_SECRET: k }), { mode: 0o600, flag: "wx" })' "$secrets"
-          pnpm exec wrangler deploy --config wrangler.video-copies.toml --tag "$DEPLOY_TARGET_SHA" --secrets-file "$secrets"
+          pnpm exec wrangler deploy --config wrangler.video-copies.toml --tag "$DEPLOY_TARGET_SHA" --var "RELEASE:$DEPLOY_TARGET_SHA" --secrets-file "$secrets"
 
       # Video processing's own result, apart from the release's: the "Video
       # readiness" job below fails on it. It is a step here because only this

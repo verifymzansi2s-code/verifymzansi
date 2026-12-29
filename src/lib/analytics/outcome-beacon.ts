@@ -2,7 +2,9 @@ import { MAX_OUTCOMES_PER_MESSAGE, type BrowserOutcome } from "./outcomes";
 
 /**
  * Sends the browser's counts to /api/analytics/outcome: when the page is left
- * or hidden, and at most every 30 seconds while it stays open. Nothing is sent
+ * or hidden, and at most every 30 seconds while it stays open; without a
+ * connection it waits until that returns, or the counts would be lost just when
+ * an upload got no answer. Nothing is sent
  * for a browser that asks not to be tracked.
  */
 const ENDPOINT = "/api/analytics/outcome";
@@ -15,7 +17,7 @@ let listening = false;
 function flush() {
   if (timer) clearTimeout(timer);
   timer = null;
-  if (waiting.size === 0) return;
+  if (waiting.size === 0 || navigator.onLine === false) return;
   const body = JSON.stringify({ counts: Object.fromEntries(waiting) });
   waiting.clear();
   try {
@@ -40,6 +42,7 @@ export function countOutcome(name: BrowserOutcome) {
   if (!listening) {
     listening = true;
     window.addEventListener("pagehide", flush);
+    window.addEventListener("online", flush);
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "hidden") flush();
     });

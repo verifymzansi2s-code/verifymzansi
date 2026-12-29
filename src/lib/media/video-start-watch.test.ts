@@ -67,6 +67,31 @@ describe("watching videos start", () => {
     expect(counted()).toEqual(["video_failed"]);
   });
 
+  it("counts a file that fails before it was asked to play, once", () => {
+    setError(4);
+    fire("error");
+    fire("error");
+    fire("play");
+    expect(counted()).toEqual(["video_failed"]);
+    const local = make("blob:https://verifymzansi.com/1");
+    Object.defineProperty(local, "error", { value: { code: 4 } });
+    fire("error", local);
+    expect(counted()).toEqual(["video_failed"]);
+  });
+
+  it("does not count a missing light copy: the video plays on in HD", () => {
+    const hd = "https://media.verifymzansi.com/media/11111111-1111-4111-8111-111111111111";
+    video.src = `${hd}.light.mp4`;
+    fire("play");
+    setError(4);
+    fire("error");
+    video.src = hd;
+    fire("play");
+    fire("playing");
+    vi.advanceTimersByTime(20_000);
+    expect(counted()).toEqual(["video_started"]);
+  });
+
   it("counts one stop to load after the start, and none for moving the slider", () => {
     fire("play");
     fire("waiting");

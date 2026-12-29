@@ -168,7 +168,8 @@ binding = "IMAGES"
 # (src/lib/monitoring/outcome-counts.ts): a name and a number, nobody's data.
 # Created by the first count; kept 3 months. Included in Workers Paid: 10
 # million counts a month (then US$0.25 a million). Bindings are not inherited:
-# keep [[env.*.analytics_engine_datasets]] below in step.
+# keep [[env.production.analytics_engine_datasets]] below in step. Staging has
+# none on purpose, so its tests never add to the live counts.
 # ────────────────────────────────────────────────────────────────────────────
 [[analytics_engine_datasets]]
 binding = "OUTCOMES"
