@@ -1,28 +1,28 @@
 # Owners are informational: the ruleset does not require code-owner review,
 # because the owner opens and merges pull requests from the same account.
 # Default owner for all files
-* @verifymzansi-VM
+* @verifymzansi2s-code
 
 # Auth & security — require review for any auth changes
-/src/app/api/auth/ @verifymzansi-VM
-/src/middleware.ts @verifymzansi-VM
-/src/hooks/use-auth.ts @verifymzansi-VM
+/src/app/api/auth/ @verifymzansi2s-code
+/src/middleware.ts @verifymzansi2s-code
+/src/hooks/use-auth.ts @verifymzansi2s-code
 
 # KYC verification pipeline — sensitive, POPIA-regulated
-/src/lib/services/kyc-engine.ts @verifymzansi-VM
+/src/lib/services/kyc-engine.ts @verifymzansi2s-code
 
 # Foundation backend (live) — database updates and server adapters.
 # (The retired backend's supabase/migrations/ is no longer listed.)
-/database/foundation/ @verifymzansi-VM
-/src/lib/foundation/ @verifymzansi-VM
+/database/foundation/ @verifymzansi2s-code
+/src/lib/foundation/ @verifymzansi2s-code
 
 # Payments — financial transactions
-/src/app/api/webhooks/ozow/ @verifymzansi-VM
-/src/lib/payments/ @verifymzansi-VM
+/src/app/api/webhooks/ozow/ @verifymzansi2s-code
+/src/lib/payments/ @verifymzansi2s-code
 
 # Infrastructure — deployment & CI
-/.github/ @verifymzansi-VM
-/wrangler*.toml @verifymzansi-VM
+/.github/ @verifymzansi2s-code
+/wrangler*.toml @verifymzansi2s-code
 
 # Storage — file handling & encryption
-/src/lib/services/storage.ts @verifymzansi-VM
+/src/lib/services/storage.ts @verifymzansi2s-code

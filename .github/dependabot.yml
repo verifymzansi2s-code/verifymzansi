@@ -14,7 +14,7 @@ updates:
     cooldown:
       default-days: 8
     reviewers:
-      - "verifymzansi-a11y"
+      - "verifymzansi2s-code"
     labels:
       - "dependencies"
     ignore:
