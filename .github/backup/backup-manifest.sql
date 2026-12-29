@@ -43,6 +43,16 @@ set local search_path to "$user", public;
 \o fingerprint.tsv
 \ir ../../database/foundation/fingerprint.sql
 
+-- Every table rule (check, key, reference) in words: the lines behind the
+-- fingerprint's `constraints` row, so restore.sh can name one that differs.
+\o constraints.tsv
+select s from (
+  select r.relname || ':' || c.conname || ':' || pg_get_constraintdef(c.oid) as s
+  from pg_constraint c join pg_class r on r.oid = c.conrelid join pg_namespace n on n.oid = r.relnamespace
+  where n.nspname in ('api', 'internal', 'private') and c.contype in ('c', 'f', 'p', 'u', 'x')
+) rules
+order by s collate "C";
+
 -- What a dump leaves out, as ready SQL for restore.sh: extensions (needed
 -- before the structure) ...
 \o restore-before.sql

@@ -112,13 +112,15 @@ awk -f /in/dump-row-counts.awk data.sql platform-data.sql > dumped.tsv
 awk -v app_schemas=api,private,internal,public -v gaps_file=gaps.txt \\
   -f /in/merge-row-counts.awk dumped.tsv row-counts-live.tsv > ROW-COUNTS.tsv
 mv fingerprint.tsv FINGERPRINT.tsv
+mv constraints.tsv CONSTRAINTS.tsv
 grep -q 'create extension if not exists pg_trgm ' restore-before.sql && grep -q '^create event trigger require_table_rls ' restore-after.sql \\
   && grep -q '^create policy owner_inbox_receive ' restore-after.sql \\
   && grep -q '^CREATE TRIGGER create_account_profile ' restore-after.sql || { say "The restore steps are incomplete"; exit 1; }
 cp /repo/.github/backup/restore.sh /repo/database/foundation/fingerprint.sql .
 sed -i 's/\\r$//' restore.sh fingerprint.sql
 gaps=$(cat gaps.txt)
-files="roles.sql schema.sql app-schema.sql data.sql platform-schema.sql platform-data.sql restore-before.sql restore-after.sql fingerprint.sql restore.sh ROW-COUNTS.tsv FINGERPRINT.tsv"
+rm gaps.txt dumped.tsv row-counts-live.tsv
+files="roles.sql schema.sql app-schema.sql data.sql platform-schema.sql platform-data.sql restore-before.sql restore-after.sql fingerprint.sql restore.sh ROW-COUNTS.tsv FINGERPRINT.tsv CONSTRAINTS.tsv"
 [ "$gaps" = 0 ] || { say "$gaps table(s) are missing rows"; exit 1; }
 {
   echo "project: $PROJECT"
@@ -131,7 +133,7 @@ files="roles.sql schema.sql app-schema.sql data.sql platform-schema.sql platform
   sha256sum $files
 } > MANIFEST.txt
 bash restore.sh . --check
-awk -F '\\t' '{ n++; r += $4 } END { printf "%d tables, %d rows\\n", n, r }' ROW-COUNTS.tsv >&2
+awk -F '\\t' 'NR > 1 && $4 != "not_in_dump" { n++; r += $4 } END { printf "%d tables, %d rows\\n", n, r }' ROW-COUNTS.tsv >&2
 tar -czf - MANIFEST.txt $files
 `;
 

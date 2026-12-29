@@ -1343,6 +1343,8 @@ Each encrypted archive holds:
   after the snapshot is not a false alarm.
 - `FINGERPRINT.tsv`: `database/foundation/fingerprint.sql` run read-only on
   production, comparable with `fingerprint.json` `productionCheck`.
+- `CONSTRAINTS.tsv`: every table rule (check, key, reference) in words, the
+  lines behind the fingerprint's `constraints` row.
 - `MANIFEST.txt`: dump start and end times, CLI and psql versions, the commit,
   any part that could not be captured (`problem:` lines) and the sha256 of every
   file. The queries are in `.github/backup/backup-manifest.sql`; the job log
@@ -1436,8 +1438,9 @@ replaced; to go back to accepting every address, delete the secret and choose
 ### Restoring
 
 Archives made since 29 December 2026 carry `restore.sh` and everything it needs.
-It refuses an archive with a missing or altered file and a project that is not
-empty, restores, and then proves the result.
+It refuses an archive with a missing, altered or extra file and a project that
+already holds anything (a table, function, rule, account or migration),
+restores, and then proves the result.
 
 1. Take the newest `.tar.gz.gpg` from the R2 bucket (Cloudflare dashboard > R2 >
    `verifymzansi-backups`) or from the folder or USB stick of a computer backup.
@@ -1450,8 +1453,10 @@ empty, restores, and then proves the result.
    bash backup/restore.sh backup --check
    ```
 
-3. Create a new, empty Supabase project in the same region with Postgres 17.
-   When it has finished starting, restore into it, never on top of live data:
+3. Create a new, empty Supabase project in the same region with Postgres 17, and
+   leave the option for automatic row level security off: it adds a function to
+   `public`, and the backup brings its own. When it has finished starting,
+   restore into it, never on top of live data:
 
    ```bash
    read -rs PGPASSWORD && export PGPASSWORD
@@ -1472,10 +1477,14 @@ empty, restores, and then proves the result.
 4. Read the last line. `Restored and proven: <n> tables, <n> rows` means equal
    row counts for every table in the dump, an equal structure fingerprint and
    every rule above in force. After `STOPPED: the restore is not proven` do not
-   use the project. The note `constraints: ... printed differently` is expected:
-   Postgres prints one rule with fewer brackets after a restore. A backup job
-   that recorded a problem is refused; `--accept-problems` as a third argument
-   restores what there is.
+   use the project. The note about `payment_refund_requests_send_state` is
+   expected: Postgres prints that one table rule with fewer brackets after a
+   restore. Every other table rule must be word for word the same as in the
+   backup (`CONSTRAINTS.tsv`); one that is not is printed and stops it. If a
+   later update adds a rule that Postgres also prints differently, add its two
+   exact texts to `restore.sh` after reading them. A backup job that recorded a
+   problem is refused; `--accept-problems` as a third argument restores what
+   there is.
 
 5. Set what is not in a database, in the new project's dashboard: API > Exposed
    schemas `api` only; Authentication: the before-user-created hook

@@ -207,7 +207,7 @@ jobs:
           if ! timeout -k 30 420 psql "$DB_URL" --no-psqlrc --quiet -v schemas="${BACKUP_SCHEMAS},supabase_migrations" \
               -f "$tools/backup-manifest.sql"; then
             problem "row counts and fingerprint not recorded (query failed or timed out)"
-            rm -f row-counts-live.tsv fingerprint.tsv restore-before.sql restore-after.sql
+            rm -f row-counts-live.tsv fingerprint.tsv constraints.tsv restore-before.sql restore-after.sql
             exit 0
           fi
           dumps=(data.sql)
@@ -228,10 +228,13 @@ jobs:
             why="no fingerprint was returned"
             [ -s fingerprint.tsv ] || return 1
             mv fingerprint.tsv FINGERPRINT.tsv || return 1
+            why="no list of table rules was returned"
+            [ -s constraints.tsv ] || return 1
+            mv constraints.tsv CONSTRAINTS.tsv || return 1
           }
           if ! summarise; then
             problem "row counts and fingerprint not recorded (${why})"
-            rm -f ROW-COUNTS.tsv FINGERPRINT.tsv fingerprint.tsv
+            rm -f ROW-COUNTS.tsv FINGERPRINT.tsv CONSTRAINTS.tsv fingerprint.tsv constraints.tsv
             gaps=0
           fi
           rm -f row-counts-live.tsv row-counts-dump.tsv row-count-gaps.txt
@@ -264,7 +267,7 @@ jobs:
           cp "$GITHUB_WORKSPACE/.github/backup/restore.sh" "$GITHUB_WORKSPACE/database/foundation/fingerprint.sql" .
           files=(roles.sql schema.sql app-schema.sql data.sql)
           for extra in platform-schema.sql platform-data.sql restore-before.sql restore-after.sql \
-            fingerprint.sql restore.sh ROW-COUNTS.tsv FINGERPRINT.tsv; do
+            fingerprint.sql restore.sh ROW-COUNTS.tsv FINGERPRINT.tsv CONSTRAINTS.tsv; do
             if [ -s "$extra" ]; then
               files+=("$extra")
             else
