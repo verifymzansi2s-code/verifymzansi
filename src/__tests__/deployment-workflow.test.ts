@@ -370,7 +370,13 @@ describe("manual deploys need green CI on main for the exact commit", () => {
 
 describe("staging before production (M0.15b)", () => {
   const workflow = parse(readFileSync(".github/workflows/deploy.yml", "utf8"));
-  type Step = { name?: string; run?: string; if?: string; env?: Record<string, string> };
+  type Step = {
+    id?: string;
+    name?: string;
+    run?: string;
+    if?: string;
+    env?: Record<string, string>;
+  };
   type Job = {
     if?: string;
     needs?: string[] | string;
@@ -412,6 +418,23 @@ describe("staging before production (M0.15b)", () => {
       expect(jobs["staging-config"].if).toContain(condition);
     expect(jobs["deploy-staging"].needs).toBe("staging-config");
     expect(jobs["deploy-staging"].if).toBe("needs.staging-config.outputs.configured == 'true'");
+  });
+
+  it("deploys every Worker the staging website binds to before the website", () => {
+    // Cloudflare refuses a service binding to a Worker that does not exist yet,
+    // so a first staging release fails in any other order.
+    const bound = (
+      parseToml(readFileSync("wrangler.toml", "utf8")) as unknown as {
+        env: { staging: { name: string; services: Array<{ service: string }> } };
+      }
+    ).env.staging;
+    const order = WORKERS.staging.map((worker) => worker.name);
+    const others = bound.services.map((item) => item.service).filter((name) => name !== bound.name);
+    expect(others.length).toBeGreaterThan(0);
+    for (const name of others) expect(order.slice(0, order.indexOf(bound.name))).toContain(name);
+    const ids = jobs["deploy-staging"].steps!.map((step) => step.id);
+    expect(ids.indexOf("staging-limiter")).toBeGreaterThan(ids.indexOf("staging-offload"));
+    expect(ids.indexOf("staging-website")).toBeGreaterThan(ids.indexOf("staging-limiter"));
   });
 
   it("skips, bypasses or fails staging on purpose, and probes the project first", () => {

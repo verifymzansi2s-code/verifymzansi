@@ -268,6 +268,14 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.STAGING_CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: pnpm exec wrangler deploy --config wrangler.offload.toml --env staging --tag "$DEPLOY_TARGET_SHA"
+      # Before the website: its RATE_LIMITER service binding names this Worker,
+      # and Cloudflare refuses a website whose bound Worker does not exist yet.
+      - name: Deploy staging Rate Limiter Worker
+        id: staging-limiter
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.STAGING_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm exec wrangler deploy --config wrangler.rate-limiter.toml --env staging --tag "$DEPLOY_TARGET_SHA" --secrets-file "$RUNNER_TEMP/staging-limiter-secrets.json"
       - name: Deploy staging website
         id: staging-website
         env:
@@ -277,12 +285,6 @@ jobs:
           pnpm exec opennextjs-cloudflare deploy --env staging
           --secrets-file "$RUNNER_TEMP/staging-worker-secrets.json"
           --tag "$DEPLOY_TARGET_SHA" --message verified-main-staging
-      - name: Deploy staging Rate Limiter Worker
-        id: staging-limiter
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.STAGING_CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: pnpm exec wrangler deploy --config wrangler.rate-limiter.toml --env staging --tag "$DEPLOY_TARGET_SHA" --secrets-file "$RUNNER_TEMP/staging-limiter-secrets.json"
       - name: Confirm the staging Worker serves this commit
         id: staging-version
         env:

@@ -53,12 +53,12 @@ export const WORKERS = {
   ],
   staging: [
     { name: "verifymzansi-offload-staging", config: "wrangler.offload.toml", env: "staging" },
-    { name: "verifymzansi-staging", config: "wrangler.toml", env: "staging" },
     {
       name: "verifymzansi-rate-limiter-staging",
       config: "wrangler.rate-limiter.toml",
       env: "staging",
     },
+    { name: "verifymzansi-staging", config: "wrangler.toml", env: "staging" },
   ],
 };
 
