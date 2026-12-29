@@ -13,10 +13,13 @@ import { counterStore, STORAGE_ALERTS_AT_GB } from "./free-plan-limits";
  * nothing is measured, and the admin home says "Not connected". Started by the
  * 5-minute operations job; never throws.
  *
- * A total counts only when it is complete: a recent size for the site's own two
- * buckets and for every other bucket seen in the last week. Otherwise the last
- * complete total stays, the forecast never sees the partial one, and it is asked
- * again every hour.
+ * A total counts only when it is complete: a recent size (zero is one) for the
+ * site's own two buckets, for those named in STORAGE_WATCH_BUCKETS (the database
+ * backups) and for every other bucket ever seen. No bucket is left out because it
+ * went silent: only its name in STORAGE_RETIRED_BUCKETS confirms that it is gone.
+ * Otherwise the last complete total stays, marked as not complete, the forecast
+ * never sees the partial one, and it is asked again every hour. The size says
+ * nothing about how new the backups are: that has its own checks (RUNBOOK).
  * https://developers.cloudflare.com/r2/platform/metrics-analytics/
  */
 const ENDPOINT = "https://api.cloudflare.com/client/v4/graphql";
@@ -25,8 +28,8 @@ const CHECKED_KEY = "storage-watch/checked";
 const HISTORY_DAYS = 30;
 /** A size older than this is not today's. Cloudflare documents no interval. */
 const FRESH_HOURS = 30;
-/** Another bucket that is gone this long was deleted; the site's own never are. */
-const RETIRED_AFTER_DAYS = 7;
+/** A total older than this is no longer today's or yesterday's: the job stopped. */
+const CURRENT_DAYS = 2;
 const ROW_LIMIT = 10_000;
 const HOUR = 60 * 60;
 const DAY_MS = 86_400_000;
@@ -66,20 +69,24 @@ const answer = z.object({
   }),
   errors: z.null().optional(),
 });
-/** Bytes by day (UTC), the day measuring began, and when each bucket was last seen. */
+/** Bytes by day (UTC), the day measuring began, when each bucket was last seen,
+ * and since when, and why, there is no complete size. */
 const historySchema = z.object({
   since: z.iso.date(),
   days: z.record(z.iso.date(), bytes),
   buckets: z.record(z.string(), z.string()).default({}),
+  problem: z.object({ since: z.iso.date(), reason: z.string().nullable() }).optional(),
 });
 type History = z.infer<typeof historySchema>;
 
-/** The answer does not hold every bucket: `known` is only the least there is. */
+/** The answer does not hold every bucket: `known` is only the least there is.
+ * A bucket `seen` in it is expected from then on, as after a complete one. */
 class IncompleteReading extends Error {
   override name = "IncompleteReading";
   constructor(
     message: string,
-    readonly known: number
+    readonly known: number,
+    readonly seen: History["buckets"]
   ) {
     super(message);
   }
@@ -117,7 +124,7 @@ async function readBuckets(token: string, account: string, now: number, fetchImp
 /** The total of a complete answer; throws IncompleteReading for any other. */
 function totalOf(
   { newest, truncated }: Awaited<ReturnType<typeof readBuckets>>,
-  own: string[],
+  { own, retired }: { own: string[]; retired: string[] },
   seen: History["buckets"],
   now: number
 ) {
@@ -127,33 +134,52 @@ function totalOf(
   const total = recent.reduce((sum, [, { size }]) => sum + size, 0);
   // Cloudflare puts a jurisdiction and "_" before the name ("eu_photos"); a
   // bucket's own name never holds a "_".
-  const has = (name: string) => recent.some(([b]) => b === name || b.endsWith(`_${name}`));
-  const expected = Object.entries(seen)
-    .filter(([, at]) => now - Date.parse(at) < RETIRED_AFTER_DAYS * DAY_MS)
-    .map(([name]) => name);
+  const is = (bucket: string, name: string) => bucket === name || bucket.endsWith(`_${name}`);
+  const has = (name: string) => recent.some(([bucket]) => is(bucket, name));
+  const expected = Object.keys(seen).filter((bucket) => !retired.some((name) => is(bucket, name)));
   const missing = [...new Set([...own, ...expected])].filter((name) => !has(name));
-  if (truncated) throw new IncompleteReading("Cloudflare's answer was cut short", total);
+  const all = Object.fromEntries([
+    ...expected.map((name) => [name, seen[name]]),
+    ...recent.map(([name, { at }]) => [name, at]),
+  ]);
+  if (truncated) throw new IncompleteReading("Cloudflare's answer was cut short", total, all);
   if (missing.length)
-    throw new IncompleteReading(`no recent size for ${missing.join(", ")}`, total);
-  return { total, seen: Object.fromEntries(recent.map(([name, { at }]) => [name, at])) };
+    throw new IncompleteReading(`no recent size for ${missing.join(", ")}`, total, all);
+  return { total, seen: all };
 }
 
 export type StorageWatchState =
-  | { status: "not_connected" | "error" | "not_measured" }
-  | { status: "ok"; bytes: number; day: string };
+  | { status: "not_connected" | "error" }
+  | { status: "not_measured"; reason?: string }
+  | {
+      status: "ok";
+      bytes: number;
+      day: string;
+      /** Since when newer sizes are missing, and why when Cloudflare's answer said. */
+      incomplete?: { since: string; reason: string | null };
+    };
+
+const names = (list: string | undefined) => (list ?? "").split(/[\s,]+/).filter(Boolean);
 
 const connection = (env: Record<string, string | undefined>) => {
   const token = env.CF_ANALYTICS_API_TOKEN;
   const account = env.CF_ACCOUNT_ID;
   const own = [env.R2_PUBLIC_BUCKET, env.R2_PRIVATE_BUCKET].filter((name) => !!name) as string[];
   return token && account && /^[0-9a-f]{32}$/.test(account) && own.length === 2
-    ? { token, account, own }
+    ? {
+        token,
+        account,
+        own: [...own, ...names(env.STORAGE_WATCH_BUCKETS)],
+        retired: names(env.STORAGE_RETIRED_BUCKETS),
+      }
     : null;
 };
 
-/** The last complete total, for the admin home. Never throws. */
+/** The last complete total, and whether newer ones are missing, for the admin
+ * home. Never throws. */
 export async function readStorageWatch(
-  env: Record<string, string | undefined> = process.env
+  env: Record<string, string | undefined> = process.env,
+  now = new Date()
 ): Promise<StorageWatchState> {
   if (!connection(env)) return { status: "not_connected" };
   try {
@@ -161,7 +187,16 @@ export async function readStorageWatch(
     if (!store) return { status: "error" };
     const kept = historySchema.safeParse(JSON.parse((await store.get(HISTORY_KEY)) ?? "null"));
     const last = kept.success ? Object.entries(kept.data.days).sort().at(-1) : undefined;
-    return last ? { status: "ok", day: last[0], bytes: last[1] } : { status: "not_measured" };
+    const problem = kept.data?.problem;
+    if (!last)
+      return { status: "not_measured", ...(problem?.reason ? { reason: problem.reason } : {}) };
+    const dayAfter = Date.parse(last[0]) + DAY_MS;
+    const incomplete =
+      problem ??
+      (now.getTime() >= dayAfter + CURRENT_DAYS * DAY_MS
+        ? { since: new Date(dayAfter).toISOString().slice(0, 10), reason: null }
+        : undefined);
+    return { status: "ok", day: last[0], bytes: last[1], ...(incomplete ? { incomplete } : {}) };
   } catch {
     return { status: "error" };
   }
@@ -201,7 +236,7 @@ export async function watchStorage(
 ): Promise<number | null> {
   const connected = connection(env);
   if (!connected) return null;
-  const { token, account, own } = connected;
+  const { token, account } = connected;
   try {
     const store = await counterStore();
     const day = at.toISOString().slice(0, 10);
@@ -216,17 +251,26 @@ export async function watchStorage(
     let buckets: History["buckets"];
     try {
       const read = await readBuckets(token, account, at.getTime(), fetchImpl);
-      ({ total: size, seen: buckets } = totalOf(read, own, history.buckets, at.getTime()));
+      ({ total: size, seen: buckets } = totalOf(read, connected, history.buckets, at.getTime()));
     } catch (error) {
       const incomplete = error instanceof IncompleteReading ? error : null;
       log.warn("Storage size could not be read", {
         error: error instanceof Error ? error.message.slice(0, 200) : "unknown",
       });
       await store.put(`${CHECKED_KEY}-failed`, day, { expirationTtl: HOUR });
-      if (!kept.success) await save(history);
+      // The last complete total stays, for as long as it takes.
+      const reason = incomplete?.message ?? null;
+      await save({
+        ...history,
+        buckets: incomplete?.seen ?? history.buckets,
+        problem: {
+          since: history.problem?.since ?? day,
+          reason: reason ?? history.problem?.reason ?? null,
+        },
+      });
       const lastRead = Object.keys(history.days).sort().at(-1) ?? history.since;
       const blindDays = Math.floor((Date.parse(day) - Date.parse(lastRead)) / DAY_MS);
-      await noteStorageUnread(blindDays, incomplete?.message ?? null, at, send);
+      await noteStorageUnread(blindDays, reason, at, send);
       // What is there already passes a limit: true whatever the rest adds.
       if (incomplete && incomplete.known >= STORAGE_ALERTS_AT_GB[0] * GB) {
         const forecast = forecastStorage(history.days);

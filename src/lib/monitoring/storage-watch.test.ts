@@ -130,8 +130,13 @@ describe("An incomplete storage answer", () => {
     for (const [what, ask] of Object.entries(cases)) {
       nextHour();
       expect(await watchStorage(day(2), send, env, ask), what).toBeNull();
-      expect(history(), what).toEqual(before);
-      expect(await readStorageWatch(env)).toEqual({ status: "ok", day: "2026-12-01", bytes: 4e9 });
+      expect(history()!.days, what).toEqual(before!.days);
+      expect(await readStorageWatch(env, day(2)), what).toMatchObject({
+        status: "ok",
+        day: "2026-12-01",
+        bytes: 4e9,
+        incomplete: { since: "2026-12-02" },
+      });
       // Not in the same hour; the day is not ticked off.
       expect(await watchStorage(day(2), send, env, ask)).toBeNull();
       expect(ask, what).toHaveBeenCalledOnce();
@@ -157,16 +162,16 @@ describe("An incomplete storage answer", () => {
     expect(String(send.mock.calls[1]![0].subject)).toContain("at least 9.2 GB");
   });
 
-  it("names the bucket after 3 days, and drops another bucket a week after it was deleted", async () => {
-    await watchStorage(day(1), send, env, only("public", "private", "backups"));
-    for (let n = 2; n <= 7; n++) {
+  it("names the bucket after 3 days, and never drops it by itself", async () => {
+    await watchStorage(day(1), send, env, only("public", "private", "other"));
+    for (let n = 2; n <= 20; n++) {
       nextHour();
       expect(await watchStorage(day(n), send, env, only("public", "private")), `${n}`).toBeNull();
     }
     expect(send).toHaveBeenCalledOnce();
-    expect(String(send.mock.calls[0]![0].intro)).toContain("no recent size for backups");
-    nextHour();
-    expect(await watchStorage(day(8), send, env, only("public", "private"))).toBe(1e9);
+    const email = String(send.mock.calls[0]![0].intro);
+    expect(email).toContain("no recent size for other");
+    expect(email).toContain("STORAGE_RETIRED_BUCKETS");
   });
 
   it("never drops the site's own buckets, and accepts an empty one", async () => {
@@ -181,7 +186,138 @@ describe("An incomplete storage answer", () => {
   });
 });
 
+describe("The backup bucket", () => {
+  const withBackups = { ...env, STORAGE_WATCH_BUCKETS: "backups" };
+  const sizes = (gigabytes: Record<string, number>) =>
+    answering((ago) =>
+      Object.entries(gigabytes).map(([name, size]) => row(name, ago(1), size * 1e9))
+    );
+
+  it("missing for eight days or more: the last total stays, marked as not complete", async () => {
+    await watchStorage(
+      day(1),
+      send,
+      withBackups,
+      sizes({ public: 0.5, private: 0.5, backups: 8.2 })
+    );
+    for (let n = 2; n <= 12; n++) {
+      nextHour();
+      const ask = sizes({ public: 0.5, private: 0.5 });
+      expect(await watchStorage(day(n), send, withBackups, ask), `${n}`).toBeNull();
+      expect(await readStorageWatch(withBackups, day(n)), `${n}`).toEqual({
+        status: "ok",
+        day: "2026-12-01",
+        bytes: 9.2e9,
+        incomplete: { since: "2026-12-02", reason: "no recent size for backups" },
+      });
+    }
+  });
+
+  it("missing from the very first reading: no total, and it says why", async () => {
+    const ask = sizes({ public: 0.5, private: 0.5 });
+    expect(await watchStorage(day(1), send, withBackups, ask)).toBeNull();
+    expect(await readStorageWatch(withBackups, day(1))).toEqual({
+      status: "not_measured",
+      reason: "no recent size for backups",
+    });
+    nextHour();
+    await watchStorage(day(4), send, withBackups, ask);
+    expect(String(send.mock.calls[0]![0].intro)).toContain("no recent size for backups");
+  });
+
+  it("a bucket first seen in an incomplete answer is expected from then on", async () => {
+    await watchStorage(day(1), send, withBackups, sizes({ public: 0.5, private: 0.5, other: 3 }));
+    nextHour();
+    const ask = sizes({ public: 0.5, private: 0.5, backups: 1 });
+    expect(await watchStorage(day(1), send, withBackups, ask)).toBeNull();
+    // A refused call in between does not hide which bucket is missing.
+    nextHour();
+    const refused = vi.fn<typeof fetch>(async () => new Response("", { status: 403 }));
+    await watchStorage(day(2), send, withBackups, refused);
+    expect(await readStorageWatch(withBackups, day(2))).toEqual({
+      status: "not_measured",
+      reason: "no recent size for other",
+    });
+  });
+
+  it("really empty: zero is a size", async () => {
+    const ask = sizes({ public: 0.5, private: 0.5, backups: 0 });
+    expect(await watchStorage(day(1), send, withBackups, ask)).toBe(1e9);
+    expect(await readStorageWatch(withBackups, day(1))).toEqual({
+      status: "ok",
+      day: "2026-12-01",
+      bytes: 1e9,
+    });
+  });
+
+  it("left out only once its retirement is written down, and never one that is still expected", async () => {
+    await watchStorage(day(1), send, env, sizes({ public: 0.5, private: 0.5, eu_old: 3 }));
+    nextHour();
+    const ask = sizes({ public: 0.5, private: 0.5 });
+    expect(await watchStorage(day(2), send, env, ask)).toBeNull();
+    nextHour();
+    const retired = { ...env, STORAGE_RETIRED_BUCKETS: "old, private" };
+    expect(await watchStorage(day(3), send, retired, sizes({ public: 0.5 }))).toBeNull();
+    nextHour();
+    expect(await watchStorage(day(3), send, retired, ask)).toBe(1e9);
+    // Retired, but it still holds files: they are billed, so they count.
+    nextHour();
+    const back = sizes({ public: 0.5, private: 0.5, eu_old: 3 });
+    expect(await watchStorage(day(4), send, retired, back)).toBe(4e9);
+  });
+
+  it("back again above 9 GB: the total is new and the warning goes out", async () => {
+    await watchStorage(
+      day(1),
+      send,
+      withBackups,
+      sizes({ public: 0.5, private: 0.5, backups: 7.2 })
+    );
+    for (let n = 2; n <= 9; n++) {
+      nextHour();
+      await watchStorage(day(n), send, withBackups, sizes({ public: 0.5, private: 0.5 }));
+    }
+    nextHour();
+    const ask = sizes({ public: 0.6, private: 0.5, backups: 8.2 });
+    expect(await watchStorage(day(10), send, withBackups, ask)).toBeCloseTo(9.3e9);
+    expect(await readStorageWatch(withBackups, day(10))).toEqual({
+      status: "ok",
+      day: "2026-12-10",
+      bytes: expect.closeTo(9.3e9, -3),
+    });
+    expect(send.mock.calls.map(([email]) => email.idempotencyKey)).toEqual([
+      "cost-alert/storage-7/2026-12",
+      "cost-alert/storage-unread/2026-12",
+      "cost-alert/storage-9/2026-12",
+    ]);
+  });
+
+  it("is named in the production settings as the backup job names it", async () => {
+    const { readFileSync } = await import("node:fs");
+    const bucket = /BACKUP_BUCKET: (\S+)/.exec(
+      readFileSync(".github/workflows/database-backup.yml", "utf8")
+    )![1];
+    const settings = readFileSync("wrangler.toml", "utf8");
+    expect(settings.match(/^STORAGE_WATCH_BUCKETS = "(.*)"$/gm)).toEqual([
+      `STORAGE_WATCH_BUCKETS = "${bucket}"`,
+      `STORAGE_WATCH_BUCKETS = "${bucket}"`,
+    ]);
+  });
+});
+
 describe("Storage on the admin home", () => {
+  it("marks a total that is days old, also when the job itself stopped", async () => {
+    await watchStorage(day(1), send, env, answers(4));
+    expect(await readStorageWatch(env, day(2))).toEqual({
+      status: "ok",
+      day: "2026-12-01",
+      bytes: 4e9,
+    });
+    expect(await readStorageWatch(env, day(4))).toMatchObject({
+      incomplete: { since: "2026-12-02", reason: null },
+    });
+  });
+
   it("says what is missing instead of a number", async () => {
     for (const name of Object.keys(env))
       expect(await readStorageWatch({ ...env, [name]: undefined }), name).toEqual({
