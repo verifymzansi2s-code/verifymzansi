@@ -109,6 +109,20 @@ describe("Storage watch", () => {
   });
 });
 
+describe("The price in the storage email", () => {
+  it("names Cloudflare's price from 2027 and the cost past the free 10 GB", async () => {
+    const { noteStorageSize } = await import("./cost-alerts");
+    const sent = vi.fn(async (_email: { intro: string }) => true);
+    await noteStorageSize(
+      { gigabytes: 110, forecast: null },
+      new Date("2027-04-01T08:00:00Z"),
+      sent as never
+    );
+    const [email] = sent.mock.calls[0]!;
+    expect(email.intro).toContain("costs about US$0.0185 a month (now about US$1.85 a month)");
+  });
+});
+
 describe("An incomplete storage answer", () => {
   const only = (...names: string[]) =>
     answering((ago) => names.map((name) => row(name, ago(1), 0.5e9)));
