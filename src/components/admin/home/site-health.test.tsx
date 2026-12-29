@@ -7,14 +7,17 @@ vi.mock("@/lib/foundation/staff-costs", () => ({ readFoundationStaffCosts: vi.fn
 vi.mock("@/lib/foundation/operations-health", () => ({ readStaffOperationsHealth: vi.fn() }));
 vi.mock("@/lib/monitoring/cloudflare", () => ({ readCloudflareTraffic: vi.fn() }));
 vi.mock("@/lib/monitoring/storage-watch", () => ({ readStorageWatch: vi.fn() }));
+vi.mock("@/lib/monitoring/video-readiness", () => ({ readVideoReadiness: vi.fn() }));
 
 import {
   CostsCard,
   DatabaseCard,
   EmailCard,
+  storageProblem,
   storageText,
   TrafficCard,
   usageText,
+  VideoCard,
 } from "./site-health";
 
 const line = (metric: string, used: string | null, free: string | null, extra = {}) => ({
@@ -92,5 +95,41 @@ describe("website health cards", () => {
     expect(storageText({ status: "error" })).toBe("Could not load");
     expect(usageText(undefined)).toBe("Could not load");
     expect(usageText(line("x", null, "1") as never)).toBe("Could not load");
+  });
+
+  it("says when the storage size is not complete, and why", () => {
+    const known = { status: "ok" as const, bytes: 9.2e9, day: "2026-12-01" };
+    const { rerender } = render(<DatabaseCard costs={costs} storage={known} />);
+    expect(screen.queryByText(/not up to date/i)).not.toBeInTheDocument();
+    const incomplete = { since: "2026-12-02", reason: "no recent size for backups" };
+    rerender(<DatabaseCard costs={costs} storage={{ ...known, incomplete }} />);
+    expect(screen.getByText("9.2 GB of 10 GB on 1 December")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Not up to date: no complete size since 2 December (no recent size for backups). The real size may be higher."
+      )
+    ).toBeInTheDocument();
+    expect(storageProblem({ status: "not_measured", reason: incomplete.reason })).toBe(
+      "No complete size yet: no recent size for backups."
+    );
+    expect(storageProblem({ status: "not_connected" })).toBeNull();
+  });
+
+  it("calls video processing working only once this release converted a video", () => {
+    const at = "2026-12-29T10:00:00.000Z";
+    const { rerender } = render(<VideoCard video={{ status: "verified", at }} />);
+    expect(screen.getByText("Working")).toBeInTheDocument();
+    for (const [video, state] of [
+      [{ status: "unknown" }, "Not connected"],
+      [{ status: "silent", at: null }, "Not running"],
+      [{ status: "silent", at }, "Not running"],
+      [{ status: "other_version", at }, "Not ready"],
+      [{ status: "not_tested" }, "Not tested"],
+      [{ status: "conversion_not_tested", at }, "Partly tested"],
+    ] as const) {
+      rerender(<VideoCard video={video} />);
+      expect(screen.getByText(state)).toBeInTheDocument();
+      expect(screen.queryByText("Working")).not.toBeInTheDocument();
+    }
   });
 });

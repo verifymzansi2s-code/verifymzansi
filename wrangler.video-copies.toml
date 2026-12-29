@@ -25,6 +25,11 @@ head_sampling_rate = 0.1
 ENVIRONMENT = "production"
 APP_URL = "https://verifymzansi.com"
 
+# The Worker names its own version (the release commit, --tag) to the website,
+# which says on the admin home whether video processing runs this release.
+[version_metadata]
+binding = "VERSION"
+
 [[services]]
 binding = "APP"
 service = "verifymzansi"

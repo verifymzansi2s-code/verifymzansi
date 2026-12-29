@@ -88,7 +88,18 @@ type Env = {
   VIDEO_COPIER: CopierNamespace;
   HEARTBEAT_URL_VIDEO_COPIES?: string;
   HEARTBEAT_URL_VIDEO_QUEUE?: string;
+  /** The deployed version; its tag is the release commit (wrangler deploy --tag). */
+  VERSION?: { tag?: string };
 };
+
+/**
+ * The container's program: the start of the SHA-256 of its Dockerfile and
+ * server.mjs, which the container works out for itself and names in every
+ * answer. src/__tests__/video-copies-worker.test.ts fails, and names the new
+ * value, when either file changes. During a rollout the earlier image may still
+ * answer: its copies are good, but they do not prove this release's image works.
+ */
+export const CONTAINER_REVISION = "c50fc9a9c634";
 
 const PORT = 8080;
 /** An instance stops this long after its last job (the container's sleepAfter). */
@@ -277,6 +288,7 @@ export class VideoCopier {
 function appRequest(env: Env, path: string, init: RequestInit = {}) {
   const headers = new Headers(init.headers);
   headers.set("Authorization", `Bearer ${env.VIDEO_COPIES_SECRET}`);
+  if (env.VERSION?.tag) headers.set("X-Video-Worker-Version", env.VERSION.tag);
   return env.APP.fetch(new URL(path, env.APP_URL).href, { ...init, headers, redirect: "manual" });
 }
 
@@ -299,6 +311,8 @@ async function makeCopy(
   job: Job,
   copy: "light" | "hd" | "cover",
   source: "original" | "played",
+  /** Gets the program version of each container answer. */
+  revisions: Set<string | null>,
   /** The container's mode: the copy's own, or 'clean' for a file stored as 'hd'. */
   mode: "light" | "hd" | "cover" | "clean" = copy
 ): Promise<number | null> {
@@ -323,6 +337,7 @@ async function makeCopy(
     }),
     "Container"
   );
+  if (made.ok) revisions.add(made.headers.get("X-Container-Revision"));
   // 204: the light copy would not be smaller than its source.
   if (made.status === 204) return null;
   if (!made.ok || !made.body) throw new Error(`Container answered HTTP ${made.status}`);
@@ -390,36 +405,42 @@ async function coverNeeded(env: Env, job: Job): Promise<boolean> {
 async function copyVideo(env: Env, copier: CopierStub, job: Job) {
   let outcome: Outcome = "failed";
   let light = false;
+  const revisions = new Set<string | null>();
   try {
     if (!job.convert) {
       // A kept upload is stored as the phone made it. Its cleaned copy (same
       // streams, no metadata) replaces it; a clean the container or the app
       // refuses leaves the upload as it is and the light copy is still made.
       try {
-        await makeCopy(env, copier, job, "hd", "played", "clean");
+        await makeCopy(env, copier, job, "hd", "played", revisions, "clean");
       } catch (error) {
         if (error instanceof TryLater) throw error;
         console.error("Video clean failed; the upload stays as it is", { error: String(error) });
       }
     }
     if (job.convert) {
-      await makeCopy(env, copier, job, "hd", "original");
+      await makeCopy(env, copier, job, "hd", "original", revisions);
       // The cover picture of a post sent with only this video (the phone
       // could not show it): one frame of the converted file, made only when
       // a post using the video still has no photo. Then a refused or failed
       // cover fails the attempt, like the conversion; otherwise none is made.
-      if (await coverNeeded(env, job)) await makeCopy(env, copier, job, "cover", "played");
+      if (await coverNeeded(env, job))
+        await makeCopy(env, copier, job, "cover", "played", revisions);
     }
-    light = (await makeCopy(env, copier, job, "light", "played")) !== null;
+    light = (await makeCopy(env, copier, job, "light", "played", revisions)) !== null;
     outcome = "done";
   } catch (error) {
     if (error instanceof TryLater) outcome = "busy";
     console.error("Video copy failed", { error: String(error), outcome });
   }
   // Always reached: the catch above takes every error of the copies.
+  const current = revisions.size === 1 && revisions.has(CONTAINER_REVISION);
   const finished = await appRequest(env, APP_PATH, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      "X-Video-Container": current ? "current" : "other",
+    },
     body: JSON.stringify({
       action: "finish",
       objectId: job.objectId,

@@ -1,6 +1,7 @@
 /** @vitest-environment node */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import worker, { VideoCopier } from "../../workers/video-copies";
+import worker, { CONTAINER_REVISION, VideoCopier } from "../../workers/video-copies";
+import { REVISION } from "../../containers/video-copies/server.mjs";
 
 const objectId = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const claimUuid = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
@@ -228,6 +229,55 @@ describe("video copies health check", () => {
         {} as never
       );
     expect(actions().filter((action) => action === "health")).toHaveLength(4);
+  });
+});
+
+describe("video copies version", () => {
+  const versioned = { ...env, VERSION: { tag: "a".repeat(40) } };
+  const at = (minute: number, target: typeof env = versioned) =>
+    worker.scheduled!(
+      { cron: "* * * * *", scheduledTime: Date.UTC(2026, 11, 2, 10, minute) },
+      target,
+      {} as never
+    );
+  const headersOf = (action: string) =>
+    new Headers(
+      app.mock.calls.find(([, init]) => String(init?.body).includes(`"${action}"`))?.[1]?.headers
+    );
+  const from = (revision?: string) => () =>
+    new Response("copy", {
+      headers: { "Content-Length": "4", ...(revision ? { "X-Container-Revision": revision } : {}) },
+    });
+
+  it("knows the container's program (changed it? put the new value in CONTAINER_REVISION)", () => {
+    expect(CONTAINER_REVISION).toBe(REVISION);
+  });
+
+  it("names its release in the queue check and the finish, never as a new field", async () => {
+    containerAnswer = from(REVISION);
+    await at(35);
+    for (const action of ["health", "finish"])
+      expect(headersOf(action).get("X-Video-Worker-Version"), action).toBe("a".repeat(40));
+    expect(headersOf("finish").get("X-Video-Container")).toBe("current");
+    // An earlier website refuses a call with a field it does not know.
+    expect(Object.keys(finished()).sort()).toEqual(
+      ["action", "claimToken", "hd", "light", "objectId", "outcome"].sort()
+    );
+  });
+
+  it.each([
+    ["an earlier image", from("0123456789ab")],
+    ["an image that names no version", from()],
+    ["an image that never answered", () => new Response("", { status: 503 })],
+  ])("does not vouch for %s", async (_case, answer) => {
+    containerAnswer = answer;
+    await at(36);
+    expect(headersOf("finish").get("X-Video-Container")).toBe("other");
+  });
+
+  it("names nothing when it was deployed without a version", async () => {
+    await at(35, env);
+    expect(headersOf("health").has("X-Video-Worker-Version")).toBe(false);
   });
 });
 
