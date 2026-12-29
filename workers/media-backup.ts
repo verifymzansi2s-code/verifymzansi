@@ -10,7 +10,8 @@ import type { ScheduledWorker } from "./handler-types";
  *
  * "backup": every hour it walks the files of the two source buckets in the order of their
  * names, beside the backup's own list, and carries on where it stopped:
- * - missing or older in the backup: copied (`public/<key>`, `private/<key>`);
+ * - missing in the backup, or other content than the copy was made of (its ETag
+ *   is kept with the copy): copied (`public/<key>`, `private/<key>`);
  *   the version it replaces is kept 30 days in `replaced/<day>/...`, which no
  *   restore reads by itself: it may be the upload before its place was removed;
  * - gone from the website: moved to `removed/<day>/...` and deleted 30 days
@@ -19,13 +20,13 @@ import type { ScheduledWorker } from "./handler-types";
  *   gives for backups.
  * A finished walk rests until the next day.
  *
- * "restore": copies back every file the website no longer has, once. It never
- * replaces or deletes a file. MEDIA_RESTORE_REMOVED_SINCE (a day) also brings
- * back what was removed from that day on. A taken-down video lies in the private
- * bucket under the same name, so private files come first and a public one is
- * left out while the private bucket has its name. The backup is up to a day
- * behind, so `state/restored.txt` names every file brought back, for the check
- * against the database that the RUNBOOK asks for.
+ * "restore": copies back the files the website no longer has, once. The backup
+ * is up to a day behind the website, so it cannot say by itself what was deleted
+ * or taken down since. The database does: only files on `state/allowed.txt`, a
+ * list made from it (RUNBOOK), come back, and only into the bucket named there.
+ * So a taken-down video can return to the private bucket, never to the public
+ * one. No file is ever replaced or deleted. MEDIA_RESTORE_REMOVED_SINCE (a day)
+ * also reads what was removed from that day on, the newest version first.
  *
  * ID photos and business documents
  * (`evidence/`) are never copied: they are deleted 30 days after the decision.
@@ -48,7 +49,9 @@ const REMOVED = "removed/";
 const REPLACED = "replaced/";
 const PROGRESS_KEY = "state/progress.json";
 const RESTORE_KEY = "state/restore.json";
-const RESTORED_KEY = "state/restored.txt";
+const ALLOWED_KEY = "state/allowed.txt";
+/** Kept with each copy: the ETag of the website file it was made of. */
+const SOURCE_ETAG = "backup-source-etag";
 /** (Not exported: workerd takes only handlers and functions.) Removed and
  * replaced files stay this long; with a day's walk, inside the 35 days promised. */
 const KEEP_REMOVED_DAYS = 30;
@@ -83,15 +86,30 @@ async function readProgress(bucket: R2Bucket): Promise<Progress> {
   return kept ? await kept.json<Progress>() : { walk: null, complete: null };
 }
 
-/** Copies one file with its type and other details; false when it is gone. */
-async function copy(from: R2Bucket, key: string, to: R2Bucket, toKey: string): Promise<boolean> {
+/** Copies one file with its type and other details; false when it is gone. "save"
+ * notes which version it was; "bring back" drops that note and never replaces a
+ * file: R2 itself refuses, so one stored a moment before is safe too. */
+async function copy(
+  from: R2Bucket,
+  key: string,
+  to: R2Bucket,
+  toKey: string,
+  how: "save" | "keep" | "bring back" = "keep"
+): Promise<boolean> {
   const file = await from.get(key);
   if (!file) return false;
-  await to.put(toKey, file.body, {
+  const { [SOURCE_ETAG]: _noted, ...own } = file.customMetadata ?? {};
+  const stored = await to.put(toKey, file.body, {
     httpMetadata: file.httpMetadata,
-    customMetadata: file.customMetadata,
+    customMetadata:
+      how === "save"
+        ? { ...own, [SOURCE_ETAG]: file.etag }
+        : how === "bring back"
+          ? own
+          : file.customMetadata,
+    ...(how === "bring back" ? { onlyIf: { etagDoesNotMatch: "*" } } : {}),
   });
-  return true;
+  return stored !== null;
 }
 
 /** The backup objects after `after`, up to and with `last` (or to the end), and
@@ -100,7 +118,12 @@ async function listBackup(backup: R2Bucket, prefix: string, after: string, last:
   const found: R2Object[] = [];
   let startAfter = prefix + after;
   for (;;) {
-    const page = await backup.list({ prefix: prefix + PREFIX, startAfter, limit: PAGE });
+    const page = await backup.list({
+      prefix: prefix + PREFIX,
+      startAfter,
+      limit: PAGE,
+      include: ["customMetadata"],
+    });
     for (const object of page.objects) {
       if (last !== null && object.key > prefix + last) return { found, last };
       found.push(object);
@@ -203,11 +226,11 @@ export async function runMediaBackup(
     const tasks: Array<() => Promise<void>> = [];
     for (const [backupKey, object] of there) {
       const saved = here.get(backupKey);
-      // The same name with newer or other content is copied again.
-      if (saved && saved.size === object.size && saved.uploaded >= object.uploaded) continue;
+      // The same name with other content is copied again.
+      if (saved && saved.customMetadata?.[SOURCE_ETAG] === object.etag) continue;
       tasks.push(async () => {
         if (saved) await copy(backup, backupKey, backup, `${REPLACED}${today}/${backupKey}`);
-        if (await copy(from, object.key, backup, backupKey)) walk.copied++;
+        if (await copy(from, object.key, backup, backupKey, "save")) walk.copied++;
       });
     }
     for (const backupKey of here.keys()) {
@@ -242,14 +265,47 @@ export async function runMediaBackup(
 }
 
 export type Restore = {
-  /** The day asked for; another one starts the restore again. */
+  /** The day asked for and the version of the list; another one of either starts
+   * the restore again (what is back already stays as it is). */
   removedSince: string;
+  list: string;
+  startedAt: string;
   /** The part of the backup being read, and the last file done in it. */
   part: number;
   after: string;
   restored: number;
+  /** Missing on the website, but not on the list (for that bucket). */
+  leftOut: number;
   finishedAt: string | null;
 };
+
+/** The database's name for a file: without the ending of its smaller or
+ * converted copies (src/lib/media/variant-keys.ts, video-copies.ts). */
+const nameOf = (key: string) =>
+  key.replace(/\.(?:w\d+\.webp|(?:light|hd)\.mp4)$/, "").replace(/\.[^./]+$/, "");
+
+/** `state/allowed.txt`: "public media/..." or "private media/..." a line, and
+ * "total <n>", so that a list cut short is refused instead of half used. */
+async function readAllowed(backup: R2Bucket) {
+  const file = await backup.get(ALLOWED_KEY);
+  if (!file) throw new Error(`Put the list of the RUNBOOK in ${ALLOWED_KEY} first`);
+  const allowed = new Map<string, Source>();
+  let total: number | null = null;
+  let lines = 0;
+  for (const line of (await file.text()).split("\n")) {
+    const [, word, rest] = /^"?(public|private|total) ([^\s"]+)"?\s*$/.exec(line) ?? [];
+    if (word === "total") total = Number(rest);
+    else if (word && rest?.startsWith(PREFIX)) {
+      lines++;
+      const name = nameOf(rest);
+      // Named for both buckets: the private one is always safe.
+      if (allowed.get(name) !== "private") allowed.set(name, word as Source);
+    }
+  }
+  if (total === null || total !== lines)
+    throw new Error(`${ALLOWED_KEY} is not complete: ${lines} files, total ${total ?? "missing"}`);
+  return { allowed, version: file.etag };
+}
 
 /** Copies back the files the website no longer has, a run at a time. */
 export async function runMediaRestore(
@@ -265,53 +321,56 @@ export async function runMediaRestore(
     public: env.PUBLIC_MEDIA,
     private: env.PRIVATE_MEDIA,
   };
-  // Private before public, here and among the removed files: see the top.
-  const order: Source[] = ["private", "public"];
-  const parts = [
-    ...order.map((source) => ({ source, prefix: `${source}/${PREFIX}`, from: "" })),
-    ...(removedSince
-      ? order.map((source) => ({ source, prefix: REMOVED, from: REMOVED + removedSince }))
-      : []),
-  ];
+  const { allowed, version } = await readAllowed(backup);
   const until = clock() + limits.runMs;
   const kept = await (await backup.get(RESTORE_KEY))?.json<Restore>();
   const restore: Restore =
-    kept?.removedSince === removedSince
+    kept?.removedSince === removedSince && kept.list === version
       ? kept
-      : { removedSince, part: 0, after: "", restored: 0, finishedAt: null };
+      : {
+          removedSince,
+          list: version,
+          startedAt: new Date(clock()).toISOString(),
+          part: 0,
+          after: "",
+          restored: 0,
+          leftOut: 0,
+          finishedAt: null,
+        };
+  // Newest version first, because the first one back stays: the current copies,
+  // then the removed ones from the last day to the first.
+  const days: string[] = [];
+  const started = Date.parse(restore.startedAt);
+  for (let n = 0; removedSince && n <= KEEP_REMOVED_DAYS + 5; n++) {
+    const day = new Date(started - n * DAY_MS).toISOString().slice(0, 10);
+    if (day >= removedSince) days.push(`${REMOVED}${day}/`);
+  }
+  // Private first: of a taken-down video, its own private copy is the right one.
+  const parts = (["private", "public"] as const).flatMap((source) =>
+    ["", ...days].map((folder) => ({ source, folder: `${folder}${source}/` }))
+  );
 
-  let names = "";
   let files = 0;
   while (!restore.finishedAt && files < limits.files && clock() < until) {
-    const { source, prefix, from } = parts[restore.part]!;
-    const startAfter = restore.after || from;
+    const { source, folder } = parts[restore.part]!;
     const page = await backup.list({
-      prefix,
+      prefix: folder + PREFIX,
       limit: PAGE,
-      ...(startAfter ? { startAfter } : {}),
+      ...(restore.after ? { startAfter: restore.after } : {}),
     });
-    const to = buckets[source];
-    /** Missing on the website, by name there; of one removed twice, the last. */
-    const missing = new Map<string, string>();
     await inParallel(
       page.objects.map(({ key }) => async () => {
-        const [, kept, original] = /^(?:removed\/[\d-]+\/)?(public|private)\/(.+)$/.exec(key) ?? [];
-        if (kept !== source || !original || (await to.head(original))) return;
-        if (source === "public" && (await buckets.private.head(original))) return;
-        if (key > (missing.get(original) ?? "")) missing.set(original, key);
+        const original = key.slice(folder.length);
+        const place = allowed.get(nameOf(original));
+        // Also when it was taken down since the list was made: then it is private.
+        if (await buckets.private.head(original)) return;
+        if (place !== "private" && (await buckets.public.head(original))) return;
+        // A private file is never made public, whatever the list says.
+        if (!place || (place === "public" && source === "private")) restore.leftOut++;
+        else if (await copy(backup, key, buckets[place], original, "bring back"))
+          restore.restored++;
       })
     );
-    if (missing.size > 0) {
-      // Named before they are copied: a run that is cut off leaves none unnamed.
-      names ||= (await (await backup.get(RESTORED_KEY))?.text()) ?? "";
-      for (const original of missing.keys()) names += `${source}/${original}\n`;
-      await backup.put(RESTORED_KEY, names);
-      await inParallel(
-        [...missing].map(([original, key]) => async () => {
-          if (await copy(backup, key, to, original)) restore.restored++;
-        })
-      );
-    }
     files += page.objects.length;
     if (page.truncated) restore.after = page.objects.at(-1)!.key;
     else {
@@ -331,12 +390,17 @@ const worker: ScheduledWorker<MediaBackupEnv> = {
     const mode = env.MEDIA_BACKUP_MODE ?? "off";
     if (mode === "off") return;
     if (mode === "restore") {
-      console.log(JSON.stringify({ message: "media restore", ...(await runMediaRestore(env)) }));
+      const { part, restored, leftOut, finishedAt } = await runMediaRestore(env);
+      console.log(
+        JSON.stringify({ message: "media restore", part, restored, leftOut, finishedAt })
+      );
       return;
     }
     if (mode !== "backup") throw new Error("MEDIA_BACKUP_MODE must be off, backup or restore");
     const { walk, complete } = await runMediaBackup(env);
-    console.log(JSON.stringify({ message: "media backup", walk, complete }));
+    // Counts only: the names of people's files do not belong in a log.
+    const { after: _name, ...step } = walk ?? { after: "" };
+    console.log(JSON.stringify({ message: "media backup", walk: walk && step, complete }));
     if (complete && Date.now() - Date.parse(complete.finishedAt) < 2 * DAY_MS)
       await sendHeartbeat("media-backup", env.HEARTBEAT_URL_MEDIA_BACKUP);
   },

@@ -1024,6 +1024,7 @@ esac
       expect(readFileSync(path.join(dir, "env"), "utf8")).toMatch(
         /^BACKUP_FILE=.+\.tar\.gz\.gpg$/m
       );
+      expect(readFileSync(path.join(dir, "env"), "utf8")).toMatch(/^BACKUP_KEY=database\//m);
       expect(readFileSync(path.join(backup, "problems.txt"), "utf8")).toContain(
         "plaintext files could not be shredded"
       );
@@ -1034,6 +1035,32 @@ esac
           .sort()
       ).toEqual(["archive-files.txt", "problems.txt"]);
     }));
+
+  it.each([
+    ["no FINGERPRINT.tsv\n", "incomplete"],
+    ["", "database"],
+  ])("stores a backup with the problems %j under %s/", (problems, folder) =>
+    withDir((dir) => {
+      const backup = path.join(dir, "backup");
+      mkdirSync(backup);
+      writeFileSync(path.join(backup, "archive-files.txt"), "");
+      writeFileSync(path.join(backup, "problems.txt"), problems);
+      const stub = "tar() { :; }; gpg() { cat >/dev/null; }; xargs() { :; }";
+      const result = sh(
+        dir,
+        `${stub}\n${runOf(backupWorkflow.jobs.backup, "Encrypt the backup")}`,
+        {
+          RUNNER_TEMP: posix(dir),
+          GITHUB_ENV: posix(path.join(dir, "env")),
+          GITHUB_WORKSPACE: posix("."),
+        }
+      );
+      expect(result.status, result.log).toBe(0);
+      expect(readFileSync(path.join(dir, "env"), "utf8")).toContain(`BACKUP_KEY=${folder}/`);
+      // The freshness check reads complete ones only.
+      expect(runOf(freshness.jobs["stored-backup"])).toContain("--prefix database/");
+    })
+  );
 
   describe("backup storage credentials", () => {
     const upload = (env: Record<string, string>) =>

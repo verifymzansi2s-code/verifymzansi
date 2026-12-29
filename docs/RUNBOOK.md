@@ -1230,8 +1230,9 @@ email tells apart: waiting; being processed; delayed (Cloudflare could not run
 the processor; tried again after 5 minutes); failed and waiting for another try
 (30 minutes, then 2 hours); given up after 3 tries. "Too long" is 15 minutes for
 a video its post waits for and an hour for any other, counted from when the
-video joined a post, so the first sign comes at most about 20 minutes after it
-did.
+video joined a post, so the first sign normally comes within about 20 minutes. A
+video whose processing broke off without an answer counts as "being processed"
+until its 30 minutes are over, so then it can take about 35.
 
 1. **Find the cause first.** Look in the `verifymzansi-video-copies` Worker logs
    for `Video copy failed` and `ALERT video copies budget reached`. A used-up
@@ -1246,6 +1247,7 @@ did.
    from private.media_objects m
    where m.kind = 'video' and m.state = 'ready' and m.copied_at is null
      and m.copy_attempt >= 3 and m.withheld_at is null
+     and coalesce(m.copy_lease_until, '-infinity') <= now()
      and exists (select 1 from private.post_media pm where pm.object_id = m.id)
    order by m.created_at;
    ```
@@ -1256,6 +1258,12 @@ did.
 4. `select api.requeue_video_copies();` retries every failed video at once and
    makes older converted videos again. Use it only when the cause was general
    and is fixed: it can use up much of the month's budget.
+
+**A taken-down video that stays public.** `ALERT edge purge is not set up` in
+the website's log means the secret `MEDIA_CACHE_PURGE_TOKEN` is missing: the
+file is gone from the public bucket, but Cloudflare's cache may still show it,
+so the takedown is not recorded as done and is tried again until the secret is
+back.
 
 ### Rolling back the video copies job
 
@@ -1495,7 +1503,9 @@ Each encrypted archive holds:
 If the platform schemas, row counts or fingerprint cannot be captured (each is
 capped by a timeout: 5 minutes per platform dump, 7 minutes for the counts), or
 the plaintext cannot be shredded, the run still stores the main backup and then
-fails, so the failure alert fires.
+fails, so the failure alert fires. A backup with a missing part is stored under
+`incomplete/` instead of `database/`: use it only when no complete one is recent
+enough (`--accept-problems`, below).
 
 - **Credentials** (GitHub environment `backup`, deployment branch `main`):
   - `SUPABASE_BACKUP_DB_PASSWORD`: the database password (Supabase > Project
@@ -1518,10 +1528,10 @@ fails, so the failure alert fires.
 - **Failure alerts:** GitHub emails the owner when a scheduled run fails, and
   the Failure alert workflow opens an issue.
   `.github/workflows/backup-freshness.yml` runs every 6 hours and fails (opening
-  the same issue) when the newest object under `database/` in the bucket is 27
-  hours old or older (two runs in a row stored nothing; one missed run leaves at
-  most about 26.5 hours) or dated more than 5 minutes in the future, or when the
-  latest commit is 45 days old or older. It lists the bucket with the backup
+  the same issue) when the newest complete backup (`database/` in the bucket) is
+  27 hours old or older (two runs in a row stored nothing; one missed run leaves
+  at most about 26.5 hours) or dated more than 5 minutes in the future, or when
+  the latest commit is 45 days old or older. It lists the bucket with the backup
   job's credentials (above). GitHub pauses schedules in public repositories
   after 60 days without commits, the freshness check included; merge a change
   before then, or re-enable the workflows if that happens. A paused run sends no
@@ -1599,8 +1609,9 @@ storage.
 
 What it does once on (every hour, one whole walk a day):
 
-- New and changed files from `media/` in both buckets are copied. ID photos and
-  business documents (`evidence/`) never are.
+- New and changed files from `media/` in both buckets are copied; a change is
+  seen by the file's content, not its date. ID photos and business documents
+  (`evidence/`) never are.
 - A file the website deleted moves to `removed/<day>/` and is deleted from the
   backup 30 days later, so a mistake can be undone for 30 days.
 - A file whose content changed under the same name is copied again. The version
@@ -1649,46 +1660,60 @@ files. Files deleted in the last 30 days count as well.
    with `wrangler secret put --config wrangler.media-backup.toml`. The first
    ping comes when the first walk is complete.
 6. The next day: `state/progress.json` in the bucket shows a `complete` walk.
-   Then rehearse a restore with one test post.
+   Then rehearse a restore with one test post that has a photo and a video:
+   delete its files from the website's bucket by hand, restore, open the post.
+
+The deletion clock starts when a walk finds a file gone, normally within a day.
+If the heartbeat email says the backup stands still, repair it within 3 days or
+empty the bucket (below): until a walk runs, deleted files stay in it.
 
 **Restoring.** This writes to the live buckets: the owner's yes first.
 
-1. Stop what deletes files. Then set `MEDIA_BACKUP_MODE = "restore"` and deploy.
-   While it restores nothing is copied or removed in the backup, except by hand.
-   Do not leave it like this for more than 3 days: what people delete meanwhile
-   stays in the backup, and the privacy page promises 35 days.
-2. It copies back every file the website no longer has, and never replaces or
-   deletes one. Files that a walk had already moved to `removed/` come back only
-   with `MEDIA_RESTORE_REMOVED_SINCE = "YYYY-MM-DD"`, the day of the accident. A
-   file replaced by a wrong one: delete the wrong one from the website's bucket
-   and copy the right one from `replaced/` by hand.
-3. Ready when `state/restore.json` has a `finishedAt`.
-4. **The same day, always: delete again what should not be back.** The backup is
-   up to a day behind, so files people deleted, and videos taken down, just
-   before the accident can return, with step 2's day also everything deleted
-   since. A taken-down video is left out when its private copy is there, but not
-   when that was lost too. `state/restored.txt` names every file brought back.
-   Put its lines in this read-only query (the owner's yes for it, as for any
-   SQL) and delete each file it lists from the bucket it names (`public/` is
-   `verifymzansi-public`, `private/` is `verifymzansi-private`):
+1. Stop what deletes files, so that nothing changes between the list and the
+   restore: Cloudflare dashboard > Workers > `verifymzansi-retention-cleanup` >
+   Settings > Trigger events, remove the schedule. If the database was lost too,
+   restore that first.
+2. **Make the list of files that may come back.** The backup is up to a day
+   behind and cannot know what was deleted or taken down since; the database
+   can. Run this read-only query (the owner's yes, as for any SQL) with "No
+   limit" chosen, download the result as CSV and store it in the backup bucket
+   as `state/allowed.txt`:
 
    ```sql
-   with restored as (
-     select split_part(line, '/', 1) as bucket, substr(line, strpos(line, '/') + 1) as key
-     from unnest(string_to_array('public/media/EXAMPLE', E'\n')) as line
-     where line <> ''
+   with files as (
+     select case when m.withheld_at is not null or internal.video_is_held(m)
+       then 'private ' else 'public ' end || m.object_key as line
+     from private.media_objects m
+     where m.state = 'ready'
    )
-   select distinct r.bucket, r.key,
-     case when o.id is null then 'deleted' else 'taken down' end as why
-   from restored r
-   left join private.media_objects o
-     on o.state = 'ready' and r.key in (o.object_key, o.light_key, o.converted_key)
-   where o.id is null or (r.bucket = 'public' and o.withheld_at is not null)
-   order by 1, 2;
+   select 'total ' || count(*) as line from files
+   union all
+   select line from files;
    ```
 
-5. Open a few posts, delete `state/restore.json` and `state/restored.txt`, set
-   the mode back to `backup` and deploy.
+   Nothing outside the list comes back, and each file only into the bucket named
+   there: a taken-down video never becomes public. The smaller and converted
+   copies follow their original. Without the list, or with one that was cut
+   short, the restore refuses to start. A new list starts it again, which is
+   harmless.
+
+3. Set `MEDIA_BACKUP_MODE = "restore"` and deploy with
+   `pnpm exec wrangler deploy --config wrangler.media-backup.toml` from the
+   computer; do not commit it (the tests refuse it). While it restores, nothing
+   is copied or removed in the backup, except by hand. Do not leave it like this
+   for more than 3 days: what people delete meanwhile stays in the backup, and
+   the privacy page promises 35 days.
+4. It copies back every listed file the website no longer has, and never
+   replaces or deletes one. Files that a walk had already moved to `removed/`
+   come back only with `MEDIA_RESTORE_REMOVED_SINCE = "YYYY-MM-DD"`, the day of
+   the accident; of several versions the newest. A file replaced by a wrong one:
+   delete the wrong one from the website's bucket and copy the right one from
+   `replaced/` by hand.
+5. Ready when `state/restore.json` has a `finishedAt`. `restored` files came
+   back; `leftOut` files were missing but not on the list, which is right for
+   everything people deleted.
+6. Open a few posts, delete `state/restore.json` and `state/allowed.txt`, set
+   the mode back to `backup`, deploy, and put the clean-up schedule back.
 
 **Turning it off**: mode `off` and deploy, and in the same hour have the bucket
 emptied. This is not only about cost: with the Worker off, nothing takes out
@@ -1700,10 +1725,13 @@ empties it within about two days. Then delete the bucket and move its name to
 
 ### Restoring
 
-Archives made since 29 December 2026 carry `restore.sh` and everything it needs.
-It refuses an archive with a missing, altered or extra file and a project that
-already holds anything (a table, function, rule, account or migration),
-restores, and then proves the result.
+Archives made since 29 December 2026 carry everything `restore.sh` needs. Run
+the reviewed `.github/backup/restore.sh` of this repository (a clean checkout of
+`main`), not the copy inside the archive: the archive cannot vouch for itself.
+Use the copy inside only when the repository is not reachable. It refuses an
+archive with a missing, altered or extra file and a project that already holds
+anything (a table, function, rule, account or migration), restores, and then
+proves the result.
 
 1. Take the newest `.tar.gz.gpg` from the R2 bucket (Cloudflare dashboard > R2 >
    `verifymzansi-backups`) or from the folder or USB stick of a computer backup.
@@ -1713,7 +1741,7 @@ restores, and then proves the result.
    gpg --import verifymzansi-database-backup-PRIVATE-key.asc
    gpg --output backup.tar.gz --decrypt verifymzansi-db-<timestamp>.tar.gz.gpg
    mkdir backup && tar -xzf backup.tar.gz -C backup
-   bash backup/restore.sh backup --check
+   bash .github/backup/restore.sh backup --check
    ```
 
 3. Create a new, empty Supabase project in the same region with Postgres 17, and
@@ -1723,11 +1751,11 @@ restores, and then proves the result.
 
    ```bash
    read -rs PGPASSWORD && export PGPASSWORD
-   bash backup/restore.sh backup "host=<db host> user=<db user> dbname=postgres sslmode=require"
+   bash .github/backup/restore.sh backup "host=<db host> user=<db user> dbname=postgres sslmode=require"
    ```
 
    It needs bash and `psql` 17. On Windows without them, use Docker Desktop:
-   `docker run --rm -it -e PGPASSWORD -v "<folder>:/backup" --entrypoint bash ghcr.io/supabase/postgres:17.11.0.004 /backup/restore.sh /backup "<connection>"`.
+   `docker run --rm -it -e PGPASSWORD -v "<folder>:/backup" -v "<repository>/.github/backup:/tools:ro" --entrypoint bash ghcr.io/supabase/postgres:17.11.0.004 /tools/restore.sh /backup "<connection>"`.
 
    The structure comes from `app-schema.sql` (the application's own schemas): a
    project already has Supabase's Auth tables, which nobody else may change, so
@@ -1739,15 +1767,16 @@ restores, and then proves the result.
 
 4. Read the last line. `Restored and proven: <n> tables, <n> rows` means equal
    row counts for every table in the dump, an equal structure fingerprint and
-   every rule above in force. After `STOPPED: the restore is not proven` do not
-   use the project. The note about `payment_refund_requests_send_state` is
-   expected: Postgres prints that one table rule with fewer brackets after a
-   restore. Every other table rule must be word for word the same as in the
-   backup (`CONSTRAINTS.tsv`); one that is not is printed and stops it. If a
-   later update adds a rule that Postgres also prints differently, add its two
-   exact texts to `restore.sh` after reading them. A backup job that recorded a
-   problem is refused; `--accept-problems` as a third argument restores what
-   there is.
+   every rule above in force. It does not compare the contents of rows: step 6
+   does that by looking. After `STOPPED: the restore is not proven` do not use
+   the project; make another new one for the next try. The note about
+   `payment_refund_requests_send_state` is expected: Postgres prints that one
+   table rule with fewer brackets after a restore. Every other table rule must
+   be word for word the same as in the backup (`CONSTRAINTS.tsv`); one that is
+   not is printed and stops it. If a later update adds a rule that Postgres also
+   prints differently, add its two exact texts to `restore.sh` after reading
+   them. A backup job that recorded a problem is refused; `--accept-problems` as
+   a third argument restores what there is.
 
 5. Set what is not in a database, in the new project's dashboard: API > Exposed
    schemas `api` only; Authentication: the before-user-created hook
@@ -2129,12 +2158,14 @@ when at least 5, and one in five or more, failed (`FAILURE_ALERT` in
 - Uploads and enquiries: counted from the server's own answers (5xx is a
   failure; a refusal, such as a wrong file or an old session, is counted apart
   and never alerts). A busy server's "try again" is not counted, because the
-  phone does. "No answer" comes from the phone: every try failed on the way or
-  met a busy server; without a connection it is sent once that returns.
+  phone does. A group of photos counts as failed when the server was the reason
+  for one of them. "No answer" comes from the phone: every try failed on the way
+  or met a busy server; without a connection it is sent once that returns.
 - Videos: counted in the browser from the moment one is asked to play
   (`src/lib/media/video-start-watch.ts`): started within 3 seconds, later, not
   after 15, or failed (also while still loading); and once if it stopped to load
-  again. A missing light copy is not a failure: the video plays in HD.
+  again (only one that really started). A missing light copy is not a failure:
+  the video plays in HD.
 - Account emails: Cloudflare's own delivery record.
 - Files that could not be deleted are on the staff operations page (Deletions).
 
