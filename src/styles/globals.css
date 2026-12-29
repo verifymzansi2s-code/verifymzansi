@@ -10,6 +10,15 @@
    3. Responsive Breakpoint Scale — mobile-first 5-breakpoint grid
    ══════════════════════════════════════════════════════════════ */
 
+/* The width of the hidden scrollbar, which the scroll lock (react-remove-scroll)
+   sets on <body> whenever a sheet, dialog or menu opens. Nothing here reads it;
+   not inheriting it spares restyling every element of the page. */
+@property --removed-body-scroll-bar-size {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 @layer base {
   /* ── Light Theme (default) ───────────────────────────────── */
   :root {
@@ -249,6 +258,15 @@
     html body[data-scroll-locked] {
       overflow-x: clip !important;
       overflow-y: visible !important;
+    }
+
+    /* Radix also sets pointer-events: none on <body> while a sheet is open.
+       Every element inherits it, so opening and closing restyled the whole
+       page (about 100 ms each on a slow phone). The sheet's backdrop covers
+       the screen and catches those taps already. Menus and selects have no
+       backdrop and keep Radix's rule. */
+    body:has(> [data-sheet-backdrop]) {
+      pointer-events: auto !important;
     }
   }
 
