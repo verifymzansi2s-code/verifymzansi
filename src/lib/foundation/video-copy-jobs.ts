@@ -435,17 +435,16 @@ export async function checkVideoCopiesHealth(service: FoundationServiceApi) {
 }
 
 /** The copies job reports its container time once an hour from 80% of the month's budget. */
-export async function noteVideoBudget(usedSeconds: number, budgetSeconds: number) {
+export async function noteVideoBudget(budget: {
+  usedSeconds: number;
+  budgetSeconds: number;
+  stopped: boolean;
+}) {
   const [alerts, sender] = await Promise.all([
     import("../monitoring/cost-alerts"),
     import("../services/email"),
   ]);
-  return alerts.noteVideoBudget(
-    usedSeconds,
-    budgetSeconds,
-    new Date(),
-    sender.sendStaffOperationsEmail
-  );
+  return alerts.noteVideoBudget(budget, new Date(), sender.sendStaffOperationsEmail);
 }
 
 /** Copies `key` from one bucket to the other (when it is there), then deletes it from the first. */

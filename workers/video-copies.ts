@@ -41,7 +41,8 @@
 // month (uploads are not affected; videos wait
 // un-copied, and converted ones wait in review) and one
 // `ALERT video copies budget reached` line is logged that month.
-// Staff are emailed at 80% of the budget and when it is used up (asked hourly).
+// Staff are emailed at 80% of the budget and when no new video starts any more
+// (asked hourly).
 // The queue is checked every 5 minutes: staff are emailed when videos wait too
 // long, and a second heartbeat is sent only while the queue is healthy.
 //
@@ -216,14 +217,21 @@ export class VideoCopier {
   }
 
   /**
-   * GET /budget: whether a whole new video still fits this month's
-   * budget; the first refusal of a month logs the alert. Never starts the
-   * container.
+   * GET /budget: whether a whole new video still fits this month's budget
+   * (`open`), and the time counted (`seconds`). While a conversion runs, its
+   * whole reservation is counted: `usedSeconds` leaves out the part still ahead,
+   * and `stopped` stays false, because the budget may open again when it ends.
+   * The first `stopped` of a month logs the alert. Never starts the container.
    */
   private async budget(storage: CopierStorage): Promise<Response> {
     const usage = await this.usage(storage);
     const open = usage.seconds + RESERVE_SECONDS_PER_VIDEO <= BUDGET_SECONDS;
-    if (!open && !usage.alerted) {
+    const now = Date.now();
+    const running = Object.values(usage.reserved ?? {}).some((end) => end > now);
+    const ahead = running ? Math.max(0, (usage.countedTo ?? 0) - now) / 1000 : 0;
+    const usedSeconds = Math.max(0, usage.seconds - ahead);
+    const stopped = !open && !running;
+    if (stopped && !usage.alerted) {
       console.error("ALERT video copies budget reached", {
         alert: "video_copies_budget",
         month: usage.month,
@@ -234,7 +242,7 @@ export class VideoCopier {
       usage.alerted = true;
       await storage.put("usage", usage);
     }
-    return Response.json({ open, seconds: usage.seconds });
+    return Response.json({ open, seconds: usage.seconds, usedSeconds, stopped });
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -460,16 +468,21 @@ async function reportBudget(env: Env, copier: CopierStub, scheduledTime: number)
   if (new Date(scheduledTime).getUTCMinutes() !== 0) return;
   try {
     const answer = await copier.fetch("http://copier/budget");
-    const { open, seconds } = (await answer.json()) as { open: boolean; seconds: number };
-    if (open && seconds < 0.8 * BUDGET_SECONDS) return;
+    if (!answer.ok) throw new Error(`Copier budget answered HTTP ${answer.status}`);
+    const { usedSeconds, stopped } = (await answer.json()) as {
+      usedSeconds: number;
+      stopped: boolean;
+    };
+    if (!stopped && usedSeconds < 0.8 * BUDGET_SECONDS) return;
     const told = await appRequest(env, APP_PATH, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         action: "budget",
-        // No whole run fits any more: used up, whatever is left of the last one.
-        usedSeconds: open ? seconds : Math.max(seconds, BUDGET_SECONDS),
+        usedSeconds,
         budgetSeconds: BUDGET_SECONDS,
+        // The copier's own decision: the app must not guess it from the numbers.
+        stopped,
       }),
     });
     await told.body?.cancel();

@@ -33,8 +33,9 @@ const log = createLogger("VideoCopiesRoute");
  * - POST {"action":"health"}: the state of the queue, with an ALERT log line
  *   and a staff email when videos are late or gave up (the Worker asks every 5
  *   minutes, first in its run, and pings its queue heartbeat when healthy);
- * - POST {"action":"budget","usedSeconds":...,"budgetSeconds":...}: the staff
- *   email when most of the month's container time is used (hourly, from 80%);
+ * - POST {"action":"budget","usedSeconds":...,"budgetSeconds":...,"stopped":...}:
+ *   the staff email when most of the month's container time is used (hourly, from
+ *   80%), and the one when the job starts no new video any more (`stopped`);
  * - POST {"action":"moves"}: moves the videos of taken-down posts to the
  *   private bucket, and back once their hold is released (each run, before
  *   the claim);
@@ -62,6 +63,7 @@ const command = z.discriminatedUnion("action", [
     action: z.literal("budget"),
     usedSeconds: z.number().nonnegative(),
     budgetSeconds: z.number().positive(),
+    stopped: z.boolean(),
   }),
   z.strictObject({ action: z.literal("moves") }),
   z.strictObject({ action: z.literal("cover"), objectId: z.uuid(), claimToken: z.uuid() }),
@@ -134,8 +136,7 @@ export async function POST(request: Request) {
     if (input.action === "claim")
       return reply({ jobs: await claimVideoCopyJobs(service, input.limit) });
     if (input.action === "health") return reply({ health: await checkVideoCopiesHealth(service) });
-    if (input.action === "budget")
-      return reply({ alerted: await noteVideoBudget(input.usedSeconds, input.budgetSeconds) });
+    if (input.action === "budget") return reply({ alerted: await noteVideoBudget(input) });
     if (input.action === "moves") return reply({ moved: await moveWithheldVideos(service) });
     if (input.action === "cover") {
       const needed = await videoCoverNeeded(service, input);

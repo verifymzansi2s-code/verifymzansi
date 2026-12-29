@@ -6,8 +6,16 @@ vi.mock("@/lib/foundation/server-session", () => ({ readFoundationServerSession:
 vi.mock("@/lib/foundation/staff-costs", () => ({ readFoundationStaffCosts: vi.fn() }));
 vi.mock("@/lib/foundation/operations-health", () => ({ readStaffOperationsHealth: vi.fn() }));
 vi.mock("@/lib/monitoring/cloudflare", () => ({ readCloudflareTraffic: vi.fn() }));
+vi.mock("@/lib/monitoring/storage-watch", () => ({ readStorageWatch: vi.fn() }));
 
-import { CostsCard, DatabaseCard, EmailCard, TrafficCard, usageText } from "./site-health";
+import {
+  CostsCard,
+  DatabaseCard,
+  EmailCard,
+  storageText,
+  TrafficCard,
+  usageText,
+} from "./site-health";
 
 const line = (metric: string, used: string | null, free: string | null, extra = {}) => ({
   metric,
@@ -40,8 +48,9 @@ describe("website health cards", () => {
     expect(screen.getByText("Not connected")).toBeInTheDocument();
     rerender(<TrafficCard traffic={{ status: "error" }} />);
     expect(screen.getByText("Could not load")).toBeInTheDocument();
-    rerender(<DatabaseCard costs={null} />);
-    expect(screen.getByText("Could not load")).toBeInTheDocument();
+    rerender(<DatabaseCard costs={null} storage={{ status: "not_connected" }} />);
+    expect(screen.getAllByText("Could not load")).toHaveLength(2);
+    expect(screen.getByText("Not connected")).toBeInTheDocument();
     rerender(<EmailCard emails={null} />);
     expect(screen.getByText("Could not load")).toBeInTheDocument();
     rerender(<CostsCard costs={null} />);
@@ -64,7 +73,10 @@ describe("website health cards", () => {
   });
 
   it("shows the database and storage against their plan limits", () => {
-    render(<DatabaseCard costs={costs} />);
+    render(
+      <DatabaseCard costs={costs} storage={{ status: "ok", bytes: 5.24e9, day: "2026-12-29" }} />
+    );
+    expect(screen.getByText("5.2 GB of 10 GB on 29 December")).toBeInTheDocument();
     expect(screen.getByText("125 MB of 500 MB (25%)")).toBeInTheDocument();
     expect(screen.getByText("2 GB of 10 GB (20%)")).toBeInTheDocument();
   });
@@ -76,6 +88,8 @@ describe("website health cards", () => {
   });
 
   it("words a line it could not measure", () => {
+    expect(storageText({ status: "not_measured" })).toBe("Not measured yet");
+    expect(storageText({ status: "error" })).toBe("Could not load");
     expect(usageText(undefined)).toBe("Could not load");
     expect(usageText(line("x", null, "1") as never)).toBe("Could not load");
   });
