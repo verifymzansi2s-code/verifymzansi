@@ -16,7 +16,10 @@ import { createLogger } from "@/lib/utils/logger";
  * - `video-copies/converted`: the same for the last video that had to be converted;
  * - `video-copies/mismatch`: the last time another container program answered.
  *   It takes an earlier success back until a video is converted again: a light
- *   copy that went well does not prove that conversions do.
+ *   copy that went well does not prove that conversions do. A failed video
+ *   counts here too when another program answered it.
+ * Only what happened since the website's present version went live counts, so
+ * a release put back later, or deployed again, has to prove itself again.
  * A header, not a field of the call: an earlier website ignores it, so either
  * can be rolled back alone. Never throws.
  */
@@ -28,6 +31,7 @@ const NOTE_EVERY_MS = 10 * 60_000;
 const SILENT_AFTER_MS = 30 * 60_000;
 /** The video copies Worker deploys last in a release, after the website. */
 const RELEASE_GRACE_MS = 60 * 60_000;
+const DAY_MS = 24 * 60 * 60_000;
 
 export const VIDEO_WORKER_VERSION_HEADER = "x-video-worker-version";
 /** "current" when the container ran the program its Worker was deployed with. */
@@ -97,6 +101,19 @@ export async function noteVideoWorkerSeen(headers: Headers, now = new Date()): P
   }
 }
 
+/** A video failed after another container program had answered. */
+export async function noteWrongContainer(headers: Headers, now = new Date()): Promise<void> {
+  try {
+    const version = headers.get(VIDEO_WORKER_VERSION_HEADER) ?? "";
+    if (headers.get(VIDEO_CONTAINER_HEADER) !== "other" || !VERSION.test(version)) return;
+    const store = await counterStore();
+    if (store)
+      await write(store, "mismatch", { version, at: now.toISOString(), container: "other" });
+  } catch (error) {
+    log.warn("Another container's answer not noted", { error: String(error) });
+  }
+}
+
 /** A video's copies were made, checked, stored and recorded. */
 export async function noteVideoMade(
   headers: Headers,
@@ -136,10 +153,12 @@ export async function readVideoReadiness(
     if (!seen || now.getTime() - Date.parse(seen.at) >= SILENT_AFTER_MS)
       return { status: "silent", at: seen?.at ?? null };
     if (seen.version !== website.version) return { status: "other_version", at: seen.at };
+    const present = (note: Note | null): note is Note =>
+      note?.version === website.version && Date.parse(note.at) >= website.since;
     const proves = (note: Note | null): note is Note =>
-      note?.version === website.version && note.container === "current";
+      present(note) && note.container === "current";
     const since = proves(converted) ? Date.parse(converted.at) : -Infinity;
-    if (mismatch?.version === website.version && Date.parse(mismatch.at) >= since)
+    if (present(mismatch) && Date.parse(mismatch.at) >= since)
       return { status: "other_container", at: mismatch.at };
     if (proves(converted)) return { status: "verified", at: converted.at };
     if (proves(made)) return { status: "conversion_not_tested", at: made.at };
@@ -155,7 +174,8 @@ export async function readVideoReadiness(
  * video Worker: staff get one email a day for each problem while the Worker is
  * silent, still runs another release an hour after the website changed, or got
  * an answer from another container program after that hour (within it, the
- * earlier container may still be finishing).
+ * earlier container may still be finishing: that is told a day later, when no
+ * video has been converted since).
  */
 export async function watchVideoReadiness(
   now: Date,
@@ -168,7 +188,9 @@ export async function watchVideoReadiness(
   if (
     state.status === "silent" ||
     state.status === "other_version" ||
-    (state.status === "other_container" && Date.parse(state.at) - website.since >= RELEASE_GRACE_MS)
+    (state.status === "other_container" &&
+      (Date.parse(state.at) - website.since >= RELEASE_GRACE_MS ||
+        now.getTime() - Date.parse(state.at) >= DAY_MS))
   ) {
     const { noteVideoNotReady } = await import("@/lib/monitoring/cost-alerts");
     await noteVideoNotReady(state.status, now, send);

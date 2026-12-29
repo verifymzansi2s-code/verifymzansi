@@ -332,15 +332,15 @@ async function makeCopy(
     await input.body?.cancel();
     throw new Error(`Source unavailable (HTTP ${input.status})`);
   }
-  const made = await unlessServerError(
-    await copier.fetch(`http://copier/convert?mode=${mode}&original=${size}`, {
-      method: "POST",
-      headers: { "Content-Length": String(size) },
-      body: input.body,
-    }),
-    "Container"
-  );
-  if (made.ok) revisions.add(made.headers.get("X-Container-Revision"));
+  const answer = await copier.fetch(`http://copier/convert?mode=${mode}&original=${size}`, {
+    method: "POST",
+    headers: { "Content-Length": String(size) },
+    body: input.body,
+  });
+  // A refusal names its program too; an error of Cloudflare's own names none.
+  const revision = answer.headers.get("X-Container-Revision");
+  if (answer.ok || revision) revisions.add(revision);
+  const made = await unlessServerError(answer, "Container");
   // 204: the light copy would not be smaller than its source.
   if (made.status === 204) return null;
   if (!made.ok || !made.body) throw new Error(`Container answered HTTP ${made.status}`);
@@ -437,12 +437,17 @@ async function copyVideo(env: Env, copier: CopierStub, job: Job) {
     console.error("Video copy failed", { error: String(error), outcome });
   }
   // Always reached: the catch above takes every error of the copies.
-  const current = revisions.size === 1 && revisions.has(CONTAINER_REVISION);
+  const container =
+    revisions.size === 0
+      ? "none"
+      : revisions.size === 1 && revisions.has(CONTAINER_REVISION)
+        ? "current"
+        : "other";
   const finished = await appRequest(env, APP_PATH, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "X-Video-Container": current ? "current" : "other",
+      "X-Video-Container": container,
     },
     body: JSON.stringify({
       action: "finish",
@@ -596,6 +601,7 @@ async function run(env: Env, scheduledTime: number, manual: boolean) {
       }),
     });
     await released.body?.cancel();
+    if (!released.ok) throw new Error(`App release answered HTTP ${released.status}`);
     return;
   }
   await copyVideo(env, copier, jobs[0]);

@@ -15,7 +15,11 @@ import {
   videoCoverNeeded,
 } from "@/lib/foundation/video-copy-jobs";
 import { MAX_VIDEO_UPLOAD_BYTES } from "@/lib/media/upload-policy";
-import { noteVideoMade, noteVideoWorkerSeen } from "@/lib/monitoring/video-readiness";
+import {
+  noteVideoMade,
+  noteVideoWorkerSeen,
+  noteWrongContainer,
+} from "@/lib/monitoring/video-readiness";
 import { reserveIsolateUploadBytes } from "@/lib/media/isolate-upload-budget";
 import { createLogger } from "@/lib/utils/logger";
 import {
@@ -151,6 +155,7 @@ export async function POST(request: Request) {
     const result = await finishVideoCopies(service, input);
     if (result === "recorded" && input.outcome === "done" && (input.light || input.hd))
       await noteVideoMade(request.headers, input.hd);
+    else if (input.outcome !== "done") await noteWrongContainer(request.headers);
     return reply({ result });
   } catch {
     return reply({ error: "Video copies job could not be completed" }, 503);

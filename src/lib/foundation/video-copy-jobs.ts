@@ -13,6 +13,7 @@ import {
   copyR2Object,
   deleteFromR2,
   deleteManyFromR2,
+  getR2ObjectSize,
   getR2ObjectStream,
   putR2Bytes,
 } from "../services/storage";
@@ -112,11 +113,22 @@ const WITHHELD_VIDEO_MOVES_PER_RUN = 2;
 /**
  * Purges these keys from the edge cache (when set up). A failure is only
  * logged, unless `required`: then it throws, so the attempt fails and a
- * later one purges again.
+ * later one purges again. On the live site the purge must be set up for a
+ * takedown ("takedown"): without it the cached video would stay public.
  */
-async function purgeKeys(keys: string[], environment: NodeJS.ProcessEnv, required = false) {
+async function purgeKeys(
+  keys: string[],
+  environment: NodeJS.ProcessEnv,
+  required: boolean | "takedown" = false
+) {
   const purge = cloudflareEdgePurge(environment);
-  if (!purge) return;
+  if (!purge) {
+    if (required !== "takedown" || !environment.MEDIA_CACHE_ZONE_ID) return;
+    log.error("ALERT edge purge is not set up; a taken-down video may stay cached", {
+      alert: "edge_purge_missing",
+    });
+    throw new Error("Edge purge is not set up");
+  }
   try {
     await purge.purge(keys, AbortSignal.timeout(PURGE_TIMEOUT_MS));
   } catch (error) {
@@ -473,6 +485,11 @@ async function moveFile(key: string, from: string, to: string, cacheControl: str
  * minutes, and one never recorded once its lease ends, whichever way the hold
  * then says (moving again is harmless). Returns how many videos moved. Photos
  * are not moved.
+ *
+ * An attempt that stopped part-way may have left public files the database
+ * does not know: a light copy, or the converted file at a held video's own
+ * key. A takedown deletes those too; the next attempt makes them again. The
+ * converted file goes only while the private original is there.
  */
 export async function moveWithheldVideos(service: FoundationServiceApi, environment = process.env) {
   const claimed = await service.rpc("claim_withheld_video_moves", {
@@ -494,7 +511,16 @@ export async function moveWithheldVideos(service: FoundationServiceApi, environm
     try {
       for (const key of keys)
         await moveFile(key, from, to, withhold ? "private, no-store" : MEDIA_CACHE_CONTROL);
-      if (keys.length > 0) await purgeKeys(keys, environment, true);
+      if (withhold) {
+        const unrecorded = job.light ? [] : [lightCopyKey(job.object_key)];
+        if (job.held) {
+          if ((await getR2ObjectSize(to, job.object_key)) === null)
+            await moveFile(job.object_key, from, to, "private, no-store");
+          else unrecorded.push(job.object_key);
+        }
+        if (unrecorded.length > 0) await deleteManyFromR2(from, unrecorded);
+        await purgeKeys([job.object_key, lightCopyKey(job.object_key)], environment, "takedown");
+      } else if (keys.length > 0) await purgeKeys(keys, environment, true);
       done = true;
     } catch {
       log.warn("Withheld video not moved; the next run tries again", { move: job.move });

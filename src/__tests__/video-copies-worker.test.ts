@@ -270,13 +270,13 @@ describe("video copies version", () => {
   });
 
   it.each([
-    ["an earlier image", from("0123456789ab")],
-    ["an image that names no version", from()],
-    ["an image that never answered", () => new Response("", { status: 503 })],
-  ])("does not vouch for %s", async (_case, answer) => {
+    ["an earlier image", from("0123456789ab"), "other"],
+    ["an image that names no version", from(), "other"],
+    ["an image that never answered", () => new Response("", { status: 503 }), "none"],
+  ])("does not vouch for %s", async (_case, answer, says) => {
     containerAnswer = answer;
     await at(36);
-    expect(headersOf("finish").get("X-Video-Container")).toBe("other");
+    expect(headersOf("finish").get("X-Video-Container")).toBe(says);
   });
 
   it("names nothing when it was deployed without a version", async () => {

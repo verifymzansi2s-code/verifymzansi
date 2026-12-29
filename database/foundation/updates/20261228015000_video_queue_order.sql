@@ -19,6 +19,7 @@
 --   tries. The Worker of this change runs every minute; without the wait an
 --   outage would use up the 12 returns in 12 minutes instead of an hour, and
 --   the video at the head of the queue would be tried again before the others.
+--   An answer that comes after its 30 minutes changes nothing any more.
 --   A video that gives up keeps the moment it did (copy_lease_until).
 -- - internal.video_copies_health (full body): a held video counts as waiting
 --   after 15 minutes (its post waits for it), any other after an hour as before;
@@ -48,7 +49,7 @@ declare item record; body text;
 begin
   for item in select * from (values
     ('internal.claim_video_copy_jobs(integer)',array['1af9ab3c4d7b1b67405373d9a9ad5804','9e0af87f9e5db99ee01f6c5912fdf925']),
-    ('internal.record_video_copies(uuid,uuid,boolean,boolean,text)',array['a4c2edfb32fb5a44157add899a271503','a0aaea4c1ca795da7a35153823238097']),
+    ('internal.record_video_copies(uuid,uuid,boolean,boolean,text)',array['a4c2edfb32fb5a44157add899a271503','c13d3bb0a024e2cc45dedfe0da9a16d4']),
     ('internal.video_copies_health()',array['ba875bdfcffae8bf4863ab2af48a1bd0','3ccc90c97e73605d2db3dbd79c4a9231']),
     ('internal.requeue_video_copies()',array['62c628244ce29562d37969fe18026185','08d0b56d18e50e92af972b9b5140979d'])
   ) as expected(signature,allowed) loop
@@ -178,6 +179,10 @@ begin
   if obj.state <> 'ready' then
     update private.media_objects set copy_token = null, copy_lease_until = null where id = obj.id;
     return jsonb_build_object('status', 'removed', 'object_key', obj.object_key);
+  end if;
+  -- Too late: the claim is over, so a takedown or another try may have begun.
+  if coalesce(obj.copy_lease_until, '-infinity'::timestamptz) <= statement_timestamp() then
+    raise exception 'copy claim not found' using errcode = 'PT409';
   end if;
   if p_outcome = 'done' then
     update private.media_objects set
