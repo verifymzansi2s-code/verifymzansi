@@ -24,9 +24,19 @@ export const PHOTOS_MONTHLY_ALERT_AT = 4000;
 /** The second photo alert: 80% of the monthly budget. */
 export const PHOTOS_BUDGET_ALERT_AT = IMAGES_MONTHLY_BUDGET * 0.8;
 
+/** Staff emails as R2 storage grows towards the 10 GB that are free each month;
+ * past it each GB costs about US$0.015 a month (./storage-watch.ts). */
+export const STORAGE_ALERTS_AT_GB = [5, 7, 9] as const;
+
 interface CounterStore {
   get(key: string): Promise<string | null>;
   put(key: string, value: string, options: { expirationTtl: number }): Promise<void>;
+  /** Present on Workers KV; the cost alerts look for unconfirmed ones with it. */
+  list?(options: { prefix: string; cursor?: string }): Promise<{
+    keys: { name: string }[];
+    list_complete: boolean;
+    cursor?: string;
+  }>;
 }
 
 function isCounterStore(value: unknown): value is CounterStore {

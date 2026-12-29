@@ -1095,7 +1095,8 @@ release now records the exact versions first and restores all of them:
 update only adds pieces (AGENTS.md, "Database changes"), so the earlier code
 works with the database the failed release left behind ("database ahead"). The
 video copies Worker deploys after the health check and never fails a release, so
-it is not part of the automatic rollback; roll it back by hand if needed.
+it is not part of the automatic rollback; see
+[Rolling back the video copies job](#rolling-back-the-video-copies-job).
 
 After a rollback: revert the bad pull request on GitHub, and re-run Deploy only
 after the revert's CI on `main` is green. A run that timed out or lost its
@@ -1164,17 +1165,11 @@ commands in Git Bash, or use the PowerShell equivalents noted).
    | payment clean-up         | `pnpm exec wrangler deployments list --config wrangler.payment-cleanup.toml`   | `pnpm exec wrangler rollback <version-id> --config wrangler.payment-cleanup.toml --message "Manual rollback to <sha>"`   |
    | operations jobs          | `pnpm exec wrangler deployments list --config wrangler.ops-jobs.toml`          | `pnpm exec wrangler rollback <version-id> --config wrangler.ops-jobs.toml --message "Manual rollback to <sha>"`          |
    | offload                  | `pnpm exec wrangler deployments list --config wrangler.offload.toml --env=""`  | `pnpm exec wrangler rollback <version-id> --config wrangler.offload.toml --env="" --message "Manual rollback to <sha>"`  |
-   | video copies             | `pnpm exec wrangler deployments list --config wrangler.video-copies.toml`      | `pnpm exec wrangler rollback <version-id> --config wrangler.video-copies.toml --message "Manual rollback to <sha>"`      |
 
-   **The video converter's image does not roll back with its Worker.**
-   `wrangler rollback` returns only the Worker's code; the container keeps the
-   newest image. When `containers/video-copies/` changed in the bad release,
-   deploy that Worker again from the good commit instead: in a clean checkout of
-   it,
-   `pnpm exec wrangler deploy --config wrangler.video-copies.toml --containers-rollout=immediate`,
-   then check `pnpm exec wrangler containers list`. If the database update
-   `20261228211500_video_queue_order.sql` must also be undone, return this
-   Worker first.
+   **The video copies Worker is not in this table's pattern:**
+   `wrangler rollback` returns only its code, not its schedule and not the
+   container's image. Use
+   [Rolling back the video copies job](#rolling-back-the-video-copies-job).
 
 6. **Confirm and clean up.** `deployments list` shows every target version;
    `/api/health` answers `ok`; the site monitor is green. Revert the bad pull
@@ -1184,8 +1179,15 @@ commands in Git Bash, or use the PowerShell equivalents noted).
 
 ### Videos waiting or failed
 
-A staff email or the log line `ALERT posted videos without copies` says how many
-posted videos wait too long and how many failed after 3 tries.
+The queue is checked every 5 minutes. A staff email (once a day), the log line
+`ALERT posted videos without copies` and, when set up, the outside "Video queue"
+check (Healthchecks.io) say that posted videos wait too long or gave up. The
+email tells apart: waiting; being processed; delayed (Cloudflare could not run
+the processor; tried again after 5 minutes); failed and waiting for another try
+(30 minutes, then 2 hours); given up after 3 tries. "Too long" is 15 minutes for
+a video its post waits for and an hour for any other, counted from when the
+video joined a post, so the first sign comes at most about 20 minutes after it
+did.
 
 1. **Find the cause first.** Look in the `verifymzansi-video-copies` Worker logs
    for `Video copy failed` and `ALERT video copies budget reached`. A used-up
@@ -1210,6 +1212,59 @@ posted videos wait too long and how many failed after 3 tries.
 4. `select api.requeue_video_copies();` retries every failed video at once and
    makes older converted videos again. Use it only when the cause was general
    and is fixed: it can use up much of the month's budget.
+
+### Rolling back the video copies job
+
+The job has four parts: the website (`verifymzansi`), the Worker
+`verifymzansi-video-copies` (code and schedule), its container image, and the
+database functions of the queue. Neither the automatic rollback nor
+`wrangler rollback` returns all of them, so deploy the Worker again from the
+last good commit: that brings back its code, schedule and image together. Do the
+steps in this order; stop after the first one that solves the problem.
+
+1. **Only pause it?** Cloudflare dashboard > Workers >
+   `verifymzansi-video-copies` > Settings > Trigger events: remove the schedule.
+   Uploads go on; videos that must be converted wait, and their posts cannot be
+   approved meanwhile. The outside checks report it, which is right.
+2. **Worker and container.** In a clean checkout of the last good commit, with
+   Docker Desktop running (`wrangler` builds the image) and `pnpm install` done:
+
+   ```bash
+   pnpm exec wrangler deploy --dry-run --config wrangler.video-copies.toml
+   pnpm exec wrangler deploy --config wrangler.video-copies.toml --containers-rollout=immediate
+   ```
+
+   The Worker's secrets stay. Then check `pnpm exec wrangler containers list`,
+   and under Trigger events that the schedule is that commit's.
+
+3. **Website**, when it must go back too: "Manual rollback" above. Either Worker
+   works with either website, so the order of steps 2 and 3 does not matter. An
+   earlier website does not know the queue check, so the "Video queue" outside
+   check reports a problem until the website is new again: pause that check.
+4. **Database: normally leave it.** Every earlier version works with the newer
+   functions. Undo `20261228211500_video_queue_order.sql` only when its
+   functions are the cause, with the owner's yes, using
+   `database/foundation/rollback/20261228211500_video_queue_order.down.sql`, and
+   **only after step 2** put back a Worker with the 5-minute schedule: with a
+   run every minute and the earlier functions, an outage uses up a video's 12
+   returns in 12 minutes. The website must be the earlier one by then as well;
+   the newer one cannot read the queue without the update.
+5. **Check.** One new video gets its copies within 10 minutes (Worker logs), and
+   no video is stuck (the query under "Videos waiting or failed").
+
+**A video in progress is safe at every step.** Replacing the Worker or the image
+stops its conversion. Nothing half-made is recorded: the claim ends by itself
+(at most 30 minutes; it uses one of the 3 tries), the video is taken again, and
+a late answer from the stopped run is refused. A claim made before a database
+step can be finished after it, in both directions. The month's counted container
+time is kept. A stopped conversion leaves its whole reservation counted (up to
+17 minutes, about $0.04), so the $20 budget errs on the safe side; never reset
+it.
+
+Rehearsed on 29 December 2026 without Cloudflare: both Worker versions on one
+shared count, each Worker with the other website's answers, the database steps
+with videos in progress (`scripts/test-foundation-video-queue-order.mjs`), and
+the trial build of both. Not rehearsed: a real Cloudflare deployment.
 
 ### Live sign-in settings check
 
@@ -1807,14 +1862,31 @@ support address, one `ALERT` log line and one Sentry warning:
   minutes. One alert a day (`cost-alert/sign-in-emails/YYYY-MM-DD`). Raise the
   number only within what the email provider allows in a day.
 
-Each alert fires once per day or month: remembered per server copy, in KV
-(`cost-alert/emails/YYYY-MM-DD`, `cost-alert/photos/YYYY-MM`,
-`cost-alert/photos-budget/YYYY-MM`, 40 days) and as the email's idempotency key.
-When one arrives: emails past 100 fail until the allowance resets (sign-in links
-and receipts included), so hold any bulk sending and consider the Resend Pro
-plan. At 25,000 photo transformations the small phone copies stop until the 1st
-(UTC): new photos still upload, load slower on phones, and each is still billed.
-Raise `IMAGES_MONTHLY_BUDGET` to go further.
+- **File storage passed 5, 7 or 9 GB** (Cloudflare R2: 10 GB are free, then
+  about US$0.015 per GB a month). Measured once a day by the operations job
+  (`src/lib/monitoring/storage-watch.ts`) with the analytics token of owner step
+  6, added up over every bucket of the account. The email carries a forecast
+  from the last 30 days (`storage-watch/history` in KV) once there are 7. If the
+  size cannot be read for 3 days, one email says so. Without the token nothing
+  is measured.
+- **80% of the month's video processing time was used**, and once more when it
+  is used up (`cost-alert/video-budget-80/YYYY-MM`,
+  `cost-alert/video-budget-used/YYYY-MM`; the video copies Worker asks hourly).
+
+Each alert is delivered once per day or month, and counts as sent only when the
+email provider accepted it: then it is remembered per server copy and in KV
+(`cost-alert/emails/YYYY-MM-DD` and so on, 40 days). Until then the exact email
+waits in KV (`cost-alert-pending/...`, 2 days) and the operations job, which
+runs every 5 minutes, sends it again after 5, 15 and 30 minutes, then 1, 2, 4, 6
+and 8 hours: 9 tries in about 22 hours, so a used-up daily allowance is
+outlasted. The email's idempotency key and unchanged text make the provider
+deliver it once even when several server copies send it or an answer was lost.
+The log line `ALERT cost alert email given up` means all 9 tries failed. When
+one arrives: emails past 100 fail until the allowance resets (sign-in links and
+receipts included), so hold any bulk sending and consider the Resend Pro plan.
+At 25,000 photo transformations the small phone copies stop until the 1st (UTC):
+new photos still upload, load slower on phones, and each is still billed. Raise
+`IMAGES_MONTHLY_BUDGET` to go further.
 
 Photo uploads fail with `images_allowance_exhausted` only if Cloudflare refuses
 more transformations (error 9422), which happens past 5,000 when the Images plan
@@ -1849,6 +1921,7 @@ one transformation each and stop too: members are told that photos are paused
    | Payment check     | `HEARTBEAT_URL_PAYMENT_CLEANUP`   | Worker secret, `--config wrangler.payment-cleanup.toml`   | 10 minutes  | 30 minutes |
    | Retention cleanup | `HEARTBEAT_URL_RETENTION_CLEANUP` | Worker secret, `--config wrangler.retention-cleanup.toml` | 1 hour      | 30 minutes |
    | Video copies      | `HEARTBEAT_URL_VIDEO_COPIES`      | Worker secret, `--config wrangler.video-copies.toml`      | 1 minute    | 20 minutes |
+   | Video queue       | `HEARTBEAT_URL_VIDEO_QUEUE`       | Worker secret, `--config wrangler.video-copies.toml`      | 5 minutes   | 15 minutes |
    | Database backup   | `HEARTBEAT_URL_DATABASE_BACKUP`   | GitHub repository secret                                  | twice a day | 6 hours    |
 
    Set a Worker secret in the Cloudflare dashboard (Workers & Pages, the Worker,
@@ -1859,6 +1932,14 @@ one transformation each and stop too: members are told that photos are paused
    that are not in the deploy's secrets file. The Worker code that reads these
    must already be deployed; until a URL is set no heartbeat is sent, and a
    check that has never been pinged stays "new" and never alerts.
+
+   **Video copies and Video queue answer different questions.** The first says
+   the job runs; it stays healthy while every video fails. The second is sent
+   only after a check that found the queue healthy: no video late and none given
+   up in the last 24 hours. Healthchecks.io sends its own email, so it also
+   arrives when the site's email provider is down or its daily allowance is used
+   up. After one video gives up, this check reports "down" once and "up" a day
+   later.
 
 3. **Two alert contacts.** Add the second person's email to both services
    (Healthchecks.io: an Email integration with "down" and "up" ticked, which
@@ -1919,6 +2000,9 @@ replies to the other ("I have it") so the work is not done twice.
   means the cron trigger stopped: check the Worker's Triggers tab. For the
   backup, open the failed Database Backup run in GitHub Actions. The "up" email
   says when pings came back.
+- **Video queue missing (Healthchecks.io):** videos wait too long or gave up, or
+  the queue could not be read. Follow
+  [Videos waiting or failed](#videos-waiting-or-failed).
 - **Lost-email alert:** check the email provider's status page and sending
   limits, then the stuck emails on the staff operations page (or the read-only
   query under "Where lost emails stay"). Those emails are not retried

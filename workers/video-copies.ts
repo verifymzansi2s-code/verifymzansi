@@ -41,12 +41,16 @@
 // month (uploads are not affected; videos wait
 // un-copied, and converted ones wait in review) and one
 // `ALERT video copies budget reached` line is logged that month.
-// The health alert, checked every 15 minutes, says when videos wait too long.
+// Staff are emailed at 80% of the budget and when it is used up (asked hourly).
+// The queue is checked every 5 minutes: staff are emailed when videos wait too
+// long, and a second heartbeat is sent only while the queue is healthy.
 //
 // This Worker holds only its own job credential (VIDEO_COPIES_SECRET), which
 // the app accepts on the video copies routes only: no database or storage
-// credentials, plus its optional heartbeat URL (HEARTBEAT_URL_VIDEO_COPIES,
-// pinged after each successful scheduled run). The container has no internet
+// credentials, plus its two optional heartbeat URLs: HEARTBEAT_URL_VIDEO_COPIES
+// (after each successful scheduled run: the job runs) and
+// HEARTBEAT_URL_VIDEO_QUEUE (after a check that found the queue healthy: videos
+// are really being made; it depends on neither the job's success nor our email). The container has no internet
 // access; the Worker streams each file into it from the app.
 import { runAuthorizedWorkerTrigger } from "./manual-trigger";
 import { sendHeartbeat } from "./heartbeat";
@@ -82,6 +86,7 @@ type Env = {
   VIDEO_COPIES_SECRET: string;
   VIDEO_COPIER: CopierNamespace;
   HEARTBEAT_URL_VIDEO_COPIES?: string;
+  HEARTBEAT_URL_VIDEO_QUEUE?: string;
 };
 
 const PORT = 8080;
@@ -422,23 +427,55 @@ async function copyVideo(env: Env, copier: CopierStub, job: Job) {
 }
 
 /**
- * Every 15 minutes, before anything else: the app checks how many posted videos
- * wait too long for copies (held ones 15 minutes, others an hour) and logs an
- * ALERT when any do.
+ * Every 5 minutes, before anything else: the app checks how many posted videos
+ * wait too long for copies (held ones 15 minutes, others an hour) or gave up,
+ * and alerts staff when any do. True when it answered that the queue is healthy.
  */
-async function checkHealth(env: Env, scheduledTime: number) {
-  if (new Date(scheduledTime).getUTCMinutes() % 15 !== 0) return;
+async function checkHealth(env: Env, scheduledTime: number): Promise<boolean> {
+  if (new Date(scheduledTime).getUTCMinutes() % 5 !== 0) return false;
   try {
     const answered = await appRequest(env, APP_PATH, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "health" }),
     });
-    await answered.body?.cancel();
-    if (!answered.ok)
+    if (!answered.ok) {
+      await answered.body?.cancel();
       console.error("ALERT video copies health check refused", { status: answered.status });
+      return false;
+    }
+    const { health } = (await answered.json()) as { health?: { healthy?: unknown } | null };
+    return health?.healthy === true;
   } catch (error) {
     console.error("ALERT video copies health check failed", { error: String(error) });
+    return false;
+  }
+}
+
+/**
+ * Once an hour: has the app warn staff once 80% of the month's container time
+ * is used. A failure is only logged: the budget itself holds without it.
+ */
+async function reportBudget(env: Env, copier: CopierStub, scheduledTime: number) {
+  if (new Date(scheduledTime).getUTCMinutes() !== 0) return;
+  try {
+    const answer = await copier.fetch("http://copier/budget");
+    const { open, seconds } = (await answer.json()) as { open: boolean; seconds: number };
+    if (open && seconds < 0.8 * BUDGET_SECONDS) return;
+    const told = await appRequest(env, APP_PATH, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "budget",
+        // No whole run fits any more: used up, whatever is left of the last one.
+        usedSeconds: open ? seconds : Math.max(seconds, BUDGET_SECONDS),
+        budgetSeconds: BUDGET_SECONDS,
+      }),
+    });
+    await told.body?.cancel();
+    if (!told.ok) console.error("Video budget report refused", { status: told.status });
+  } catch (error) {
+    console.error("Video budget report failed", { error: String(error) });
   }
 }
 
@@ -476,10 +513,13 @@ async function budgetOpen(copier: CopierStub): Promise<boolean> {
  * answers no job while another video's claim is live: it is the only lock.
  * No video is claimed once this month's budget is used up.
  */
-async function run(env: Env, scheduledTime: number) {
-  await checkHealth(env, scheduledTime);
+async function run(env: Env, scheduledTime: number, manual: boolean) {
+  // Sent at once: the copy that follows may take the whole run.
+  if ((await checkHealth(env, scheduledTime)) && !manual)
+    await sendHeartbeat("video-queue", env.HEARTBEAT_URL_VIDEO_QUEUE);
   await moveWithheld(env);
   const copier = env.VIDEO_COPIER.getByName("copier-0");
+  await reportBudget(env, copier, scheduledTime);
   const month = thisMonth();
   const skippedPreBudgetCheck =
     idleOpenBudget !== null &&
@@ -529,7 +569,7 @@ const worker: ScheduledWorker<Env> = {
     // Throws when the app cannot claim or finish, so Cloudflare marks the run
     // failed and no heartbeat is sent. Manual runs do not count as the
     // schedule firing.
-    await run(env, event.scheduledTime);
+    await run(env, event.scheduledTime, event.cron === "manual");
     if (event.cron !== "manual")
       await sendHeartbeat("video-copies", env.HEARTBEAT_URL_VIDEO_COPIES);
   },

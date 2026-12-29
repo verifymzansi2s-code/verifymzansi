@@ -32,6 +32,9 @@ create table private.media_objects (
   copy_given_back integer default 0 not null,
   withheld_at timestamp with time zone,
   withheld_move_until timestamp with time zone,
+  copy_waiting_since timestamp with time zone,
+  copy_claimed_at timestamp with time zone,
+  copy_held_run integer default 0 not null,
   constraint media_objects_check CHECK (kind = 'image'::text AND declared_bytes <= 5242880 OR kind = 'video'::text AND declared_bytes <= 52428800),
   constraint media_objects_check1 CHECK (state <> 'ready'::text OR sha256 IS NOT NULL AND size_bytes IS NOT NULL AND size_bytes <= declared_bytes AND mime IS NOT NULL),
   constraint media_objects_check2 CHECK ((state = 'deleted'::text) = (deleted_at IS NOT NULL)),
@@ -53,12 +56,13 @@ create table private.media_objects (
 );
 alter table private.media_objects owner to postgres;
 alter table private.media_objects enable row level security;
-CREATE INDEX media_objects_copied_idx ON private.media_objects USING btree (copied_at DESC) WHERE ((kind = 'video'::text) AND (copied_at IS NOT NULL));
 CREATE INDEX media_objects_copy_claim_idx ON private.media_objects USING btree (copy_lease_until) WHERE (copy_token IS NOT NULL);
+CREATE INDEX media_objects_copy_claimed_idx ON private.media_objects USING btree (copy_claimed_at DESC) WHERE ((kind = 'video'::text) AND (copy_claimed_at IS NOT NULL));
 CREATE INDEX media_objects_copy_due_idx ON private.media_objects USING btree (created_at DESC) WHERE ((kind = 'video'::text) AND (state = 'ready'::text) AND (copied_at IS NULL));
 CREATE INDEX media_objects_owner_id_idx ON private.media_objects USING btree (owner_id);
 CREATE INDEX media_objects_owner_idx ON private.media_objects USING btree (owner_id) WHERE (state = ANY (ARRAY['intent'::text, 'ready'::text]));
 CREATE INDEX media_objects_ready_video_idx ON private.media_objects USING btree (id) WHERE ((kind = 'video'::text) AND (state = 'ready'::text));
 CREATE UNIQUE INDEX media_objects_upload_digest_idx ON private.media_objects USING btree (owner_id, upload_digest) WHERE ((upload_digest IS NOT NULL) AND (state = ANY (ARRAY['intent'::text, 'ready'::text])));
 CREATE TRIGGER media_object_transition BEFORE UPDATE ON private.media_objects FOR EACH ROW EXECUTE FUNCTION internal.media_object_transition_guard();
+CREATE TRIGGER media_object_video_restored BEFORE UPDATE OF withheld_at, withheld_move_until ON private.media_objects FOR EACH ROW WHEN (new.kind = 'video'::text AND new.copied_at IS NULL AND new.withheld_at IS NULL AND new.withheld_move_until IS NULL AND (old.withheld_at IS NOT NULL OR old.withheld_move_until IS NOT NULL)) EXECUTE FUNCTION internal.video_copy_wait_starts();
 revoke all on private.media_objects from public;

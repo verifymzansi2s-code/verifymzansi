@@ -7,6 +7,7 @@ import {
   claimVideoCopyJobs,
   finishVideoCopies,
   moveWithheldVideos,
+  noteVideoBudget,
   openVideoCopySource,
   storeVideoCopy,
   storeVideoCover,
@@ -29,8 +30,11 @@ const log = createLogger("VideoCopiesRoute");
  * Worker (workers/video-copies.ts) with its own secret, VIDEO_COPIES_SECRET
  * (no other job's secret is accepted here; without it every call is refused):
  * - POST {"action":"claim","limit":1}: a video to copy;
- * - POST {"action":"health"}: the copies health count, with an ALERT log line
- *   when videos wait (the Worker asks every 15 minutes, first in its run);
+ * - POST {"action":"health"}: the state of the queue, with an ALERT log line
+ *   and a staff email when videos are late or gave up (the Worker asks every 5
+ *   minutes, first in its run, and pings its queue heartbeat when healthy);
+ * - POST {"action":"budget","usedSeconds":...,"budgetSeconds":...}: the staff
+ *   email when most of the month's container time is used (hourly, from 80%);
  * - POST {"action":"moves"}: moves the videos of taken-down posts to the
  *   private bucket, and back once their hold is released (each run, before
  *   the claim);
@@ -54,6 +58,11 @@ const command = z.discriminatedUnion("action", [
     limit: z.number().int().min(1).max(VIDEO_COPY_JOBS_PER_RUN),
   }),
   z.strictObject({ action: z.literal("health") }),
+  z.strictObject({
+    action: z.literal("budget"),
+    usedSeconds: z.number().nonnegative(),
+    budgetSeconds: z.number().positive(),
+  }),
   z.strictObject({ action: z.literal("moves") }),
   z.strictObject({ action: z.literal("cover"), objectId: z.uuid(), claimToken: z.uuid() }),
   z.strictObject({
@@ -125,6 +134,8 @@ export async function POST(request: Request) {
     if (input.action === "claim")
       return reply({ jobs: await claimVideoCopyJobs(service, input.limit) });
     if (input.action === "health") return reply({ health: await checkVideoCopiesHealth(service) });
+    if (input.action === "budget")
+      return reply({ alerted: await noteVideoBudget(input.usedSeconds, input.budgetSeconds) });
     if (input.action === "moves") return reply({ moved: await moveWithheldVideos(service) });
     if (input.action === "cover") {
       const needed = await videoCoverNeeded(service, input);

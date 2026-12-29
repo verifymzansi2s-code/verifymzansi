@@ -35,7 +35,7 @@ begin
       -- Try later: 5 minutes, so other videos get their turn and an outage of
       -- the copier uses up the 12 returns in an hour, however often it runs.
       copy_lease_until = case when later then statement_timestamp() + interval '5 minutes'
-        when copy_attempt >= 3 then null
+        when copy_attempt >= 3 then statement_timestamp()
         else statement_timestamp() + case when copy_attempt >= 2 then interval '2 hours'
           else interval '30 minutes' end end,
       copy_attempt = case when later then greatest(copy_attempt - 1, 0) else copy_attempt end,

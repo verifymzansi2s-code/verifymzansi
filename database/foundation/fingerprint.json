@@ -34,8 +34,7 @@
       "triggers": "debc4ca1110d7fe2a4f6091baff57027"
     },
     "pendingApplication": [
-      "20261228020000_owner_reads_set_based_slots.sql",
-      "20261228021000_public_browse_and_showroom_scaling.sql"
+      "20261228211500_video_queue_order.sql"
     ]
   },
   "knownDifferences": [
@@ -50,8 +49,8 @@
       "fingerprint": "5e5623672e80b927048d8553487d5442"
     },
     "columns": {
-      "items": 1711,
-      "fingerprint": "8f67740adeb0d0c6441bec0aeb7d04d0"
+      "items": 1714,
+      "fingerprint": "7a6253de2bc712d4ffdff2ce41ae2339"
     },
     "constraints": {
       "items": 1479,
@@ -62,20 +61,20 @@
       "fingerprint": "821f7d069c595c075754fad9309136ac"
     },
     "function_bodies": {
-      "items": 1370,
-      "fingerprint": "2aab85c9508a256b2e0ac98d953f156c"
+      "items": 1373,
+      "fingerprint": "0e0fba98896a606b97442029e5158165"
     },
     "function_grants": {
-      "items": 982,
-      "fingerprint": "51c89a06fffd82c9d59c5409d4595707"
+      "items": 984,
+      "fingerprint": "b1620e11f1395cc368ffa6f4167e5167"
     },
     "function_metadata": {
-      "items": 1370,
-      "fingerprint": "52009a25c5a44e87978e032139d059f9"
+      "items": 1373,
+      "fingerprint": "6c6f41268eef6d3b838ee0e1f4f5d46c"
     },
     "indexes": {
       "items": 694,
-      "fingerprint": "47e0e8d652042d4f6b9908c23dc9b56b"
+      "fingerprint": "db27bc954decb07494d595f6efc63957"
     },
     "policies": {
       "items": 4,
@@ -90,8 +89,8 @@
       "fingerprint": "a68294e7a9bcf7c20492a72f7c724252"
     },
     "triggers": {
-      "items": 174,
-      "fingerprint": "debc4ca1110d7fe2a4f6091baff57027"
+      "items": 176,
+      "fingerprint": "87c71168281cb8f668cd1ac9f540bd37"
     }
   }
 }

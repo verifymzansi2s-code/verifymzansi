@@ -34,6 +34,15 @@ function heartbeatSecret(workerName) {
     .toUpperCase()}`;
 }
 
+// The run heartbeat stays healthy while videos fail, so the video job has a
+// second one that follows the queue itself.
+test("the video job also reports a healthy queue", () => {
+  assert.match(
+    readFileSync("workers/video-copies.ts", "utf8"),
+    /checkHealth\([^;]*\) && !manual\)\s*await sendHeartbeat\("video-queue", env\.HEARTBEAT_URL_VIDEO_QUEUE\);/
+  );
+});
+
 const withoutComments = (source) =>
   source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 
