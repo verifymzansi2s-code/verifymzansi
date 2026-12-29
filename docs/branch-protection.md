@@ -18,6 +18,7 @@ pull request whose required checks pass.
 | 2026-11-11 | Ruleset file adds `e2e-foundation` (it had passed on 11 consecutive `main` runs). Not enforced until the owner applies it, after the release-gate change is on `main`.                                                                                                                                                                            |
 | 2026-11-11 | Stub browser suite retired (owner decision): the ruleset file removes `e2e-full-matrix (chromium)`, `e2e-full-matrix (firefox)`, `e2e-full-matrix (mobile-chrome)` and `Browser test build`; `e2e-foundation` stays required. The owner edits the live ruleset just before that pull request merges (see "Switching the required browser check"). |
 | 2026-12-02 | Ruleset file drops `foundation-native`: the old-baseline native suite and its workflow are retired; the database behaviour suites behind `foundation-sql-lint` are the proof. Not enforced until the owner applies it to the live ruleset.                                                                                                        |
+| 2026-12-29 | The repository moved to `verifymzansi2s-code/verifymzansi`. The reviewed file was applied there as ruleset "Protect main" (id 30820760), and `pnpm check:branch-ruleset -- --live` reports a match. The older ids above belong to the previous repository.                                                                                        |
 
 Update this table when GitHub's enforced ruleset changes. Verify at any time,
 read-only:
@@ -213,7 +214,7 @@ use **New ruleset → Import a ruleset** with that file. Save.
 **GitHub CLI** (updates the existing ruleset in place):
 
 ```bash
-gh api -X PUT repos/verifymzansi-VM/verifymzansi-VM/rulesets/24360296 --input .github/rulesets/protect-main.json
+gh api -X PUT repos/verifymzansi2s-code/verifymzansi/rulesets/30820760 --input .github/rulesets/protect-main.json
 ```
 
 Optional: Settings → General → "Allow auto-merge" lets a pull request merge
