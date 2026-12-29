@@ -1,6 +1,7 @@
 /** @vitest-environment node */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  noteVideoBudget,
   openVideoCopySource,
   storeVideoCopy,
   storeVideoCover,
@@ -9,13 +10,14 @@ import {
   reserveIsolateUploadBytes,
   resetIsolateVideoUploadBudgetForTests,
 } from "@/lib/media/isolate-upload-budget";
-import { GET, PUT } from "./route";
+import { GET, POST, PUT } from "./route";
 
 vi.mock("@/lib/foundation/service-api", () => ({
   createFoundationServiceApi: () => ({ marker: "service" }),
 }));
 vi.mock("@/lib/foundation/video-copy-jobs", async (original) => ({
   ...(await original<Record<string, unknown>>()),
+  noteVideoBudget: vi.fn(async () => true),
   openVideoCopySource: vi.fn(),
   storeVideoCopy: vi.fn(),
   storeVideoCover: vi.fn(),
@@ -46,6 +48,34 @@ beforeEach(() => {
 afterEach(() => {
   resetIsolateVideoUploadBudgetForTests();
   vi.unstubAllEnvs();
+});
+
+describe("/api/internal/video-copies budget report", () => {
+  const report = (body: Record<string, unknown>) =>
+    POST(
+      new Request("https://verifymzansi.com/api/internal/video-copies", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${SECRET}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "budget",
+          usedSeconds: 550_000,
+          budgetSeconds: 555_555,
+          ...body,
+        }),
+      })
+    );
+
+  it("passes on whether the processor stopped, and refuses a report that does not say", async () => {
+    for (const stopped of [false, true]) {
+      expect((await report({ stopped })).status).toBe(200);
+      expect(noteVideoBudget).toHaveBeenLastCalledWith(
+        expect.objectContaining({ usedSeconds: 550_000, budgetSeconds: 555_555, stopped })
+      );
+    }
+    vi.mocked(noteVideoBudget).mockClear();
+    expect((await report({})).status).toBe(400);
+    expect(noteVideoBudget).not.toHaveBeenCalled();
+  });
 });
 
 describe("/api/internal/video-copies claim token header & isolate budget", () => {

@@ -322,6 +322,7 @@ the owner has not decided yet; the proposal is the engineers' suggestion.
 | 1075. Post pages: the desktop picture while loading (the group 1075 part of rows elsewhere) | keep; awaiting owner | Nothing looks different; phones no longer hold a picture element the page rules block. |
 | 1076. Uploads: say when the phone has no signal (the group 1076 part of rows elsewhere) | keep; awaiting owner | While photos or a video are being sent and the signal is lost, the progress list says: No signal. The upload carries on when it returns. |
 | 1077. Sheets: open and close without restyling the page (the group 1077 part of rows elsewhere) | keep; awaiting owner | Nothing looks different; the filters open and close sooner. |
+| 1078. Cloudflare's own storage size on the admin home (the group 1078 part of rows elsewhere) | keep; awaiting owner | Admin home (admins only), Database card: one more line, 'All files, measured by Cloudflare', with the size and its day, or 'Not connected' when the measuring is not set up. |
 
 Questions for the owner:
 
@@ -5761,8 +5762,8 @@ Decision: approved by owner 2026-12-01 (plan B3).
 | `src/components/admin/area-overview-stats.tsx` | wording-behaviour | Group 966: A tile with a link opens it (finding 274: 'Urgent reports over 4 hours' opens Reports). Group 1070: menu names match page names, text is at least 12px, grids fill their rows, sentence case, dark colours. | Area pages: the urgent reports tile is a link. Group 1070: Staff pages: matching titles and breadcrumbs, larger small text, tidier cards. | keep | approved by owner 2026-12-01 (plan B3); group 1070 part approved by owner 2026-12-26 ("I approve it. Make sure all the changes go online") | 2026-12-01 | 2502a538a17d |
 | `src/components/admin/queue-toolbar.tsx` | helper | Group 966: The shared queue toolbar (owner cut 3): search, 'waiting over 1 day / 3 days', oldest first, 'Showing the first N' when a queue is capped; filters rows already loaded. Group 1053: the wait filter is marked as kept by a refresh. | Queues: the same search box and wait filter on every queue. Group 1053: Nothing. | keep | approved by owner 2026-12-01 (plan B3); group 1053 part awaiting owner | 2026-12-23 | 4224e513633f |
 | `src/components/admin/queue-toolbar.test.tsx` | test | Group 966: Queue toolbar: search, wait filter, oldest first. | Nothing (not part of a page) | keep | approved by owner 2026-12-01 (plan B3) | 2026-12-01 | 0dbdf8965096 |
-| `src/components/admin/home/site-health.tsx` | wording-behaviour | Group 966: Website health on the admin home (owner decisions O1, O2; cuts 10, 11): traffic and errors from Cloudflare (CF_ANALYTICS_API_TOKEN), database size and storage against the plan limits, email waiting and stuck from our send list, and each service against our allowance list. 'Not connected' / 'Could not load', never zero. Fix round: no change on screen (an unused export removed). Group 1054: shares one operations read with the rest of the home. | Admin home (admins): four cards: Traffic and errors, Database, Email, This month's costs. | keep | approved by owner 2026-12-01 (plan B3); group 1054 part awaiting owner | 2026-12-23 | e1c5cd429fd0 |
-| `src/components/admin/home/site-health.test.tsx` | test | Group 966: Website health cards: not connected, could not load, figures. | Nothing (not part of a page) | keep | approved by owner 2026-12-01 (plan B3) | 2026-12-01 | 6954b2f313ce |
+| `src/components/admin/home/site-health.tsx` | wording-behaviour | Group 966: Website health on the admin home (owner decisions O1, O2; cuts 10, 11): traffic and errors from Cloudflare (CF_ANALYTICS_API_TOKEN), database size and storage against the plan limits, email waiting and stuck from our send list, and each service against our allowance list. 'Not connected' / 'Could not load', never zero. Fix round: no change on screen (an unused export removed). Group 1054: shares one operations read with the rest of the home. Group 1078: the Database card shows the last complete storage size Cloudflare measured. | Admin home (admins): four cards: Traffic and errors, Database, Email, This month's costs. The Database card has a third line: 'All files, measured by Cloudflare'. | keep | approved by owner 2026-12-01 (plan B3); group 1054 and 1078 parts awaiting owner | 2026-12-29 | 1d571c7d63f3 |
+| `src/components/admin/home/site-health.test.tsx` | test | Group 966: Website health cards: not connected, could not load, figures. Group 1078: the measured storage size. | Nothing (not part of a page) | keep | approved by owner 2026-12-01 (plan B3); group 1078 part awaiting owner | 2026-12-29 | dd37ac8ca362 |
 | `src/components/admin/activity-feed.test.tsx` | test | Group 966: Activity feed names and titles; linked tile. Group 1070: tests follow the interface review. | Nothing (not part of a page) | keep | approved by owner 2026-12-01 (plan B3); group 1070 part approved by owner 2026-12-26 ("I approve it. Make sure all the changes go online") | 2026-12-01 | e5d059b328af |
 
 ### 967. Video plan phase 3: light copies and the HD choice
@@ -7322,6 +7323,9 @@ Engineering review 2026-12-29. The group 1076 changes to existing files are reco
 ### 1077. Sheets: open and close without restyling the page
 
 Engineering review 2026-12-29. The group 1077 changes to existing files are recorded in their rows.
+### 1078. Cloudflare's own storage size on the admin home
+
+Pre-launch review 2026-12-29. The group 1078 changes to existing files are recorded in their rows.
 
 <!-- frontend-ledger:end -->
 

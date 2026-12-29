@@ -351,17 +351,20 @@ export async function noteVideosBehind(
 }
 
 /** The video processor's own monthly time (workers/video-copies.ts): one alert
- * at 80%, one when no new video starts any more. True when this call raised one. */
+ * at 80%, one when it starts no new video any more. `stopped` is the processor's
+ * own answer: it stops a little before 100%, but never at a fixed percentage.
+ * True when this call raised one. */
 export async function noteVideoBudget(
-  usedSeconds: number,
-  budgetSeconds: number,
+  {
+    usedSeconds,
+    budgetSeconds,
+    stopped,
+  }: { usedSeconds: number; budgetSeconds: number; stopped: boolean },
   now: Date,
   send: SendStaffEmail
 ): Promise<boolean> {
   const percent = Math.floor((usedSeconds / budgetSeconds) * 100);
-  if (!(percent >= 80)) return false;
-  // The processor starts no new video a little before 100%: a whole run must fit.
-  const stopped = percent >= 99;
+  if (!stopped && !(percent >= 80)) return false;
   return raiseOnce(
     {
       key: `cost-alert/video-budget-${stopped ? "used" : "80"}/${now.toISOString().slice(0, 7)}`,
@@ -372,7 +375,7 @@ export async function noteVideoBudget(
         ? "Monthly video processing time used up"
         : "Video processing time running low",
       intro: stopped
-        ? "The video processor has used the month's own limit, so no new video is processed until the 1st (UTC). Uploads still work; posts held for their video cannot be approved meanwhile."
+        ? "A whole new video no longer fits inside the month's own limit, so none is processed until the 1st (UTC). Uploads still work; posts held for their video cannot be approved meanwhile."
         : "When the month's own limit is reached no new video is processed until the 1st (UTC). Uploads still work; posts held for their video could then not be approved.",
       used: `${percent}% (${Math.round(usedSeconds / 3600)} of ${Math.round(budgetSeconds / 3600)} hours)`,
       closing: "See docs/RUNBOOK.md, Videos waiting or failed.",
@@ -387,6 +390,8 @@ export async function noteVideoBudget(
 export async function noteStorageSize(
   storage: {
     gigabytes: number;
+    /** Some buckets could not be read: it is more than this. */
+    atLeast?: boolean;
     forecast: { bytesPerDay: number; days: number; fullOn: string | null } | null;
   },
   now: Date,
@@ -395,7 +400,7 @@ export async function noteStorageSize(
   const { gigabytes, forecast } = storage;
   const passed = STORAGE_ALERTS_AT_GB.filter((at) => gigabytes >= at).at(-1);
   if (!passed) return false;
-  const size = gigabytes.toFixed(1);
+  const size = `${storage.atLeast ? "at least " : ""}${gigabytes.toFixed(1)}`;
   const cost = Math.max(0, gigabytes - 10) * 0.015;
   return raiseOnce(
     {
@@ -414,9 +419,11 @@ export async function noteStorageSize(
   );
 }
 
-/** The storage size could not be read for 3 days: its alerts would stay silent. */
+/** The storage size could not be read, or not completely, for 3 days: its alerts
+ * would stay silent. `incomplete` says what the answer lacked. */
 export async function noteStorageUnread(
   days: number,
+  incomplete: string | null,
   now: Date,
   send: SendStaffEmail
 ): Promise<boolean> {
@@ -426,8 +433,15 @@ export async function noteStorageUnread(
       key: `cost-alert/storage-unread/${now.toISOString().slice(0, 7)}`,
       subject: "VerifyMzansi: file storage is no longer measured",
       title: "File storage could not be measured for 3 days",
-      intro:
-        "Cloudflare did not answer the daily question about how much storage is used, so the 5, 7 and 9 GB warnings would not arrive. The usual cause is an expired or changed analytics token.",
+      intro: `${
+        incomplete
+          ? `Cloudflare's daily answer about how much storage is used is not complete (${incomplete}), so the total is unknown`
+          : "Cloudflare did not answer the daily question about how much storage is used"
+      }, so the 5, 7 and 9 GB warnings may not arrive. ${
+        incomplete
+          ? "If you deleted that storage bucket, nothing needs doing: it is left out a week after it was last seen."
+          : "The usual cause is an expired or changed analytics token."
+      }`,
       used: "unknown",
     },
     now,

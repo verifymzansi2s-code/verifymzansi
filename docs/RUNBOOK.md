@@ -1885,13 +1885,22 @@ support address, one `ALERT` log line and one Sentry warning:
 - **File storage passed 5, 7 or 9 GB** (Cloudflare R2: 10 GB are free, then
   about US$0.015 per GB a month). Measured once a day by the operations job
   (`src/lib/monitoring/storage-watch.ts`) with the analytics token of owner step
-  6, added up over every bucket of the account. The email carries a forecast
-  from the last 30 days (`storage-watch/history` in KV) once there are 7. If the
-  size cannot be read for 3 days, one email says so. Without the token nothing
-  is measured.
-- **80% of the month's video processing time was used**, and once more when it
-  is used up (`cost-alert/video-budget-80/YYYY-MM`,
-  `cost-alert/video-budget-used/YYYY-MM`; the video copies Worker asks hourly).
+  6, added up over every bucket of the account. A total counts only when it is
+  complete: a size of the last 30 hours for the site's own two buckets and for
+  every other bucket seen in the last 7 days. Otherwise the last complete total
+  stays, the partial one is kept out of the forecast, and it asks again every
+  hour; a part that already passes a limit still sends that warning ("at
+  least"). The email carries a forecast from the last 30 days
+  (`storage-watch/history` in KV) once there are 7. If there is no complete
+  total for 3 days, one email says so and names the bucket. The admin home shows
+  the last complete total and its day; without the token nothing is measured and
+  it says "Not connected".
+- **80% of the month's video processing time was used**, and once more when no
+  new video starts any more (`cost-alert/video-budget-80/YYYY-MM`,
+  `cost-alert/video-budget-used/YYYY-MM`). The video copies Worker says so
+  itself, hourly: it stops when a whole new video no longer fits (from 553,515
+  of 555,555 seconds). Until then, 99% used is still open, and time only set
+  aside for a video being processed never sends the second email.
 
 Each alert is delivered once per day or month, and counts as sent only when the
 email provider accepted it: then it is remembered per server copy and in KV

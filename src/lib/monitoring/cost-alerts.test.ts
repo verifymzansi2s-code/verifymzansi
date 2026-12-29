@@ -158,13 +158,46 @@ describe("Free-plan cost alerts", () => {
     );
   });
 
-  it("warns at 80% of the month's video processing time, and once when it is used up", async () => {
-    expect(await noteVideoBudget(79, 100, day, mocks.send)).toBe(false);
-    expect(await noteVideoBudget(80, 100, day, mocks.send)).toBe(true);
-    expect(await noteVideoBudget(90, 100, day, mocks.send)).toBe(false);
-    expect(await noteVideoBudget(100, 100, day, mocks.send)).toBe(true);
-    expect(await noteVideoBudget(100, 100, day, mocks.send)).toBe(false);
-    expect(mocks.send).toHaveBeenCalledTimes(2);
+  describe("the month's video processing time", () => {
+    const note = (usedSeconds: number, stopped: boolean, at = day) =>
+      noteVideoBudget({ usedSeconds, budgetSeconds: 555_555, stopped }, at, mocks.send);
+    const sent = () => mocks.send.mock.calls.map(([email]) => email.idempotencyKey);
+    const [warned, ended] = [
+      "cost-alert/video-budget-80/2026-12",
+      "cost-alert/video-budget-used/2026-12",
+    ];
+
+    it("warns at 80%, says it stopped only when the processor did, each once a month", async () => {
+      expect(await note(444_443, false)).toBe(false);
+      expect(await note(444_444, false)).toBe(true);
+      // 99% and even 100% used while it still takes videos is no stop.
+      expect(await note(550_000, false)).toBe(false);
+      expect(await note(553_515, false)).toBe(false);
+      expect(await note(555_555, false)).toBe(false);
+      expect(sent()).toEqual([warned]);
+      expect(await note(553_516, true)).toBe(true);
+      expect(await note(553_516, true)).toBe(false);
+      expect(sent()).toEqual([warned, ended]);
+      expect(String(mocks.send.mock.calls[1]![0].subject)).toContain("stopped for this month");
+      // A new month (UTC) starts again.
+      const january = new Date("2027-01-01T00:00:00Z");
+      expect(await note(450_000, false, january)).toBe(true);
+      expect(await note(554_000, true, january)).toBe(true);
+      expect(sent().slice(2)).toEqual([
+        "cost-alert/video-budget-80/2027-01",
+        "cost-alert/video-budget-used/2027-01",
+      ]);
+    });
+
+    it("tries the stop email again until it is accepted, then never again", async () => {
+      mocks.send.mockResolvedValueOnce({ success: false, error: "daily quota" });
+      expect(await note(554_000, true)).toBe(true);
+      const later = new Date(day.getTime() + 6 * 60_000);
+      expect(await note(554_000, true, later)).toBe(true);
+      expect(await note(554_000, true, new Date(later.getTime() + 3_600_000))).toBe(false);
+      expect(sent()).toEqual([ended, ended]);
+      expect(mocks.send.mock.calls[1]).toEqual(mocks.send.mock.calls[0]);
+    });
   });
 
   it("still alerts once per copy without the shared memory, and never throws", async () => {

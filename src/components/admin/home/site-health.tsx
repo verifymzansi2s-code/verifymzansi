@@ -3,6 +3,7 @@ import { readFoundationStaffCosts } from "@/lib/foundation/staff-costs";
 import type { OperationsHealth } from "@/lib/foundation/operations-health";
 import { readOperationsHealth } from "@/lib/foundation/staff-waiting-reads";
 import { readCloudflareTraffic, type CloudflareTraffic } from "@/lib/monitoring/cloudflare";
+import { readStorageWatch, type StorageWatchState } from "@/lib/monitoring/storage-watch";
 import { formatCount, SectionHeading } from "./home-cards";
 
 /**
@@ -114,20 +115,33 @@ export function TrafficCard({ traffic }: { traffic: CloudflareTraffic }) {
   );
 }
 
-export function DatabaseCard({ costs }: { costs: Costs | null }) {
+/** "5.2 GB of 10 GB on 29 December", or why there is no size. */
+export function storageText(storage: StorageWatchState): string {
+  if (storage.status !== "ok") {
+    if (storage.status === "not_connected") return NOT_CONNECTED;
+    return storage.status === "error" ? COULD_NOT_LOAD : "Not measured yet";
+  }
+  const day = new Intl.DateTimeFormat("en-ZA", { day: "numeric", month: "long", timeZone: "UTC" });
+  return `${(storage.bytes / 1e9).toFixed(1)} GB of 10 GB on ${day.format(new Date(storage.day))}`;
+}
+
+export function DatabaseCard({
+  costs,
+  storage,
+}: {
+  costs: Costs | null;
+  storage: StorageWatchState;
+}) {
   const line = (metric: string) => costs?.lines.find((l) => l.metric === metric);
   return (
     <Card title="Database" source="Our own database, against the plan limits">
-      {!costs ? (
-        <Missing text={COULD_NOT_LOAD} />
-      ) : (
-        <Rows
-          rows={[
-            ["Database size", usageText(line("database_bytes"))],
-            ["Photos, videos and ID documents", usageText(line("object_storage_bytes"))],
-          ]}
-        />
-      )}
+      <Rows
+        rows={[
+          ["Database size", usageText(line("database_bytes"))],
+          ["Photos, videos and ID documents", usageText(line("object_storage_bytes"))],
+          ["All files, measured by Cloudflare", storageText(storage)],
+        ]}
+      />
     </Card>
   );
 }
@@ -179,11 +193,12 @@ export function CostsCard({ costs }: { costs: Costs | null }) {
 /** The four cards, each read on its own (admins only; the page decides). */
 export async function SiteHealth() {
   const { api } = await readFoundationServerSession();
-  const [traffic, costs, health] = await Promise.allSettled([
+  const [traffic, costs, health, storage] = await Promise.allSettled([
     readCloudflareTraffic(),
     readFoundationStaffCosts(api),
     // The same read as the figures above it on the home.
     readOperationsHealth(),
+    readStorageWatch(),
   ]);
   const costRead = costs.status === "fulfilled" ? costs.value : null;
   return (
@@ -198,7 +213,10 @@ export async function SiteHealth() {
         <TrafficCard
           traffic={traffic.status === "fulfilled" ? traffic.value : { status: "error" }}
         />
-        <DatabaseCard costs={costRead} />
+        <DatabaseCard
+          costs={costRead}
+          storage={storage.status === "fulfilled" ? storage.value : { status: "error" }}
+        />
         <EmailCard emails={health.status === "fulfilled" ? health.value.emails : null} />
         <CostsCard costs={costRead} />
       </div>

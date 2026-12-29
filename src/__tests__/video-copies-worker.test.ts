@@ -65,7 +65,7 @@ beforeEach(() => {
   movesAnswer = () => Response.json({ moved: 0 });
   coverAnswer = () => Response.json({ needed: false });
   finishAnswer = () => Response.json({ result: "recorded" });
-  budgetAnswer = () => Response.json({ open: true, seconds: 0 });
+  budgetAnswer = () => Response.json({ open: true, seconds: 0, usedSeconds: 0, stopped: false });
 });
 /** The copier calls that ran the container. */
 const conversions = () =>
@@ -377,23 +377,25 @@ describe("video budget report", () => {
   beforeEach(() => void (jobs = []));
 
   it("tells the app once an hour from 80% of the month's budget", async () => {
-    budgetAnswer = () => Response.json({ open: true, seconds: 400_000 });
+    const used = (usedSeconds: number, stopped = false) =>
+      Response.json({ open: !stopped, seconds: usedSeconds, usedSeconds, stopped });
+    budgetAnswer = () => used(400_000);
     await at(0);
     expect(reported()).toEqual([]);
-    budgetAnswer = () => Response.json({ open: true, seconds: 450_000 });
+    budgetAnswer = () => used(450_000);
     await at(0);
     await at(5);
     expect(reported()).toEqual([
-      { action: "budget", usedSeconds: 450_000, budgetSeconds: 555_555 },
+      { action: "budget", usedSeconds: 450_000, budgetSeconds: 555_555, stopped: false },
     ]);
-  });
-
-  it("reports a closed budget as used up", async () => {
-    budgetAnswer = () => Response.json({ open: false, seconds: 554_000 });
+    // 99% used and still taking videos: said as it is.
+    budgetAnswer = () => used(550_000);
     await at(0);
-    expect(reported()).toEqual([
-      { action: "budget", usedSeconds: 555_555, budgetSeconds: 555_555 },
-    ]);
+    expect(reported().at(-1)).toMatchObject({ usedSeconds: 550_000, stopped: false });
+    // Really closed: the measured time is passed on unchanged.
+    budgetAnswer = () => used(553_600, true);
+    await at(0);
+    expect(reported().at(-1)).toMatchObject({ usedSeconds: 553_600, stopped: true });
   });
 });
 
@@ -516,7 +518,8 @@ describe("video copies monthly budget", () => {
   });
 
   it("claims nothing and starts no container once the budget is used up", async () => {
-    budgetAnswer = () => Response.json({ open: false, seconds: 600_000 });
+    budgetAnswer = () =>
+      Response.json({ open: false, seconds: 600_000, usedSeconds: 600_000, stopped: true });
     await run();
     expect(actions()).toEqual(["moves"]);
     expect(conversions()).toEqual([]);
@@ -531,7 +534,7 @@ describe("video copies monthly budget", () => {
   it("closes when a whole video no longer fits below about $20, alerts once that month, and opens next month", async () => {
     const store = storage();
     const copier = new VideoCopier({ storage: store } as never);
-    expect(await (await ask(copier)).json()).toEqual({ open: true, seconds: 0 });
+    expect(await (await ask(copier)).json()).toMatchObject({ open: true, seconds: 0 });
     // $20 at $0.000036 a second: 555,555 seconds (about 154 hours).
     store.saved.set("usage", { month: "2026-12", seconds: 553_515, alerted: false });
     expect(await (await ask(copier)).json()).toMatchObject({ open: true });
@@ -544,7 +547,53 @@ describe("video copies monthly budget", () => {
     expect(alerts).toHaveLength(1);
     expect(alerts[0]![1]).toMatchObject({ month: "2026-12", budgetUsd: 20, estimatedUsd: 20 });
     vi.setSystemTime(Date.UTC(2027, 0, 1, 0, 1));
-    expect(await (await ask(copier)).json()).toEqual({ open: true, seconds: 0 });
+    const january = { open: true, seconds: 0, usedSeconds: 0, stopped: false };
+    expect(await (await ask(copier)).json()).toEqual(january);
+  });
+
+  it("time set aside for a running video is no stop: only a budget that stays closed is", async () => {
+    const store = storage();
+    let finish = () => {};
+    const container = {
+      running: true,
+      start: vi.fn(),
+      setInactivityTimeout: vi.fn(async () => {}),
+      getTcpPort: () => ({
+        fetch: (input: string) =>
+          String(input).endsWith("/health")
+            ? Promise.resolve(new Response("ok"))
+            : new Promise<Response>((done) => (finish = () => done(new Response("ok")))),
+      }),
+    };
+    const copier = new VideoCopier({ storage: store, container } as never);
+    const answer = async () => (await ask(copier)).json();
+    const logged = () =>
+      vi
+        .mocked(console.error)
+        .mock.calls.filter(([line]) => line === "ALERT video copies budget reached").length;
+    // The last video that fits (553,515 is the last count that opens).
+    store.saved.set("usage", { month: "2026-12", seconds: 553_000, alerted: false });
+    const last = convert(copier);
+    await vi.waitFor(() => expect(store.saved.get("usage")).toMatchObject({ seconds: 554_020 }));
+    vi.setSystemTime(start + minute);
+    // Closed for now, but 16 of its 17 minutes are only set aside.
+    expect(await answer()).toMatchObject({ open: false, usedSeconds: 553_060, stopped: false });
+    expect(logged()).toBe(0);
+    finish();
+    await last;
+    // It took 1 minute and 2 idle ones: another video fits again.
+    expect(await answer()).toMatchObject({ open: true, usedSeconds: 553_180, stopped: false });
+    vi.setSystemTime(start + 60 * minute);
+    const next = convert(copier);
+    await vi.waitFor(() => expect(store.saved.get("usage")).toMatchObject({ seconds: 554_200 }));
+    vi.setSystemTime(start + 70 * minute);
+    finish();
+    await next;
+    // Nothing is running and no whole video fits any more: now it has stopped.
+    const stopped = { open: false, usedSeconds: 553_900, stopped: true };
+    expect(await answer()).toMatchObject(stopped);
+    expect(await answer()).toMatchObject(stopped);
+    expect(logged()).toBe(1);
   });
 
   it("starts nothing that could pass the budget: the longest run must still fit", async () => {
