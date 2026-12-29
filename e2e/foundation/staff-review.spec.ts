@@ -14,6 +14,7 @@ import {
   takeSelfieForManualReview,
   withSyntheticCamera,
 } from "./support/synthetic-camera";
+import { expectKeyboardPanel } from "./support/keyboard-panel";
 import { isMultipartForm } from "./support/multipart";
 import { endedWithTest } from "./support/route-teardown";
 import {
@@ -887,6 +888,12 @@ test.describe("staff review with an authenticator", () => {
         staff.page,
         () => staff.reply("/api/admin/queue"),
         () => staff.sentTo("/api/admin/queue")
+      );
+      // The review panel with the keyboard alone (the other panels: side-panels-keyboard.spec.ts).
+      await expectKeyboardPanel(
+        staff.page,
+        staff.page.getByRole("button", { name: "Review", exact: true }).first(),
+        staff.page.getByRole("dialog")
       );
       const item = staff.page
         .locator("div")

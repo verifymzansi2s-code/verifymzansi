@@ -57,6 +57,7 @@ const DESKTOP_ONLY_SPECS = [
   "staff-payments.spec.ts",
   // Set their own computer and phone sizes.
   "staff-background-refresh.spec.ts",
+  "side-panels-keyboard.spec.ts",
   "staff-home-growth.spec.ts",
   // Desktop-only by design.
   "capture-handoff.spec.ts",
