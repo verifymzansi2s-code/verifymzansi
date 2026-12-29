@@ -1925,7 +1925,16 @@ the same warning.
 - **80 emails sent today** (Resend free plan: 100 a day). The count is the
   `x-resend-daily-quota` header Resend returns with every send on the free plan,
   so it is seen on the site's next send. No token is needed. On a paid Resend
-  plan the header is not sent and this alert stays silent.
+  plan the header is not sent and this alert stays silent. Account emails
+  (sign-up, new link, password) are not in this count: Supabase sends them
+  through Cloudflare.
+- **160 account emails sent today** (Cloudflare Email Sending: 200 a day,
+  `ACCOUNT_EMAILS_DAILY_LIMIT`), from Cloudflare's own count, checked once an
+  hour (`cost-alert/account-emails/YYYY-MM-DD`). Past 200 nobody new can confirm
+  an account until the next day (UTC): ask Cloudflare for a higher limit in
+  time, before a campaign.
+- **Many failures** (`cost-alert/failures/YYYY-MM-DD`): see "Failures people
+  meet" below.
 - **4,000 photo transformations this month** (5,000 are included, then US$0.50
   per 1,000), and once more at **20,000** (80% of the site's own monthly number,
   25,000: `IMAGES_MONTHLY_BUDGET` in `src/lib/monitoring/free-plan-limits.ts`).
@@ -1974,9 +1983,10 @@ and 8 hours: 9 tries in about 22 hours, so a used-up daily allowance is
 outlasted. The email's idempotency key and unchanged text make the provider
 deliver it once even when several server copies send it or an answer was lost.
 The log line `ALERT cost alert email given up` means all 9 tries failed. When
-one arrives: emails past 100 fail until the allowance resets (sign-in links and
-receipts included), so hold any bulk sending and consider the Resend Pro plan.
-At 25,000 photo transformations the small phone copies stop until the 1st (UTC):
+the Resend one arrives: receipts, notices and enquiry emails past 100 fail until
+the allowance resets (sign-up and password emails go through Cloudflare and
+still arrive), so hold any bulk sending and consider the Resend Pro plan. At
+25,000 photo transformations the small phone copies stop until the 1st (UTC):
 new photos still upload, load slower on phones, and each is still billed. Raise
 `IMAGES_MONTHLY_BUDGET` to go further.
 
@@ -1986,6 +1996,35 @@ is not a paid one. ID photos and selfies of the site's own identity check use
 one transformation each and stop too: members are told that photos are paused
 (429, never sent again by the page). Then switch on Cloudflare Images Paid
 (https://developers.cloudflare.com/images/pricing/).
+
+### Failures people meet
+
+The admin home card of that name shows, for the last 24 hours and 7 days, how
+many uploads, enquiries, videos and account emails failed, of how many. Staff
+get one email a day when at least 5 of a kind, and one in five or more, failed
+in 24 hours (`FAILURE_ALERT` in `src/lib/monitoring/free-plan-limits.ts`).
+
+- Uploads and enquiries: counted from the server's own answers (5xx is a
+  failure; a refusal, such as a wrong file or an old session, is counted apart
+  and never alerts). "No answer" comes from the phone: every try failed on the
+  way.
+- Videos: counted in the browser from the moment one is asked to play
+  (`src/lib/media/video-start-watch.ts`): started within 3 seconds, later, not
+  after 15, or failed; and once if it stopped to load again.
+- Account emails: Cloudflare's own delivery record.
+- Files that could not be deleted are on the staff operations page (Deletions).
+
+Where: Cloudflare Workers Analytics Engine, dataset `verifymzansi_outcomes`
+(binding `OUTCOMES` in `wrangler.toml`; created by the first count, kept 3
+months; 10 million counts a month are included). A count is a name and a number,
+with nothing about the person, post, page or address. A browser can send wrong
+numbers, so use them to notice trouble, never to decide about somebody. Read
+with `CF_ANALYTICS_API_TOKEN`; without it the card says "Not connected".
+
+What to do: uploads or enquiries failing: Workers Logs, filter `5xx` on
+`/api/media/upload` or `/api/contact`. Videos: open the newest video posts on a
+phone, then "Is video processing ready?". Emails: Cloudflare dashboard, Email
+Sending, Activity log.
 
 ### Owner steps (not done in code)
 

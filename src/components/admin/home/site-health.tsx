@@ -4,6 +4,13 @@ import type { OperationsHealth } from "@/lib/foundation/operations-health";
 import { readOperationsHealth } from "@/lib/foundation/staff-waiting-reads";
 import { readCloudflareTraffic, type CloudflareTraffic } from "@/lib/monitoring/cloudflare";
 import { readStorageWatch, type StorageWatchState } from "@/lib/monitoring/storage-watch";
+import {
+  readAccountEmails,
+  readOutcomes,
+  type AccountEmails,
+  type OutcomeCounts,
+  type Reading,
+} from "@/lib/monitoring/outcome-counts";
 import { readVideoReadiness, type VideoReadiness } from "@/lib/monitoring/video-readiness";
 import { formatCount, SectionHeading } from "./home-cards";
 
@@ -12,9 +19,9 @@ import { formatCount, SectionHeading } from "./home-cards";
  * 10, 11): traffic and errors from Cloudflare, the database and storage
  * against their plan limits and the services' allowances from our own
  * allowance list (api.staff_cost_overview), and email delivery from our own
- * send list (api.get_staff_operations_health), and whether video processing
- * runs this release (its Worker deploys apart from the website). No new tables, no stored
- * history. Each card stands alone: one that is not set up says "Not
+ * send list (api.get_staff_operations_health), whether video processing
+ * runs this release (its Worker deploys apart from the website), and what
+ * failed for people (lib/monitoring/outcome-counts.ts). No new tables. Each card stands alone: one that is not set up says "Not
  * connected", one that could not be read says "Could not load", never zero
  * or "All clear".
  */
@@ -163,6 +170,55 @@ export function DatabaseCard({
   );
 }
 
+/** Uploads, enquiries, videos and account emails that failed, of how many. */
+export function FailuresCard({
+  outcomes,
+  emails,
+}: {
+  outcomes: Reading<OutcomeCounts>;
+  emails: Reading<AccountEmails>;
+}) {
+  const text = <T,>(reading: Reading<{ day: T; week: T }>, of: (counts: T) => [number, number]) => {
+    if (reading.status !== "ok")
+      return reading.status === "not_connected" ? NOT_CONNECTED : COULD_NOT_LOAD;
+    return [reading.value.day, reading.value.week]
+      .map(of)
+      .map(([failed, all]) => `${formatCount(failed)} of ${formatCount(all)}`)
+      .join(" · ");
+  };
+  return (
+    <Card title="Failures people meet" source="Our own counts and Cloudflare, last day · 7 days">
+      <Rows
+        rows={[
+          [
+            "Uploads that failed",
+            text(outcomes, (n) => {
+              const failed = n.upload_failed + n.upload_no_answer;
+              return [failed, failed + n.upload_ok];
+            }),
+          ],
+          [
+            "Enquiries that failed",
+            text(outcomes, (n) => [n.enquiry_failed, n.enquiry_failed + n.enquiry_ok]),
+          ],
+          [
+            "Videos that did not start",
+            text(outcomes, (n) => {
+              const failed = n.video_failed + n.video_not_started;
+              return [failed, failed + n.video_started + n.video_slow];
+            }),
+          ],
+          [
+            "Videos that started late or stopped to load",
+            text(outcomes, (n) => [n.video_slow + n.video_stalled, n.video_started + n.video_slow]),
+          ],
+          ["Sign-up and password emails not delivered", text(emails, (n) => [n.failed, n.sent])],
+        ]}
+      />
+    </Card>
+  );
+}
+
 /** What staff may rely on: never "ready" from the website's own health. */
 function videoText(video: VideoReadiness): [state: string, meaning: string] {
   switch (video.status) {
@@ -249,14 +305,17 @@ export function CostsCard({ costs }: { costs: Costs | null }) {
 /** The cards, each read on its own (admins only; the page decides). */
 export async function SiteHealth() {
   const { api } = await readFoundationServerSession();
-  const [traffic, costs, health, storage, video] = await Promise.allSettled([
-    readCloudflareTraffic(),
-    readFoundationStaffCosts(api),
-    // The same read as the figures above it on the home.
-    readOperationsHealth(),
-    readStorageWatch(),
-    readVideoReadiness(),
-  ]);
+  const [traffic, costs, health, storage, video, outcomes, accountEmails] =
+    await Promise.allSettled([
+      readCloudflareTraffic(),
+      readFoundationStaffCosts(api),
+      // The same read as the figures above it on the home.
+      readOperationsHealth(),
+      readStorageWatch(),
+      readVideoReadiness(),
+      readOutcomes(),
+      readAccountEmails(),
+    ]);
   const costRead = costs.status === "fulfilled" ? costs.value : null;
   return (
     <section className="space-y-3" aria-labelledby="home-site-health">
@@ -276,6 +335,10 @@ export async function SiteHealth() {
         />
         <EmailCard emails={health.status === "fulfilled" ? health.value.emails : null} />
         <VideoCard video={video.status === "fulfilled" ? video.value : { status: "unknown" }} />
+        <FailuresCard
+          outcomes={outcomes.status === "fulfilled" ? outcomes.value : { status: "error" }}
+          emails={accountEmails.status === "fulfilled" ? accountEmails.value : { status: "error" }}
+        />
         <CostsCard costs={costRead} />
       </div>
     </section>
@@ -287,7 +350,7 @@ export function SiteHealthSkeleton() {
     <section className="space-y-3" aria-label="Website health" aria-busy="true">
       <SectionHeading title="Website health" />
       <div className="grid gap-4 md:grid-cols-2">
-        {[0, 1, 2, 3, 4].map((i) => (
+        {[0, 1, 2, 3, 4, 5].map((i) => (
           <div key={i} className="h-32 animate-pulse rounded-xl border bg-muted/40" />
         ))}
       </div>

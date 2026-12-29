@@ -9,6 +9,14 @@
  * sends 100 a day): ./cost-alerts.ts. */
 export const EMAILS_DAILY_ALERT_AT = 80;
 
+/** Account emails (sign-up, new link, password) go another way: Supabase sends
+ * them through Cloudflare Email Sending, which allows this many a day. */
+export const ACCOUNT_EMAILS_DAILY_LIMIT = 200;
+
+/** Staff hear about failures when at least this many, and this share, failed
+ * in 24 hours (./outcome-counts.ts): a few alone are ordinary bad signal. */
+export const FAILURE_ALERT = { atLeast: 5, share: 0.2 } as const;
+
 /** Unique Cloudflare Images transformations included each calendar month; past
  * it each 1,000 costs US$0.50 (https://developers.cloudflare.com/images/pricing/). */
 export const IMAGES_INCLUDED_MONTHLY_TRANSFORMATIONS = 5000;

@@ -164,6 +164,17 @@ id = "247144b6d9b1406093351378a57c62fa"
 binding = "IMAGES"
 
 # ────────────────────────────────────────────────────────────────────────────
+# Counts of uploads, enquiries and videos that work or fail
+# (src/lib/monitoring/outcome-counts.ts): a name and a number, nobody's data.
+# Created by the first count; kept 3 months. Included in Workers Paid: 10
+# million counts a month (then US$0.25 a million). Bindings are not inherited:
+# keep [[env.*.analytics_engine_datasets]] below in step.
+# ────────────────────────────────────────────────────────────────────────────
+[[analytics_engine_datasets]]
+binding = "OUTCOMES"
+dataset = "verifymzansi_outcomes"
+
+# ────────────────────────────────────────────────────────────────────────────
 # Offload Worker (M9.9): CIPC PDF reading and link-preview cards run in
 # verifymzansi-offload (wrangler.offload.toml) so pdf.js and @vercel/og stay
 # out of this Worker (src/lib/offload/client.ts). Without it, PDF uploads and
@@ -301,6 +312,10 @@ id = "247144b6d9b1406093351378a57c62fa"
 
 [env.production.images]
 binding = "IMAGES"
+
+[[env.production.analytics_engine_datasets]]
+binding = "OUTCOMES"
+dataset = "verifymzansi_outcomes"
 
 # This release's commit (--tag), to compare with the video copies Worker's
 # (src/lib/monitoring/video-readiness.ts).

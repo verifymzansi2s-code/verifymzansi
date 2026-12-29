@@ -7,12 +7,17 @@ vi.mock("@/lib/foundation/staff-costs", () => ({ readFoundationStaffCosts: vi.fn
 vi.mock("@/lib/foundation/operations-health", () => ({ readStaffOperationsHealth: vi.fn() }));
 vi.mock("@/lib/monitoring/cloudflare", () => ({ readCloudflareTraffic: vi.fn() }));
 vi.mock("@/lib/monitoring/storage-watch", () => ({ readStorageWatch: vi.fn() }));
+vi.mock("@/lib/monitoring/outcome-counts", () => ({
+  readOutcomes: vi.fn(),
+  readAccountEmails: vi.fn(),
+}));
 vi.mock("@/lib/monitoring/video-readiness", () => ({ readVideoReadiness: vi.fn() }));
 
 import {
   CostsCard,
   DatabaseCard,
   EmailCard,
+  FailuresCard,
   storageProblem,
   storageText,
   TrafficCard,
@@ -131,5 +136,40 @@ describe("website health cards", () => {
       expect(screen.getByText(state)).toBeInTheDocument();
       expect(screen.queryByText("Working")).not.toBeInTheDocument();
     }
+  });
+
+  it("shows what failed for people, or why there is no figure", () => {
+    const none = {
+      upload_ok: 0,
+      upload_refused: 0,
+      upload_failed: 0,
+      upload_no_answer: 0,
+      enquiry_ok: 0,
+      enquiry_refused: 0,
+      enquiry_failed: 0,
+      video_started: 0,
+      video_slow: 0,
+      video_not_started: 0,
+      video_failed: 0,
+      video_stalled: 0,
+    };
+    const day = { ...none, upload_ok: 8, upload_refused: 9, upload_failed: 1, upload_no_answer: 1 };
+    const week = { ...day, video_started: 90, video_slow: 6, video_failed: 4, video_stalled: 1 };
+    const { rerender } = render(
+      <FailuresCard
+        outcomes={{ status: "ok", value: { day, week } }}
+        emails={{
+          status: "ok",
+          value: { day: { sent: 3, failed: 0 }, week: { sent: 20, failed: 2 } },
+        }}
+      />
+    );
+    expect(screen.getByText("2 of 10 · 2 of 10")).toBeInTheDocument();
+    expect(screen.getByText("0 of 0 · 4 of 100")).toBeInTheDocument();
+    expect(screen.getByText("0 of 0 · 7 of 96")).toBeInTheDocument();
+    expect(screen.getByText("0 of 3 · 2 of 20")).toBeInTheDocument();
+    rerender(<FailuresCard outcomes={{ status: "error" }} emails={{ status: "not_connected" }} />);
+    expect(screen.getAllByText("Could not load")).toHaveLength(4);
+    expect(screen.getByText("Not connected")).toBeInTheDocument();
   });
 });
