@@ -1191,17 +1191,19 @@ second result shows in three places:
 - **The admin home**, card "Video processing" (needs no GitHub). The Worker
   names its release every 5 minutes and with each finished video:
 
-  | It says       | Meaning                                                                          |
-  | ------------- | -------------------------------------------------------------------------------- |
-  | Not running   | No call for 30 minutes: not deployed, no schedule, or a wrong secret             |
-  | Not ready     | It runs another release than the website                                         |
-  | Not tested    | The right release, but no video processed with it yet                            |
-  | Partly tested | A video was processed, but none that had to be converted                         |
-  | Working       | This release's Worker and container converted a real video, checked and recorded |
-  | Not connected | The website cannot read its own release (a deploy without `--var RELEASE:`)      |
+  | It says       | Meaning                                                                                  |
+  | ------------- | ---------------------------------------------------------------------------------------- |
+  | Not running   | No call for 30 minutes: not deployed, no schedule, or a wrong secret                     |
+  | Not ready     | It runs another release, or another container program answered since the last conversion |
+  | Not tested    | The right release, but no video processed with it yet                                    |
+  | Partly tested | A video was processed, but none that had to be converted                                 |
+  | Working       | This release's Worker and container converted a real video, checked and recorded         |
+  | Not connected | The website cannot read its own release (a deploy without `--var RELEASE:`)              |
 
-- **One staff email a day** while it is "Not running" or "Not ready", from an
-  hour after the website's release (operations job).
+- **One staff email a day for each problem** while it is "Not running" or "Not
+  ready", from an hour after the website's release (operations job). Another
+  container program within that hour is the earlier one finishing: the card says
+  so, without an email, until a video is converted.
 
 **Before a pilot, and after each release during one:**
 

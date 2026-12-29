@@ -65,8 +65,6 @@ describe("Video readiness", () => {
     await noteVideoWorkerSeen(from(NEW), at(1));
     await noteVideoMade(from(OLD), true, at(0));
     expect(await status(2)).toBe("not_tested");
-    await noteVideoMade(from(NEW, "other"), true, at(3));
-    expect(await status(4)).toBe("not_tested");
     await noteVideoMade(from(NEW), false, at(5));
     expect(await status(6)).toBe("conversion_not_tested");
     await noteVideoMade(from(NEW), true, at(7));
@@ -79,6 +77,39 @@ describe("Video readiness", () => {
     expect(await status(10)).toBe("verified");
     expect((await readVideoReadiness(at(10), { ...website, version: "c".repeat(40) })).status).toBe(
       "other_version"
+    );
+  });
+
+  it("takes 'working' back when another container answers, until a new conversion", async () => {
+    await noteVideoWorkerSeen(from(NEW), at(85));
+    await noteVideoMade(from(NEW), true, at(66));
+    expect(await status(67)).toBe("verified");
+    await noteVideoMade(from(NEW, "other"), false, at(68));
+    expect(await readVideoReadiness(at(69), website)).toEqual({
+      status: "other_container",
+      at: at(68).toISOString(),
+    });
+    expect(await watchVideoReadiness(at(69), send, website)).toBe("other_container");
+    expect(send).toHaveBeenCalledOnce();
+    expect(send.mock.calls[0]![0]).toMatchObject({
+      intro: expect.stringContaining("another container program"),
+    });
+    // A light copy that went well proves nothing about conversions.
+    await noteVideoMade(from(NEW), false, at(70));
+    expect(await status(71)).toBe("other_container");
+    await noteVideoMade(from(NEW), true, at(72));
+    expect(await status(73)).toBe("verified");
+  });
+
+  it("shows an earlier container finishing during a release, without an email", async () => {
+    await noteVideoWorkerSeen(from(NEW), at(60));
+    await noteVideoMade(from(NEW, "other"), true, at(4));
+    expect(await watchVideoReadiness(at(61), send, website)).toBe("other_container");
+    expect(send).not.toHaveBeenCalled();
+    // The next release starts afresh.
+    await noteVideoWorkerSeen(from(OLD), at(62));
+    expect((await readVideoReadiness(at(63), { ...website, version: OLD })).status).toBe(
+      "not_tested"
     );
   });
 
@@ -116,7 +147,7 @@ describe("Video readiness", () => {
     expect(await watchVideoReadiness(at(65), send, website)).toBe("other_version");
     expect(send).toHaveBeenCalledOnce();
     expect(send.mock.calls[0]![0]).toMatchObject({
-      idempotencyKey: "cost-alert/video-not-ready/2026-12-29",
+      idempotencyKey: "cost-alert/video-not-ready-other_version/2026-12-29",
       intro: expect.stringContaining("runs another release than the website"),
     });
     expect(await watchVideoReadiness(at(60), send)).toBeNull(); // not on Cloudflare
