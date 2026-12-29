@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { useState } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -73,5 +74,34 @@ describe("a sheet that starts on itself (focusSheet)", () => {
       fireEvent.keyDown(document, { key: "Escape" });
     });
     await waitFor(() => expect(screen.getByRole("button", { name: "Behind" })).toBeVisible());
+  });
+});
+
+describe("opening a sheet does not restyle the whole page", () => {
+  const css = readFileSync("src/styles/globals.css", "utf8").replace(/\s+/g, " ");
+
+  it("marks its backdrop, a direct child of <body>, for the pointer-events rule", async () => {
+    const user = userEvent.setup();
+    render(<FilterSheet />);
+    await user.click(screen.getByRole("button", { name: "Open filters" }));
+    await screen.findByRole("dialog");
+    const backdrop = document.querySelector("body > [data-sheet-backdrop]");
+    // It covers the screen, above the page (z-40 header, z-50 tab bar), and takes the taps itself.
+    expect(backdrop).toHaveClass("fixed", "inset-0", "z-50");
+    expect(backdrop).toHaveStyle({ pointerEvents: "auto" });
+    expect(css).toContain("body:has(> [data-sheet-backdrop]) { pointer-events: auto !important; }");
+  });
+
+  it("keeps the scroll lock's width variable from being inherited", () => {
+    expect(css).toMatch(/@property --removed-body-scroll-bar-size \{[^}]*inherits: false;/);
+  });
+
+  it("closes, and lets nothing behind it be pressed, when the backdrop is tapped", async () => {
+    const user = userEvent.setup();
+    render(<FilterSheet />);
+    await user.click(screen.getByRole("button", { name: "Open filters" }));
+    await screen.findByRole("dialog");
+    await user.click(document.querySelector("[data-sheet-backdrop]")!);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 });

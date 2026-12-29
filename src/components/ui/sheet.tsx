@@ -18,6 +18,8 @@ const SheetOverlay = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Overlay
     ref={ref}
+    // globals.css: this backdrop catches every tap beside the sheet, so <body> need not.
+    data-sheet-backdrop=""
     className={cn(
       "fixed inset-0 z-50 bg-warm-950/60 backdrop-blur-sm data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
       className
