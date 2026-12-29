@@ -162,13 +162,16 @@ export function MzansiMarketGrid() {
   const queryString = buildQueryParams().toString();
 
   const fetchListings = useCallback(
-    async (gen: number, options?: { force?: boolean }) => {
+    async (options?: { force?: boolean }) => {
       const params = buildQueryParams();
       const nextQuery = params.toString();
       if (!options?.force && lastFetchedQueryRef.current === nextQuery) {
         return;
       }
       lastFetchedQueryRef.current = nextQuery;
+      // Counted when it is sent, not when it is planned: a filter chosen and taken back
+      // before its request went out must not make the answer still on its way unwanted.
+      const gen = ++fetchGenRef.current;
 
       // Abort any in-flight request
       abortRef.current?.abort();
@@ -264,19 +267,18 @@ export function MzansiMarketGrid() {
 
   useEffect(() => {
     if (lastFetchedQueryRef.current === queryString) return;
-    const gen = ++fetchGenRef.current;
     if (!hasMountedRef.current) {
       hasMountedRef.current = true;
       const hasUrlParams = typeof window !== "undefined" && window.location.search.length > 1;
       if (!hasUrlParams) {
         startTransition(() => {
-          void fetchListings(gen);
+          void fetchListings();
         });
         return;
       }
       const initialTimer = setTimeout(() => {
         startTransition(() => {
-          void fetchListings(gen);
+          void fetchListings();
         });
       }, 0);
       return () => clearTimeout(initialTimer);
@@ -284,7 +286,7 @@ export function MzansiMarketGrid() {
 
     const timeout = setTimeout(() => {
       startTransition(() => {
-        void fetchListings(gen);
+        void fetchListings();
       });
     }, 300);
 
@@ -367,8 +369,7 @@ export function MzansiMarketGrid() {
             variant="outline"
             onClick={() =>
               startTransition(() => {
-                const gen = ++fetchGenRef.current;
-                void fetchListings(gen, { force: true });
+                void fetchListings({ force: true });
               })
             }
           >

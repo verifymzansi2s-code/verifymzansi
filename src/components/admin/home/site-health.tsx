@@ -212,8 +212,12 @@ export function FailuresCard({
             }),
           ],
           [
-            "Videos that started late or stopped to load",
-            text(outcomes, (n) => [n.video_slow + n.video_stalled, n.video_started + n.video_slow]),
+            "Videos that started late",
+            text(outcomes, (n) => [n.video_slow, n.video_started + n.video_slow]),
+          ],
+          [
+            "Videos that stopped to load",
+            text(outcomes, (n) => [n.video_stalled, n.video_started + n.video_slow]),
           ],
           ["Sign-up and password emails not delivered", text(emails, (n) => [n.failed, n.sent])],
         ]}
