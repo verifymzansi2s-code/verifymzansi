@@ -1544,8 +1544,10 @@ reads the database, and runs the same dump commands, checks and row counts as
 the workflow. The rows are never written to disk unencrypted: the folder
 receives one `.tar.gz.gpg` file for the same private key. Copy each file to a
 second place, such as a USB stick kept elsewhere. It holds the same files as the
-workflow's archive, `restore.sh` included. If the login is refused, see the next
-section. Restore it as below.
+workflow's archive, `restore.sh` included. **Delete every copy, the second place
+included, 35 days after it was made**: R2 does this by itself, a folder or USB
+stick does not, and the privacy page promises it. If the login is refused, see
+the next section. Restore it as below.
 
 ### Database login addresses
 
