@@ -12,6 +12,7 @@ const configs = files.filter((name) => /^wrangler(\..+)?\.toml$/.test(name));
 
 /** The timed Workers today; a new one must be added here and send a heartbeat. */
 const TIMED = [
+  "wrangler.media-backup.toml",
   "wrangler.ops-jobs.toml",
   "wrangler.payment-cleanup.toml",
   "wrangler.retention-cleanup.toml",

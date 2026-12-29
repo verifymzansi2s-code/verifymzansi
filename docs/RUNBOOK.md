@@ -1577,6 +1577,75 @@ there for the time it is needed. When the token expires, runs fail until it is
 replaced; to go back to accepting every address, delete the secret and choose
 "Allow all access" in the same place.
 
+### Photo and video backup
+
+**Prepared, not running.** Supabase backs up the database; nobody backs up the
+photos and videos in R2. R2 keeps several copies against broken disks, but a
+file deleted by mistake, by a fault or with a stolen key is gone. The Worker
+`workers/media-backup.ts` (`wrangler.media-backup.toml`) keeps a second copy in
+a bucket the website cannot reach. No release deploys it, its bucket does not
+exist and `MEDIA_BACKUP_MODE` is `off`, until the owner decides to pay for the
+storage.
+
+What it does once on (every hour, one whole walk a day):
+
+- New and changed files from `media/` in both buckets are copied. ID photos and
+  business documents (`evidence/`) never are.
+- A file the website deleted moves to `removed/<day>/` and is deleted from the
+  backup 30 days later, so a mistake can be undone for 30 days.
+- A run copies at most about 1,500 files or 10 minutes, then the next one
+  carries on: 30,000 files need about a day the first time.
+
+**Cost** (Cloudflare prices of December 2026, R2 Standard at US$0.0185 per GB a
+month; the 10 free GB are shared with the website's own files):
+
+| Photos and videos on the website | Extra a month for the backup |
+| -------------------------------- | ---------------------------- |
+| 5 GB                             | nothing (10 GB in total)     |
+| 50 GB                            | about US$1                   |
+| 100 GB                           | about US$2                   |
+| 500 GB                           | about US$9                   |
+
+Operations stay inside the free million writes a month up to about 900,000 new
+files. Files deleted in the last 30 days count as well.
+
+**Turning it on** (about 10 minutes; the owner's yes first, it is a paid use):
+
+1. `pnpm test:cloudflare:media-backup` passes.
+2. `pnpm exec wrangler r2 bucket create verifymzansi-media-backup --location weur`.
+   Do not connect a domain to it or allow its public address, and do not add it
+   to the website's R2 key.
+3. In `wrangler.media-backup.toml` set `MEDIA_BACKUP_MODE = "backup"`; in
+   `wrangler.toml` add `verifymzansi-media-backup` to `STORAGE_WATCH_BUCKETS`
+   (its size counts towards the 10 free GB and the storage emails). Add
+   `wrangler.media-backup.toml` to the deploy and rollback lists
+   (`.github/workflows/deploy.yml`, `scripts/release-rollback.mjs`) and the
+   Worker to `scripts/check-backend-alignment.ts`.
+4. The privacy page says how long database backups are kept; the same sentence
+   must then cover photos and videos ("up to 35 days"). Change it in the same
+   release.
+5. `pnpm exec wrangler deploy --config wrangler.media-backup.toml`, then create
+   a monitor (period 1 hour, grace 1 hour) and set `HEARTBEAT_URL_MEDIA_BACKUP`
+   with `wrangler secret put --config wrangler.media-backup.toml`. The first
+   ping comes when the first walk is complete.
+6. The next day: `state/progress.json` in the bucket shows a `complete` walk.
+   Then rehearse a restore with one test post.
+
+**Restoring.** This writes to the live buckets: the owner's yes first.
+
+1. Stop what deletes files. Then set `MEDIA_BACKUP_MODE = "restore"` and deploy.
+   While it restores nothing is copied or removed in the backup, except by hand.
+2. It copies back every file the website no longer has, and never replaces or
+   deletes one. Files that a walk had already moved to `removed/` come back only
+   with `MEDIA_RESTORE_REMOVED_SINCE = "YYYY-MM-DD"`, the day of the accident.
+   That also brings back files people deleted themselves since that day: list
+   the restored keys against the database afterwards and delete those again.
+3. Ready when `state/restore.json` has a `finishedAt`. Open a few posts, delete
+   `state/restore.json`, set the mode back to `backup` and deploy.
+
+**Turning it off**: mode `off` and deploy. The bucket keeps costing until it is
+emptied; then move its name to `STORAGE_RETIRED_BUCKETS`.
+
 ### Restoring
 
 Archives made since 29 December 2026 carry `restore.sh` and everything it needs.
