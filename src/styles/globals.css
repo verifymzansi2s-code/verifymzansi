@@ -400,13 +400,17 @@
 
 /* ══ Desktop post viewer: cover the classic page until the viewer takes over ══
    Only applies when scripts can run. If the viewer never starts (blocked or
-   failed download), the classic page shows after three seconds. */
+   failed download), the classic page shows after three seconds. The height is
+   the one the viewer keeps (immersive-detail-gate.tsx): the footer behind it
+   then never moves, which would count as a jump of the page. */
 @keyframes immersive-pending-reveal {
   from {
     visibility: hidden;
+    min-height: 200vh;
   }
   to {
     visibility: visible;
+    min-height: 0;
   }
 }
 
