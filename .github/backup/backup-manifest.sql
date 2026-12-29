@@ -42,5 +42,57 @@ order by n.nspname collate "C", c.relname collate "C";
 set local search_path to "$user", public;
 \o fingerprint.tsv
 \ir ../../database/foundation/fingerprint.sql
+
+-- What a dump leaves out, as ready SQL for restore.sh: extensions (needed
+-- before the structure) ...
+\o restore-before.sql
+select format('create extension if not exists %I with schema %I;', e.extname, n.nspname)
+from pg_extension e join pg_namespace n on n.oid = e.extnamespace
+where n.nspname = 'extensions'
+order by e.extname collate "C";
+-- ... and, after it, the application's triggers on Supabase's own tables (the
+-- sign-up ones on auth.users), its event triggers, its rules on the realtime
+-- tables, the default rights of new objects, and the migration history's tables.
+\o restore-after.sql
+select pg_get_triggerdef(t.oid) || ';'
+from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_namespace cn on cn.oid = c.relnamespace
+join pg_proc p on p.oid = t.tgfoid join pg_namespace n on n.oid = p.pronamespace
+where not t.tgisinternal and n.nspname in ('api', 'internal', 'private', 'public')
+  and cn.nspname not in ('api', 'internal', 'private', 'public')
+order by cn.nspname collate "C", c.relname collate "C", t.tgname collate "C";
+-- A new project opens every new table and function in public to visitors, and
+-- every new function to everyone; close that first, then grant what was granted.
+select format('alter default privileges for role postgres%s revoke all on %s from public, anon, authenticated, service_role;', place, kind)
+from (values (' in schema public', 'tables'), (' in schema public', 'sequences'),
+  (' in schema public', 'functions'), ('', 'functions')) as closed(place, kind);
+select format('alter default privileges for role postgres%s grant %s on %s to %s;',
+  coalesce(' in schema ' || quote_ident(n.nspname), ''), string_agg(a.privilege_type, ', ' order by a.privilege_type),
+  case d.defaclobjtype when 'r' then 'tables' when 'S' then 'sequences' when 'f' then 'functions' else 'types' end,
+  coalesce(quote_ident(r.rolname), 'public'))
+from pg_default_acl d cross join lateral aclexplode(d.defaclacl) a
+left join pg_namespace n on n.oid = d.defaclnamespace left join pg_roles r on r.oid = a.grantee
+where d.defaclrole = 'postgres'::regrole and a.grantee <> d.defaclrole
+  and (n.nspname is null or n.nspname in ('api', 'internal', 'private', 'public'))
+group by n.nspname, d.defaclobjtype, r.rolname order by 1;
+select format('create event trigger %I on %s%s execute function %I.%I();', t.evtname, t.evtevent,
+  case when t.evttags is not null
+    then ' when tag in (' || (select string_agg(quote_literal(tag), ', ') from unnest(t.evttags) tag) || ')'
+    else '' end, n.nspname, p.proname)
+from pg_event_trigger t join pg_proc p on p.oid = t.evtfoid join pg_namespace n on n.oid = p.pronamespace
+where n.nspname in ('api', 'internal', 'private', 'public')
+order by t.evtname collate "C";
+select format('create policy %I on %I.%I as %s for %s to %s%s%s;', policyname, schemaname, tablename,
+  permissive, cmd, (select string_agg(quote_ident(r), ', ') from unnest(roles) r),
+  ' using (' || qual || ')', ' with check (' || with_check || ')')
+from pg_policies where schemaname = 'realtime'
+order by tablename collate "C", policyname collate "C";
+select 'create schema if not exists supabase_migrations;'
+where to_regnamespace('supabase_migrations') is not null;
+select format('create table if not exists %I.%I (%s);', n.nspname, c.relname,
+  string_agg(format('%I %s', a.attname, format_type(a.atttypid, a.atttypmod)), ', ' order by a.attnum))
+from pg_class c join pg_namespace n on n.oid = c.relnamespace
+join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+where n.nspname = 'supabase_migrations' and c.relkind = 'r'
+group by n.nspname, c.relname order by c.relname collate "C";
 \o
 commit;

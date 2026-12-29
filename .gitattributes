@@ -20,3 +20,6 @@ patches/*.patch text eol=lf
 
 # The check-change guard's fixtures are git diffs and JSON read byte for byte.
 scripts/fixtures/check-changes/** text eol=lf
+
+# Backup and restore scripts run in Linux containers.
+/.github/backup/** text eol=lf

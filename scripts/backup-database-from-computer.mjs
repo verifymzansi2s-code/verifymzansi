@@ -1,8 +1,8 @@
 /**
  * The database backup of .github/workflows/database-backup.yml, run from a
  * computer, for when GitHub Actions cannot run it. Same schemas, same Supabase
- * CLI dump commands, same completeness counts, same encryption key; it only
- * reads the database. Needs Docker Desktop and Git (for gpg).
+ * CLI dump commands, same completeness counts, same encryption key and the same
+ * restore script inside the archive; it only reads the database. Needs Docker Desktop and Git (for gpg).
  *
  *   node scripts/backup-database-from-computer.mjs <folder>
  *
@@ -20,6 +20,8 @@ import { parseArgs } from "node:util";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const IMAGE = "ghcr.io/supabase/postgres:17.11.0.004";
+/** The application's own schemas; Supabase makes the others in every project. */
+const APP_SCHEMAS = "api,private,internal,public";
 const DUMMY = "taken-from-the-environment";
 
 const { values: options, positionals } = parseArgs({
@@ -54,6 +56,7 @@ function setting(name) {
 }
 const project = setting("SUPABASE_PROJECT_REF");
 const schemas = setting("BACKUP_SCHEMAS");
+const platformSchemas = setting("PLATFORM_SCHEMAS");
 const host = options.host ?? setting("SUPABASE_POOLER_HOST");
 const user = options.user ?? `postgres.${project}`;
 
@@ -92,32 +95,44 @@ started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 say "Reading the roles, the structure and the data..."
 bash /in/roles.sh > roles.sql
 bash /in/schema.sh > schema.sql
+bash /in/app-schema.sh > app-schema.sql
 bash /in/data.sh > data.sql
+bash /in/platform-schema.sh > platform-schema.sql
+bash /in/platform-data.sh > platform-data.sql
 finished=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 for table in 'auth"?\\."?users' 'private"?\\."?profiles' 'private"?\\."?posts' 'private"?\\."?payments' 'private"?\\."?evidence_cases'; do
   grep -Eq "^COPY \\"?$table\\"? " data.sql || { say "The data has no section for $table"; exit 1; }
 done
 grep -Eq 'CREATE (OR REPLACE )?FUNCTION "?api"?\\."?get_my_billing"?\\(' schema.sql || { say "The structure is incomplete"; exit 1; }
+grep -Eq '^CREATE POLICY "owner_inbox_receive" ON "realtime"\\."messages" ' platform-schema.sql || { say "The owner inbox rule is missing"; exit 1; }
+grep -Eq '^COPY "supabase_migrations"\\."schema_migrations" ' platform-data.sql || { say "The migration history is missing"; exit 1; }
 say "Counting every table..."
-psql --no-psqlrc --quiet -v schemas="$SCHEMAS" -f /repo/.github/backup/backup-manifest.sql
-awk -f /in/dump-row-counts.awk data.sql > dumped.tsv
+psql --no-psqlrc --quiet -v schemas="$SCHEMAS,supabase_migrations" -f /repo/.github/backup/backup-manifest.sql
+awk -f /in/dump-row-counts.awk data.sql platform-data.sql > dumped.tsv
 awk -v app_schemas=api,private,internal,public -v gaps_file=gaps.txt \\
   -f /in/merge-row-counts.awk dumped.tsv row-counts-live.tsv > ROW-COUNTS.tsv
 mv fingerprint.tsv FINGERPRINT.tsv
+grep -q 'create extension if not exists pg_trgm ' restore-before.sql && grep -q '^create event trigger require_table_rls ' restore-after.sql \\
+  && grep -q '^create policy owner_inbox_receive ' restore-after.sql \\
+  && grep -q '^CREATE TRIGGER create_account_profile ' restore-after.sql || { say "The restore steps are incomplete"; exit 1; }
+cp /repo/.github/backup/restore.sh /repo/database/foundation/fingerprint.sql .
+sed -i 's/\\r$//' restore.sh fingerprint.sql
 gaps=$(cat gaps.txt)
+files="roles.sql schema.sql app-schema.sql data.sql platform-schema.sql platform-data.sql restore-before.sql restore-after.sql fingerprint.sql restore.sh ROW-COUNTS.tsv FINGERPRINT.tsv"
 [ "$gaps" = 0 ] || { say "$gaps table(s) are missing rows"; exit 1; }
 {
   echo "project: $PROJECT"
   echo "backend: foundation"
   echo "made_by: scripts/backup-database-from-computer.mjs"
   echo "schemas: $SCHEMAS"
-  echo "platform_schemas: not included"
+  echo "platform_schemas: $PLATFORM (complete)"
   echo "dump_started_utc: $started"
   echo "dump_finished_utc: $finished"
-  sha256sum roles.sql schema.sql data.sql ROW-COUNTS.tsv FINGERPRINT.tsv
+  sha256sum $files
 } > MANIFEST.txt
+bash restore.sh . --check
 awk -F '\\t' '{ n++; r += $4 } END { printf "%d tables, %d rows\\n", n, r }' ROW-COUNTS.tsv >&2
-tar -czf - MANIFEST.txt roles.sql schema.sql data.sql ROW-COUNTS.tsv FINGERPRINT.tsv
+tar -czf - MANIFEST.txt $files
 `;
 
 function askPassword() {
@@ -157,7 +172,10 @@ if (spawnSync("docker", ["info"]).status !== 0) stop("Start Docker Desktop first
 const files = {
   "roles.sh": dumpCommands("--role-only"),
   "schema.sh": dumpCommands("--schema", schemas),
+  "app-schema.sh": dumpCommands("--schema", APP_SCHEMAS),
   "data.sh": dumpCommands("--schema", schemas, "--use-copy", "--data-only"),
+  "platform-schema.sh": dumpCommands("--schema", platformSchemas),
+  "platform-data.sh": dumpCommands("--schema", "supabase_migrations", "--use-copy", "--data-only"),
   "dump-row-counts.awk": readFileSync(
     path.join(root, ".github/backup/dump-row-counts.awk"),
     "utf8"
@@ -189,6 +207,7 @@ const env = {
   PGSSLMODE: options.network ? "prefer" : "require",
   PGCONNECT_TIMEOUT: "15",
   SCHEMAS: schemas,
+  PLATFORM: platformSchemas,
   PROJECT: project,
   ...Object.fromEntries(
     Object.values(files).map((text, index) => [
@@ -197,7 +216,9 @@ const env = {
     ])
   ),
 };
-const passed = Object.keys(env).filter((name) => /^(PG[A-Z]+|SCHEMAS|PROJECT|FILE_\d)$/.test(name));
+const passed = Object.keys(env).filter((name) =>
+  /^(PG[A-Z]+|SCHEMAS|PLATFORM|PROJECT|FILE_\d+)$/.test(name)
+);
 const dump = spawn(
   "docker",
   [
