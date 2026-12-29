@@ -164,7 +164,7 @@ export function DatabaseCard({
 }
 
 /** What staff may rely on: never "ready" from the website's own health. */
-export function videoText(video: VideoReadiness): [state: string, meaning: string] {
+function videoText(video: VideoReadiness): [state: string, meaning: string] {
   switch (video.status) {
     case "silent":
       return [

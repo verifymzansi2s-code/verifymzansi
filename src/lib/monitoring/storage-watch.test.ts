@@ -297,11 +297,11 @@ describe("The backup bucket", () => {
     const bucket = /BACKUP_BUCKET: (\S+)/.exec(
       readFileSync(".github/workflows/database-backup.yml", "utf8")
     )![1];
-    const settings = readFileSync("wrangler.toml", "utf8");
-    expect(settings.match(/^STORAGE_WATCH_BUCKETS = "(.*)"$/gm)).toEqual([
-      `STORAGE_WATCH_BUCKETS = "${bucket}"`,
-      `STORAGE_WATCH_BUCKETS = "${bucket}"`,
-    ]);
+    const { parse } = await import("smol-toml");
+    const settings = parse(readFileSync("wrangler.toml", "utf8")) as {
+      env: { production: { vars: Record<string, string> } };
+    };
+    expect(settings.env.production.vars.STORAGE_WATCH_BUCKETS).toBe(bucket);
   });
 });
 
