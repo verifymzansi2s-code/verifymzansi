@@ -1242,9 +1242,9 @@ steps in this order; stop after the first one that solves the problem.
    earlier website does not know the queue check, so the "Video queue" outside
    check reports a problem until the website is new again: pause that check.
 4. **Database: normally leave it.** Every earlier version works with the newer
-   functions. Undo `20261228211500_video_queue_order.sql` only when its
+   functions. Undo `20261228015000_video_queue_order.sql` only when its
    functions are the cause, with the owner's yes, using
-   `database/foundation/rollback/20261228211500_video_queue_order.down.sql`, and
+   `database/foundation/rollback/20261228015000_video_queue_order.down.sql`, and
    **only after step 2** put back a Worker with the 5-minute schedule: with a
    run every minute and the earlier functions, an outage uses up a video's 12
    returns in 12 minutes. The website must be the earlier one by then as well;

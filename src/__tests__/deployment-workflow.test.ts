@@ -234,7 +234,7 @@ describe("production deployment wiring", () => {
     const copies = manual.slice(manual.indexOf("### Rolling back the video copies job"));
     const deploy = copies.indexOf("wrangler deploy --config wrangler.video-copies.toml");
     expect(deploy).toBeGreaterThan(0);
-    expect(copies.indexOf("20261228211500_video_queue_order.down.sql")).toBeGreaterThan(deploy);
+    expect(copies.indexOf("20261228015000_video_queue_order.down.sql")).toBeGreaterThan(deploy);
   });
   it("rechecks the live sign-in settings after the rollback step, read-only, with its own token", () => {
     type Step = { id?: string; name?: string; if?: string; run?: string; env?: object };

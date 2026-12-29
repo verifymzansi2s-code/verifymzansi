@@ -99,7 +99,7 @@ preflight then reports the database ahead, and a forward fix is preferred.
 
 ## Video queue: held videos first, 28 December 2026
 
-`20261228211500_video_queue_order.sql` is pending (see the
+`20261228015000_video_queue_order.sql` is pending (see the
 [applied register](#applied-register)). Four replaced bodies
 (`internal.claim_video_copy_jobs(integer)`,
 `internal.record_video_copies(uuid,uuid,boolean,boolean,text)`,
@@ -127,9 +127,9 @@ argument, result or grant of an existing command changes.
   Worker of the same change runs every minute instead of every five; without the
   wait an outage of the copier would use up a video's 12 returns in 12 minutes.
 
-Read-only preflight: `../preflight/20261228211500_video_queue_order.check.sql`
+Read-only preflight: `../preflight/20261228015000_video_queue_order.check.sql`
 ("update not applied" before, "already applied" after). Rollback:
-`../rollback/20261228211500_video_queue_order.down.sql`, in the order of
+`../rollback/20261228015000_video_queue_order.down.sql`, in the order of
 docs/RUNBOOK.md, "Rolling back the video copies job". Behaviour test:
 `scripts/test-foundation-video-queue-order.mjs`.
 
@@ -11269,7 +11269,7 @@ Dates and times must be real (CI rejects, for example, `2026-02-30`).
   `update not applied`, after: `already applied`, all counts 0; production
   fingerprint read at 19:51 UTC (fingerprint.sql, read-only) matched the full
   replay (except the known schema grant difference)
-- `20261228211500_video_queue_order.sql`: pending; apply-first (before the pull
+- `20261228015000_video_queue_order.sql`: pending; apply-first (before the pull
   request merges)
 
 <!-- applied-register:end -->
