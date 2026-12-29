@@ -7,6 +7,7 @@ import {
   IMAGES_MONTHLY_BUDGET,
   PHOTOS_BUDGET_ALERT_AT,
   PHOTOS_MONTHLY_ALERT_AT,
+  STORAGE_ALERTS_AT_GB,
 } from "@/lib/monitoring/free-plan-limits";
 import type { sendStaffOperationsEmail } from "@/lib/services/email";
 import { createLogger } from "@/lib/utils/logger";
@@ -375,6 +376,59 @@ export async function noteVideoBudget(
         : "When the month's own limit is reached no new video is processed until the 1st (UTC). Uploads still work; posts held for their video could then not be approved.",
       used: `${percent}% (${Math.round(usedSeconds / 3600)} of ${Math.round(budgetSeconds / 3600)} hours)`,
       closing: "See docs/RUNBOOK.md, Videos waiting or failed.",
+    },
+    now,
+    send
+  );
+}
+
+/** File storage passed 5, 7 or 9 GB (./storage-watch.ts): one alert a month for
+ * the highest one passed. True when this call raised it. */
+export async function noteStorageSize(
+  storage: {
+    gigabytes: number;
+    forecast: { bytesPerDay: number; days: number; fullOn: string | null } | null;
+  },
+  now: Date,
+  send: SendStaffEmail
+): Promise<boolean> {
+  const { gigabytes, forecast } = storage;
+  const passed = STORAGE_ALERTS_AT_GB.filter((at) => gigabytes >= at).at(-1);
+  if (!passed) return false;
+  const size = gigabytes.toFixed(1);
+  const cost = Math.max(0, gigabytes - 10) * 0.015;
+  return raiseOnce(
+    {
+      key: `cost-alert/storage-${passed}/${now.toISOString().slice(0, 7)}`,
+      subject: `VerifyMzansi: file storage is at ${size} GB of the free 10 GB`,
+      title: `File storage passed ${passed} GB`,
+      intro: `Photos, videos and other files take ${size} GB in Cloudflare R2. 10 GB are free; each GB past that costs about US$0.015 a month${cost > 0 ? ` (now about US$${cost.toFixed(2)} a month)` : ""}. ${
+        forecast
+          ? `In the last ${forecast.days} days it grew by about ${((forecast.bytesPerDay * 30) / 1e9).toFixed(1)} GB a month${forecast.fullOn && gigabytes < 10 ? `; at that pace it reaches 10 GB around ${forecast.fullOn}` : ""}.`
+          : "There are not enough days, or not enough growth, for a forecast yet."
+      } Nothing stops working at 10 GB.`,
+      used: `${size} GB`,
+    },
+    now,
+    send
+  );
+}
+
+/** The storage size could not be read for 3 days: its alerts would stay silent. */
+export async function noteStorageUnread(
+  days: number,
+  now: Date,
+  send: SendStaffEmail
+): Promise<boolean> {
+  if (days < 3) return false;
+  return raiseOnce(
+    {
+      key: `cost-alert/storage-unread/${now.toISOString().slice(0, 7)}`,
+      subject: "VerifyMzansi: file storage is no longer measured",
+      title: "File storage could not be measured for 3 days",
+      intro:
+        "Cloudflare did not answer the daily question about how much storage is used, so the 5, 7 and 9 GB warnings would not arrive. The usual cause is an expired or changed analytics token.",
+      used: "unknown",
     },
     now,
     send

@@ -1777,6 +1777,13 @@ support address, one `ALERT` log line and one Sentry warning:
   minutes. One alert a day (`cost-alert/sign-in-emails/YYYY-MM-DD`). Raise the
   number only within what the email provider allows in a day.
 
+- **File storage passed 5, 7 or 9 GB** (Cloudflare R2: 10 GB are free, then
+  about US$0.015 per GB a month). Measured once a day by the operations job
+  (`src/lib/monitoring/storage-watch.ts`) with the analytics token of owner step
+  6, added up over every bucket of the account. The email carries a forecast
+  from the last 30 days (`storage-watch/history` in KV) once there are 7. If the
+  size cannot be read for 3 days, one email says so. Without the token nothing
+  is measured.
 - **80% of the month's video processing time was used**, and once more when it
   is used up (`cost-alert/video-budget-80/YYYY-MM`,
   `cost-alert/video-budget-used/YYYY-MM`; the video copies Worker asks hourly).

@@ -49,14 +49,19 @@ export async function POST(request: Request) {
       NextResponse.json({ error: "Invalid scope" }, { status: 400 })
     );
   }
-  // Staff alerts whose email was refused earlier. Beside the run, and never a
-  // reason for it to fail: each alert is logged by itself.
+  // The daily storage measurement, and staff alerts whose email was refused
+  // earlier. Beside the run, and never a reason for it to fail.
   if (scope !== "sweeps")
     scheduleBackgroundTask(
-      Promise.all([import("@/lib/monitoring/cost-alerts"), import("@/lib/services/email")]).then(
-        ([alerts, sender]) => alerts.retryPendingAlerts(new Date(), sender.sendStaffOperationsEmail)
-      ),
-      "staff alert retries"
+      Promise.all([
+        import("@/lib/monitoring/cost-alerts"),
+        import("@/lib/monitoring/storage-watch"),
+        import("@/lib/services/email"),
+      ]).then(async ([alerts, storage, sender]) => {
+        await storage.watchStorage(new Date(), sender.sendStaffOperationsEmail);
+        await alerts.retryPendingAlerts(new Date(), sender.sendStaffOperationsEmail);
+      }),
+      "staff alerts"
     );
   try {
     // The answer keeps its earlier shape; lost emails and failed steps are logged.

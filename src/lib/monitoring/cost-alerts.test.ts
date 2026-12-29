@@ -37,6 +37,7 @@ vi.mock("@/lib/monitoring/free-plan-limits", () => ({
   IMAGES_MONTHLY_BUDGET: 25_000,
   PHOTOS_BUDGET_ALERT_AT: 20_000,
   PHOTOS_MONTHLY_ALERT_AT: 4000,
+  STORAGE_ALERTS_AT_GB: [5, 7, 9],
 }));
 vi.mock("@sentry/nextjs", () => ({ captureMessage: mocks.captureMessage }));
 

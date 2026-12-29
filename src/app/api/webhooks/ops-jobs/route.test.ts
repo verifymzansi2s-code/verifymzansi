@@ -22,6 +22,7 @@ vi.mock("@/lib/utils/logger", () => ({
 
 const { retryPendingAlerts } = vi.hoisted(() => ({ retryPendingAlerts: vi.fn(async () => 0) }));
 vi.mock("@/lib/monitoring/cost-alerts", () => ({ retryPendingAlerts }));
+vi.mock("@/lib/monitoring/storage-watch", () => ({ watchStorage: vi.fn(async () => null) }));
 vi.mock("@/lib/services/email", () => ({ sendStaffOperationsEmail: vi.fn() }));
 
 import { POST } from "./route";
