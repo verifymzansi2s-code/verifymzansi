@@ -97,6 +97,29 @@ preflight then reports the database ahead, and a forward fix is preferred.
   fails) and `pnpm db:foundation:lint` (plpgsql_check; no new errors, no more
   warnings than `../lint-baseline.json`). CI runs all four.
 
+## Fuller access export; staff search log kept 2 years, 29 December 2026
+
+`20261229030000_privacy_export_and_lookup_retention.sql` is pending. It changes
+two functions; no table, argument or grant.
+
+- **Privacy export:** `internal.frontend_privacy_export_data` (full body) adds
+  `identity_checks`, `identity_submissions` (the names given, the consent and
+  whether the ID number is still kept, never the number), `business_checks`,
+  `business_check_messages` and `verified_companies`. Staff ids and phone
+  numbers, file keys, the partner's session, an automatic check's internal
+  reasons and visit or callback notes are never included. This closes the
+  follow-up left open by the identity check retention update.
+- **Retention:** `internal.retention_staff_records` deletes staff account
+  searches (`private.staff_account_lookups`) after 2 years, like the other staff
+  access logs, and reports them as `account_lookups`.
+- ORDER: any; the website accepts 42 or more datasets.
+- Preflight
+  `../preflight/20261229030000_privacy_export_and_lookup_retention.check.sql`,
+  rollback
+  `../rollback/20261229030000_privacy_export_and_lookup_retention.down.sql`,
+  checks
+  `node --import tsx scripts/test-foundation-privacy-export-complete.mjs`.
+
 ## Video queue: held videos first, 28 December 2026
 
 `20261228015000_video_queue_order.sql` is pending (see the
@@ -11319,5 +11342,6 @@ Dates and times must be real (CI rejects, for example, `2026-02-30`).
   request merges)
 - `20261228020000_owner_reads_set_based_slots.sql`: pending
 - `20261228021000_public_browse_and_showroom_scaling.sql`: pending
+- `20261229030000_privacy_export_and_lookup_retention.sql`: pending
 
 <!-- applied-register:end -->
