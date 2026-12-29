@@ -6,6 +6,7 @@ import {
   type OperationJobScope,
 } from "@/lib/foundation/operation-jobs";
 import { createLogger } from "@/lib/utils/logger";
+import { scheduleBackgroundTask } from "@/lib/utils/background-task";
 import { withExcludedApiSecurityHeaders } from "@/lib/utils/api-security-headers";
 
 const log = createLogger("OpsJobsWebhook");
@@ -48,6 +49,15 @@ export async function POST(request: Request) {
       NextResponse.json({ error: "Invalid scope" }, { status: 400 })
     );
   }
+  // Staff alerts whose email was refused earlier. Beside the run, and never a
+  // reason for it to fail: each alert is logged by itself.
+  if (scope !== "sweeps")
+    scheduleBackgroundTask(
+      Promise.all([import("@/lib/monitoring/cost-alerts"), import("@/lib/services/email")]).then(
+        ([alerts, sender]) => alerts.retryPendingAlerts(new Date(), sender.sendStaffOperationsEmail)
+      ),
+      "staff alert retries"
+    );
   try {
     // The answer keeps its earlier shape; lost emails and failed steps are logged.
     const { claimed, succeeded, retrying } = scope

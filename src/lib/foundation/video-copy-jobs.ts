@@ -81,9 +81,16 @@ const coverRecorded = z.strictObject({
 /** A cover picture is a photo: at most 5 MB, within 1080 x 1080 (the container's frame). */
 const MAX_COVER_BYTES = 5_242_880;
 const MAX_COVER_SIDE = 1080;
-const health = z.strictObject({
-  waiting: z.number().int().nonnegative(),
-  gave_up: z.number().int().nonnegative(),
+const count = z.number().int().min(0);
+const queue = z.strictObject({
+  late: count,
+  waiting: count,
+  active: count,
+  delayed: count,
+  failed: count,
+  exhausted: count,
+  exhausted_today: count,
+  oldest_waiting_minutes: count,
 });
 
 export type VideoCopyJob = {
@@ -388,32 +395,57 @@ export async function finishVideoCopies(
 }
 
 /**
- * Logs an alert (picked up by Workers Logs alerts) when posted videos are
- * still without copies (a held one 15 minutes after upload, any other an hour),
- * or gave up after their last try, and emails staff once a day. Called by the
- * copies job every 15 minutes; never fails the job.
+ * How the queue is: every posted video without copies is waiting, active (being
+ * copied), delayed (the copier could not run it), failed (waits for another
+ * try) or exhausted (gave up). Logs an alert (picked up by Workers Logs alerts)
+ * and emails staff once a day when videos are late (a held one 15 minutes after
+ * joining a post, any other an hour) or gave up. Called by the copies job every
+ * 5 minutes; never fails the job. `healthy` is what the job's own outside
+ * signal follows (HEARTBEAT_URL_VIDEO_QUEUE): nothing late and nothing given up
+ * in the last day, so one old given-up video cannot silence it for ever. Null
+ * when the queue could not be read, which counts as not healthy.
  */
 export async function checkVideoCopiesHealth(service: FoundationServiceApi) {
+  let counts: z.infer<typeof queue>;
   try {
-    const answered = await service.rpc("video_copies_health", {});
-    if (answered.error) throw new Error("Video copies health could not be read");
-    const counts = health.parse(answered.data);
-    if (counts.waiting > 0 || counts.gave_up > 0) {
-      log.error("ALERT posted videos without copies; see RUNBOOK, Videos waiting or failed", {
-        alert: "video_copies_behind",
-        ...counts,
-      });
+    const answered = await service.rpc("video_copies_queue", {});
+    if (answered.error) throw new Error("Video queue could not be read");
+    counts = queue.parse(answered.data);
+  } catch {
+    log.warn("Video copies health not checked");
+    return null;
+  }
+  const healthy = counts.late === 0 && counts.exhausted_today === 0;
+  if (counts.late > 0 || counts.exhausted > 0) {
+    log.error("ALERT posted videos without copies; see RUNBOOK, Videos waiting or failed", {
+      alert: "video_copies_behind",
+      ...counts,
+    });
+    try {
       const [alerts, sender] = await Promise.all([
         import("../monitoring/cost-alerts"),
         import("../services/email"),
       ]);
       await alerts.noteVideosBehind(counts, new Date(), sender.sendStaffOperationsEmail);
+    } catch {
+      log.warn("Video copies alert email not started");
     }
-    return counts;
-  } catch {
-    log.warn("Video copies health not checked");
-    return null;
   }
+  return { ...counts, healthy };
+}
+
+/** The copies job reports its container time once an hour from 80% of the month's budget. */
+export async function noteVideoBudget(usedSeconds: number, budgetSeconds: number) {
+  const [alerts, sender] = await Promise.all([
+    import("../monitoring/cost-alerts"),
+    import("../services/email"),
+  ]);
+  return alerts.noteVideoBudget(
+    usedSeconds,
+    budgetSeconds,
+    new Date(),
+    sender.sendStaffOperationsEmail
+  );
 }
 
 /** Copies `key` from one bucket to the other (when it is there), then deletes it from the first. */

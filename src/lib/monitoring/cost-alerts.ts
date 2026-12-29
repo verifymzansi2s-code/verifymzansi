@@ -28,11 +28,13 @@ import { createLogger } from "@/lib/utils/logger";
  *   day; an operations alert that shares the same once-a-day memory).
  *
  * Checked only where the count changes, and only once it has reached the
- * threshold: below it nothing is read or written. Once per day (emails) or
- * month (photos): each server copy remembers it raised the alert, the KV
- * namespace OTP_RATE_LIMITS remembers it across copies (40 days), and the
- * email's key is the day or month, so copies racing within the same minute
- * still deliver one email. Never throws.
+ * threshold: below it nothing is read or written. Delivered once per day
+ * (emails) or month (photos): an alert counts as sent only after the provider
+ * accepted its email. Until then it is kept, word for word, in the KV namespace
+ * OTP_RATE_LIMITS and tried again (RETRY_MINUTES; every 5 minutes the
+ * operations job looks for due ones). The email's key is the day or month, so
+ * copies racing within the same minute, and a try whose answer was lost, still
+ * deliver one email. Never throws.
  *
  * The caller passes the email service's sendStaffOperationsEmail, so this
  * module does not import the email service, which calls it.
@@ -42,9 +44,7 @@ type SendStaffEmail = typeof sendStaffOperationsEmail;
 
 const EMAILS_DAILY_FREE_LIMIT = 100;
 
-const RAISED_TTL_SECONDS = 40 * 24 * 60 * 60;
 const log = createLogger("CostAlerts");
-const raisedHere = new Set<string>();
 
 type CostAlert = {
   key: string;
@@ -57,27 +57,101 @@ type CostAlert = {
   reason?: string;
 };
 
-async function raiseOnce(alert: CostAlert, send: SendStaffEmail): Promise<boolean> {
-  if (raisedHere.has(alert.key)) return false;
-  raisedHere.add(alert.key);
+/**
+ * An alert whose email is not confirmed yet. The email is kept word for word:
+ * the provider answers a repeat of the same key and content with the first
+ * email instead of sending a second one, but refuses the key with other content.
+ */
+type Pending = {
+  alert: CostAlert;
+  attempts: number;
+  /** Refusals of a repeated key: the earlier email was probably delivered. */
+  unknown: number;
+  firstAt: number;
+  nextAt: number;
+};
+
+const MINUTE = 60_000;
+/** Waits between tries: 9 tries in about 22 hours, inside the 24 hours the
+ * provider remembers a key, and past the daily reset of its allowance. */
+const RETRY_MINUTES = [5, 15, 30, 60, 120, 240, 360, 480];
+const DONE_TTL_SECONDS = 40 * 24 * 60 * 60;
+/** An alert that ran out of tries may be raised afresh a day later. */
+const PENDING_TTL_SECONDS = 2 * 24 * 60 * 60;
+/** Kept apart from the "done" mark: KV takes one write a second per key. */
+const PENDING_PREFIX = "cost-alert-pending/";
+
+/** This server copy's memory: delivered alerts, and those still being tried. */
+const doneHere = new Set<string>();
+const pendingHere = new Map<string, Pending>();
+const sending = new Set<string>();
+
+const reasonOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** The shared memory, or undefined when it cannot be reached. */
+async function sharedStore() {
   try {
-    const store = await counterStore();
-    if (store && (await store.get(alert.key)) !== null) return false;
-    await store?.put(alert.key, new Date().toISOString(), { expirationTtl: RAISED_TTL_SECONDS });
+    return (await counterStore()) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+type Store = Awaited<ReturnType<typeof sharedStore>>;
+
+/** "done", an unconfirmed alert, or null when it was never raised. */
+async function remembered(store: Store, key: string): Promise<"done" | Pending | null> {
+  if (doneHere.has(key)) return "done";
+  let shared: Pending | null = null;
+  try {
+    const [done, pending] = store
+      ? await Promise.all([store.get(key), store.get(PENDING_PREFIX + key)])
+      : [null, null];
+    if (done !== null) {
+      doneHere.add(key);
+      pendingHere.delete(key);
+      return "done";
+    }
+    if (pending !== null) shared = JSON.parse(pending) as Pending;
   } catch (error) {
     // Without the shared memory the email's key still stops repeats that day.
-    log.warn("Cost alert memory unavailable", {
-      error: error instanceof Error ? error.message : String(error),
-    });
+    log.warn("Cost alert memory unavailable", { error: reasonOf(error) });
   }
-  log.error(`ALERT ${alert.title}`, { alert: alert.key, used: alert.used });
-  void import("@sentry/nextjs")
-    .then((Sentry) =>
-      Sentry.captureMessage(alert.title, { level: "warning", tags: { cost_alert: alert.key } })
-    )
-    .catch(() => {
-      // Reporting must never affect the caller.
-    });
+  const here = pendingHere.get(key) ?? null;
+  // The shared memory can be a minute old: whichever has tried more is right.
+  if (!here) return shared;
+  return shared && shared.attempts > here.attempts ? shared : here;
+}
+
+async function remember(store: Store, key: string, state: "done" | Pending) {
+  if (state === "done") {
+    doneHere.add(key);
+    pendingHere.delete(key);
+  } else pendingHere.set(key, state);
+  try {
+    if (state === "done")
+      await store?.put(key, new Date().toISOString(), { expirationTtl: DONE_TTL_SECONDS });
+    else
+      await store?.put(PENDING_PREFIX + key, JSON.stringify(state), {
+        expirationTtl: PENDING_TTL_SECONDS,
+      });
+  } catch (error) {
+    log.warn("Cost alert memory unavailable", { error: reasonOf(error) });
+  }
+}
+
+/** One try at the alert's email. True when it is confirmed (or as good as). */
+async function deliver(store: Store, pending: Pending, now: number, send: SendStaffEmail) {
+  const { alert } = pending;
+  const wait = RETRY_MINUTES[pending.attempts];
+  const next: Pending = {
+    ...pending,
+    attempts: pending.attempts + 1,
+    nextAt: wait === undefined ? Number.MAX_SAFE_INTEGER : now + wait * MINUTE,
+  };
+  // Saved before sending: a copy that stops half-way is followed by a retry,
+  // and other copies leave this try alone.
+  await remember(store, alert.key, next);
+  let error: string | undefined;
   try {
     const sent = await send({
       to: [SUPPORT_CONTACT_EMAIL],
@@ -90,14 +164,80 @@ async function raiseOnce(alert: CostAlert, send: SendStaffEmail): Promise<boolea
       reason: alert.reason ?? "VerifyMzansi sends free-plan cost alerts to the support address.",
       tone: "warning",
     });
-    if (!sent.success && !sent.outcomeUnknown) log.error("Cost alert email not sent", alert);
-  } catch (error) {
-    log.error("Cost alert email not sent", {
-      alert: alert.key,
-      error: error instanceof Error ? error.message : String(error),
-    });
+    if (sent.success) {
+      await remember(store, alert.key, "done");
+      return true;
+    }
+    if (sent.outcomeUnknown) next.unknown += 1;
+    error = sent.error;
+  } catch (thrown) {
+    error = reasonOf(thrown);
   }
-  return true;
+  // Refused twice as a repeat: another copy's email with this key was accepted.
+  if (next.unknown >= 2) {
+    await remember(store, alert.key, "done");
+    return true;
+  }
+  if (next.unknown > pending.unknown) await remember(store, alert.key, next);
+  log.error(
+    wait === undefined ? "ALERT cost alert email given up" : "Cost alert email not sent yet",
+    { alert: alert.key, attempt: next.attempts, error, retryInMinutes: wait }
+  );
+  return false;
+}
+
+/** Raises the alert, or tries its email again when that is due. True when this
+ * call tried to send it. */
+async function raiseOnce(alert: CostAlert, at: Date, send: SendStaffEmail): Promise<boolean> {
+  if (doneHere.has(alert.key) || sending.has(alert.key)) return false;
+  sending.add(alert.key);
+  try {
+    const now = at.getTime();
+    const store = await sharedStore();
+    const earlier = await remembered(store, alert.key);
+    if (earlier === "done" || (earlier && earlier.nextAt > now)) return false;
+    if (!earlier) {
+      log.error(`ALERT ${alert.title}`, { alert: alert.key, used: alert.used });
+      void import("@sentry/nextjs")
+        .then((Sentry) =>
+          Sentry.captureMessage(alert.title, { level: "warning", tags: { cost_alert: alert.key } })
+        )
+        .catch(() => {
+          // Reporting must never affect the caller.
+        });
+    }
+    const pending = earlier ?? { alert, attempts: 0, unknown: 0, firstAt: now, nextAt: now };
+    await deliver(store, pending, now, send);
+    return true;
+  } finally {
+    sending.delete(alert.key);
+  }
+}
+
+/**
+ * Tries again every alert whose email is not confirmed and is due, whoever
+ * raised it. Called every 5 minutes by the operations job, so an alert does not
+ * depend on its cause coming back. Never throws; returns how many it tried.
+ */
+export async function retryPendingAlerts(at: Date, send: SendStaffEmail): Promise<number> {
+  const store = await sharedStore();
+  const keys = new Set(pendingHere.keys());
+  try {
+    let cursor: string | undefined;
+    do {
+      const page = await store?.list?.({ prefix: PENDING_PREFIX, cursor });
+      for (const { name } of page?.keys ?? []) keys.add(name.slice(PENDING_PREFIX.length));
+      cursor = page && !page.list_complete ? page.cursor : undefined;
+    } while (cursor);
+  } catch (error) {
+    log.warn("Cost alert memory unavailable", { error: reasonOf(error) });
+  }
+  let tried = 0;
+  for (const key of keys) {
+    const pending = await remembered(store, key);
+    if (pending && pending !== "done" && (await raiseOnce(pending.alert, at, send))) tried++;
+  }
+  return tried;
 }
 
 /** After a send: Resend's count of emails sent today (UTC). True when this
@@ -116,6 +256,7 @@ export async function noteEmailsSentToday(
       intro: `The email provider counts ${count} emails sent today. The email provider's free plan sends ${EMAILS_DAILY_FREE_LIMIT} a day; after that, emails fail until the daily allowance resets, sign-in links and payment receipts included.`,
       used: `${count} of ${EMAILS_DAILY_FREE_LIMIT} today`,
     },
+    now,
     send
   );
 }
@@ -142,6 +283,7 @@ export async function notePhotoTransformations(
         intro: `About ${shown} photo transformations are counted this month (UTC). At ${budget} the website stops making small photo copies until the 1st, so new photos load slower on phones. Photo uploads go on, and are still billed.`,
         used,
       },
+      now,
       send
     );
   return raiseOnce(
@@ -152,6 +294,7 @@ export async function notePhotoTransformations(
       intro: `About ${shown} photo transformations are counted this month (UTC). The plan includes ${included}; each 1,000 after that costs US$0.50. Check that photo uploads still work after ${included}: if they fail, the Cloudflare Images plan is not a paid one.`,
       used,
     },
+    now,
     send
   );
 }
@@ -169,6 +312,7 @@ export async function noteSignInEmailLimit(now: Date, send: SendStaffEmail): Pro
         "Supabase sent no email to at least one person who signed up, asked for a new confirmation link or asked to reset a password, because the hourly limit of emails was reached. They were told to try again. If this happens often, raise the limit in Supabase, Authentication, Rate limits, within what the email provider allows.",
       used: "the whole hourly limit",
     },
+    now,
     send
   );
 }
@@ -177,26 +321,69 @@ export async function noteSignInEmailLimit(now: Date, send: SendStaffEmail): Pro
  * wait for their posts, or a video gave up. True when this call raised the
  * day's alert. */
 export async function noteVideosBehind(
-  counts: { waiting: number; gave_up: number },
+  counts: {
+    late: number;
+    exhausted: number;
+    waiting: number;
+    active: number;
+    delayed: number;
+    failed: number;
+    oldest_waiting_minutes: number;
+  },
   now: Date,
   send: SendStaffEmail
 ): Promise<boolean> {
-  if (counts.waiting === 0 && counts.gave_up === 0) return false;
+  if (counts.late === 0 && counts.exhausted === 0) return false;
   return raiseOnce(
     {
       key: `cost-alert/videos-behind/${now.toISOString().slice(0, 10)}`,
-      subject: `VerifyMzansi: ${counts.waiting + counts.gave_up} posted videos need attention`,
+      subject: `VerifyMzansi: ${counts.late + counts.exhausted} posted videos need attention`,
       title: "Posted videos are waiting too long",
-      intro: `${counts.waiting} posted videos still wait for processing (a post held for its video for over 15 minutes, any other for over an hour) and ${counts.gave_up} failed after 3 tries. A post held for its video cannot be approved until it is processed.`,
-      used: `${counts.waiting} waiting, ${counts.gave_up} failed`,
+      intro: `${counts.late} posted videos still wait for processing (a post held for its video for over 15 minutes, any other for over an hour) and ${counts.exhausted} gave up after 3 tries. A post held for its video cannot be approved until it is processed.`,
+      used: `Now: ${counts.waiting} waiting, ${counts.active} being processed, ${counts.delayed} delayed because the processor was unavailable, ${counts.failed} failed and waiting for another try, ${counts.exhausted} given up. Longest wait: ${counts.oldest_waiting_minutes} minutes.`,
       closing: "See docs/RUNBOOK.md, Videos waiting or failed.",
       reason: "VerifyMzansi tells the support address when posted videos wait too long.",
     },
+    now,
+    send
+  );
+}
+
+/** The video processor's own monthly time (workers/video-copies.ts): one alert
+ * at 80%, one when no new video starts any more. True when this call raised one. */
+export async function noteVideoBudget(
+  usedSeconds: number,
+  budgetSeconds: number,
+  now: Date,
+  send: SendStaffEmail
+): Promise<boolean> {
+  const percent = Math.floor((usedSeconds / budgetSeconds) * 100);
+  if (!(percent >= 80)) return false;
+  // The processor starts no new video a little before 100%: a whole run must fit.
+  const stopped = percent >= 99;
+  return raiseOnce(
+    {
+      key: `cost-alert/video-budget-${stopped ? "used" : "80"}/${now.toISOString().slice(0, 7)}`,
+      subject: stopped
+        ? "VerifyMzansi: video processing stopped for this month"
+        : "VerifyMzansi: 80% of this month's video processing time used",
+      title: stopped
+        ? "Monthly video processing time used up"
+        : "Video processing time running low",
+      intro: stopped
+        ? "The video processor has used the month's own limit, so no new video is processed until the 1st (UTC). Uploads still work; posts held for their video cannot be approved meanwhile."
+        : "When the month's own limit is reached no new video is processed until the 1st (UTC). Uploads still work; posts held for their video could then not be approved.",
+      used: `${percent}% (${Math.round(usedSeconds / 3600)} of ${Math.round(budgetSeconds / 3600)} hours)`,
+      closing: "See docs/RUNBOOK.md, Videos waiting or failed.",
+    },
+    now,
     send
   );
 }
 
 /** Forgets the alerts this server copy raised (unit tests only). */
 export function resetCostAlertsForTests() {
-  raisedHere.clear();
+  doneHere.clear();
+  pendingHere.clear();
+  sending.clear();
 }

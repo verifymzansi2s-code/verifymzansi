@@ -345,31 +345,50 @@ describe("finishVideoCopies", () => {
 
 describe("checkVideoCopiesHealth", () => {
   beforeEach(() => behind.mockClear());
+  const queue = (counts: Record<string, number>) => ({
+    late: 0,
+    waiting: 0,
+    active: 0,
+    delayed: 0,
+    failed: 0,
+    exhausted: 0,
+    exhausted_today: 0,
+    oldest_waiting_minutes: 0,
+    ...counts,
+  });
   const error = vi.spyOn(console, "error");
   beforeEach(() => error.mockImplementation(() => {}));
   const alerts = () =>
     error.mock.calls.map(([line]) => String(line)).filter((l) => /ALERT/.test(l));
 
   it("alerts and tells staff when posted videos wait too long or gave up", async () => {
-    const { api, rpc } = service({ video_copies_health: { data: { waiting: 2, gave_up: 1 } } });
-    expect(await checkVideoCopiesHealth(api)).toEqual({ waiting: 2, gave_up: 1 });
-    expect(rpc).toHaveBeenCalledWith("video_copies_health", {});
+    const late = queue({ late: 2, exhausted: 1 });
+    const { api, rpc } = service({ video_copies_queue: { data: late } });
+    expect(await checkVideoCopiesHealth(api)).toEqual({ ...late, healthy: false });
+    expect(rpc).toHaveBeenCalledWith("video_copies_queue", {});
     expect(alerts()).toEqual([expect.stringContaining("ALERT posted videos without copies")]);
     expect(alerts()[0]).toContain("Videos waiting or failed");
-    expect(behind).toHaveBeenCalledWith(
-      { waiting: 2, gave_up: 1 },
-      expect.any(Date),
-      expect.any(Function)
-    );
+    expect(behind).toHaveBeenCalledWith(late, expect.any(Date), expect.any(Function));
   });
 
   it("stays quiet when nothing waits, and never fails the job", async () => {
-    const quiet = service({ video_copies_health: { data: { waiting: 0, gave_up: 0 } } });
-    expect(await checkVideoCopiesHealth(quiet.api)).toEqual({ waiting: 0, gave_up: 0 });
-    const broken = service({ video_copies_health: { data: null, error: { code: "42883" } } });
+    const quiet = service({ video_copies_queue: { data: queue({ waiting: 3 }) } });
+    expect(await checkVideoCopiesHealth(quiet.api)).toMatchObject({ waiting: 3, healthy: true });
+    const broken = service({ video_copies_queue: { data: null, error: { code: "42883" } } });
     expect(await checkVideoCopiesHealth(broken.api)).toBeNull();
     expect(alerts()).toEqual([]);
     expect(behind).not.toHaveBeenCalled();
+  });
+
+  it("is unhealthy for a day after a video gave up, also when the email cannot be sent", async () => {
+    behind.mockRejectedValueOnce(new Error("no email"));
+    const today = service({
+      video_copies_queue: { data: queue({ exhausted: 1, exhausted_today: 1 }) },
+    });
+    expect(await checkVideoCopiesHealth(today.api)).toMatchObject({ healthy: false });
+    const old = service({ video_copies_queue: { data: queue({ exhausted: 1 }) } });
+    expect(await checkVideoCopiesHealth(old.api)).toMatchObject({ healthy: true });
+    expect(behind).toHaveBeenCalledTimes(2);
   });
 });
 

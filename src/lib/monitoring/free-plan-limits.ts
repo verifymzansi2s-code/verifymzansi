@@ -27,6 +27,12 @@ export const PHOTOS_BUDGET_ALERT_AT = IMAGES_MONTHLY_BUDGET * 0.8;
 interface CounterStore {
   get(key: string): Promise<string | null>;
   put(key: string, value: string, options: { expirationTtl: number }): Promise<void>;
+  /** Present on Workers KV; the cost alerts look for unconfirmed ones with it. */
+  list?(options: { prefix: string; cursor?: string }): Promise<{
+    keys: { name: string }[];
+    list_complete: boolean;
+    cursor?: string;
+  }>;
 }
 
 function isCounterStore(value: unknown): value is CounterStore {

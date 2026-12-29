@@ -20,6 +20,10 @@ vi.mock("@/lib/utils/logger", () => ({
   createLogger: () => ({ error: logError, warn: vi.fn(), info: vi.fn(), debug: vi.fn() }),
 }));
 
+const { retryPendingAlerts } = vi.hoisted(() => ({ retryPendingAlerts: vi.fn(async () => 0) }));
+vi.mock("@/lib/monitoring/cost-alerts", () => ({ retryPendingAlerts }));
+vi.mock("@/lib/services/email", () => ({ sendStaffOperationsEmail: vi.fn() }));
+
 import { POST } from "./route";
 
 const SECRET = "s".repeat(40);
@@ -52,6 +56,18 @@ describe("POST /api/webhooks/ops-jobs", () => {
     vi.stubEnv("OPS_JOBS_SECRET", "short");
     expect((await POST(request("Bearer short"))).status).toBe(401);
     expect(runFoundationOperationJobs).not.toHaveBeenCalled();
+  });
+
+  it("tries refused staff alerts again, except with the sweeps, and never fails for them", async () => {
+    const scoped = (scope: string) => {
+      const asked = request(`Bearer ${SECRET}`);
+      asked.headers.set("X-Ops-Jobs-Scope", scope);
+      return POST(asked);
+    };
+    await scoped("sweeps");
+    retryPendingAlerts.mockRejectedValueOnce(new Error("no memory"));
+    expect((await scoped("emails")).status).toBe(200);
+    await vi.waitFor(() => expect(retryPendingAlerts).toHaveBeenCalledOnce());
   });
 
   it("returns 500 without details when the run fails", async () => {

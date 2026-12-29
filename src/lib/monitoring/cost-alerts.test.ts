@@ -10,11 +10,22 @@ const mocks = vi.hoisted(() => {
       put: vi.fn(async (name: string, value: string) => {
         values.set(name, value);
       }),
+      list: vi.fn(async ({ prefix }: { prefix: string }) => ({
+        keys: [...values.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })),
+        list_complete: true,
+      })),
     } as {
       get: (name: string) => Promise<string | null>;
       put: (name: string, value: string) => Promise<void>;
+      list: (options: { prefix: string }) => Promise<unknown>;
     } | null,
-    send: vi.fn(async () => ({ success: true, messageId: "m1" })),
+    send: vi.fn(
+      async (
+        _email: Record<string, unknown>
+      ): Promise<{ success: boolean; error?: string; outcomeUnknown?: boolean }> => ({
+        success: true,
+      })
+    ),
     captureMessage: vi.fn(),
   };
 });
@@ -34,11 +45,23 @@ import {
   noteEmailsSentToday,
   notePhotoTransformations,
   noteSignInEmailLimit,
+  noteVideoBudget,
   noteVideosBehind,
   resetCostAlertsForTests,
+  retryPendingAlerts,
 } from "./cost-alerts";
 
 const day = new Date("2026-12-05T10:00:00Z");
+const after = (minutes: number) => new Date(day.getTime() + minutes * 60_000);
+const queue = (late: number, exhausted = 0) => ({
+  late,
+  exhausted,
+  waiting: late,
+  active: 0,
+  delayed: 0,
+  failed: 0,
+  oldest_waiting_minutes: 42,
+});
 
 beforeEach(() => {
   resetCostAlertsForTests();
@@ -57,9 +80,9 @@ describe("Free-plan cost alerts", () => {
   });
 
   it("emails the support address once a day while posted videos wait or failed", async () => {
-    expect(await noteVideosBehind({ waiting: 0, gave_up: 0 }, day, mocks.send)).toBe(false);
-    expect(await noteVideosBehind({ waiting: 2, gave_up: 1 }, day, mocks.send)).toBe(true);
-    expect(await noteVideosBehind({ waiting: 3, gave_up: 1 }, day, mocks.send)).toBe(false);
+    expect(await noteVideosBehind(queue(0), day, mocks.send)).toBe(false);
+    expect(await noteVideosBehind(queue(2, 1), day, mocks.send)).toBe(true);
+    expect(await noteVideosBehind(queue(3, 1), day, mocks.send)).toBe(false);
     expect(mocks.send).toHaveBeenCalledTimes(1);
     expect(mocks.send).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -134,6 +157,15 @@ describe("Free-plan cost alerts", () => {
     );
   });
 
+  it("warns at 80% of the month's video processing time, and once when it is used up", async () => {
+    expect(await noteVideoBudget(79, 100, day, mocks.send)).toBe(false);
+    expect(await noteVideoBudget(80, 100, day, mocks.send)).toBe(true);
+    expect(await noteVideoBudget(90, 100, day, mocks.send)).toBe(false);
+    expect(await noteVideoBudget(100, 100, day, mocks.send)).toBe(true);
+    expect(await noteVideoBudget(100, 100, day, mocks.send)).toBe(false);
+    expect(mocks.send).toHaveBeenCalledTimes(2);
+  });
+
   it("still alerts once per copy without the shared memory, and never throws", async () => {
     const store = mocks.store;
     mocks.store = null;
@@ -141,6 +173,148 @@ describe("Free-plan cost alerts", () => {
       mocks.send.mockRejectedValueOnce(new Error("provider down"));
       await expect(noteEmailsSentToday(90, day, mocks.send)).resolves.toBe(true);
       expect(await noteEmailsSentToday(91, day, mocks.send)).toBe(false);
+    } finally {
+      mocks.store = store;
+    }
+  });
+});
+
+describe("Delivery of a staff alert", () => {
+  const key = "cost-alert/videos-behind/2026-12-05";
+  const refused = { success: false, error: "provider unavailable" };
+  /** Every email as the provider saw it. */
+  const emails = () => mocks.send.mock.calls.map(([email]) => email);
+  /** The 5-minute job, from `from` to `to` minutes, each run on a fresh server copy. */
+  async function job(from: number, to: number) {
+    for (let minute = from; minute <= to; minute += 5) {
+      resetCostAlertsForTests();
+      await retryPendingAlerts(after(minute), mocks.send);
+    }
+  }
+
+  it("is sent again after a refused first email, also by a fresh server copy", async () => {
+    mocks.send.mockResolvedValueOnce(refused);
+    expect(await noteVideosBehind(queue(2), day, mocks.send)).toBe(true);
+    expect(mocks.values.has(key)).toBe(false);
+    await job(5, 60);
+    expect(mocks.send).toHaveBeenCalledTimes(2);
+    expect(mocks.values.has(key)).toBe(true);
+  });
+
+  it("is sent once a short outage ends, with waits that grow, word for word the same", async () => {
+    mocks.send.mockResolvedValueOnce(refused).mockRejectedValueOnce(new Error("timeout"));
+    mocks.send.mockResolvedValueOnce(refused);
+    await noteVideosBehind(queue(2), day, mocks.send);
+    // The queue has changed meanwhile: the kept email has not.
+    await noteVideosBehind(queue(9), after(5), mocks.send);
+    await job(10, 120);
+    expect(mocks.send).toHaveBeenCalledTimes(4);
+    expect(new Set(emails().map((email) => JSON.stringify(email))).size).toBe(1);
+  });
+
+  it("outlasts a used-up daily allowance, which opens again at midnight", async () => {
+    const midnight = 14 * 60;
+    let clock = 0;
+    mocks.send.mockImplementation(async () => (clock < midnight ? refused : { success: true }));
+    try {
+      await noteVideosBehind(queue(2), day, mocks.send);
+      for (clock = 5; clock <= 24 * 60; clock += 5) await job(clock, clock);
+      expect(mocks.values.has(key)).toBe(true);
+      expect(mocks.send.mock.calls.length).toBeLessThanOrEqual(9);
+    } finally {
+      mocks.send.mockImplementation(async () => ({ success: true }));
+    }
+  });
+
+  it("gives up after 9 tries within the provider's 24 hours, and says so", async () => {
+    mocks.send.mockImplementation(async () => refused);
+    try {
+      await noteVideosBehind(queue(2), day, mocks.send);
+      await job(5, 47 * 60);
+      expect(mocks.send).toHaveBeenCalledTimes(9);
+      expect(vi.mocked(console.error).mock.calls.flat().join(" ")).toContain("given up");
+    } finally {
+      mocks.send.mockImplementation(async () => ({ success: true }));
+    }
+  });
+
+  it("is sent once by several server copies at the same moment", async () => {
+    // The provider: a repeated key with the same content answers the first email
+    // again, with other content (or while it is being sent) it is refused.
+    const accepted = new Map<string, string>();
+    let delivered = 0;
+    mocks.send.mockImplementation(async (email) => {
+      const id = String(email.idempotencyKey);
+      const content = JSON.stringify(email);
+      const first = accepted.get(id);
+      if (first === undefined) {
+        accepted.set(id, content);
+        delivered++;
+        return { success: true };
+      }
+      return first === content
+        ? { success: true }
+        : { success: false, error: "409", outcomeUnknown: true };
+    });
+    try {
+      const copies = await Promise.all(
+        [2, 3, 4].map(async (late) => {
+          vi.resetModules();
+          return { copy: await import("./cost-alerts"), late };
+        })
+      );
+      await Promise.all(
+        copies.map(({ copy, late }) => copy.noteVideosBehind(queue(late), day, mocks.send))
+      );
+      for (const { copy } of copies) await copy.retryPendingAlerts(after(5), mocks.send);
+      await job(10, 600);
+      expect(delivered).toBe(1);
+      expect(mocks.values.has(key)).toBe(true);
+      expect(mocks.send.mock.calls.length).toBeLessThanOrEqual(6);
+    } finally {
+      mocks.send.mockImplementation(async () => ({ success: true }));
+    }
+  });
+
+  it("counts as delivered when the provider twice refuses the key as a repeat", async () => {
+    const repeat = { success: false, error: "409", outcomeUnknown: true };
+    mocks.send.mockResolvedValueOnce(repeat).mockResolvedValueOnce(repeat);
+    await noteVideosBehind(queue(2), day, mocks.send);
+    await job(5, 600);
+    expect(mocks.send).toHaveBeenCalledTimes(2);
+    expect(mocks.values.has(key)).toBe(true);
+  });
+
+  it("is followed up when the server copy stopped while sending", async () => {
+    let started = () => {};
+    const sending = new Promise<void>((resolve) => (started = resolve));
+    mocks.send.mockImplementationOnce(() => {
+      started();
+      return new Promise(() => {});
+    });
+    void noteVideosBehind(queue(2), day, mocks.send);
+    await sending;
+    vi.resetModules();
+    const other = await import("./cost-alerts");
+    await other.retryPendingAlerts(after(5), mocks.send);
+    expect(mocks.send).toHaveBeenCalledTimes(2);
+    expect(mocks.values.has(key)).toBe(true);
+  });
+
+  it("keeps trying from its own memory while the shared memory is unreachable", async () => {
+    const store = mocks.store;
+    mocks.store = {
+      get: async () => Promise.reject(new Error("KV down")),
+      put: async () => Promise.reject(new Error("KV down")),
+      list: async () => Promise.reject(new Error("KV down")),
+    };
+    try {
+      mocks.send.mockResolvedValueOnce(refused);
+      await noteVideosBehind(queue(2), day, mocks.send);
+      expect(await retryPendingAlerts(after(4), mocks.send)).toBe(0);
+      expect(await retryPendingAlerts(after(5), mocks.send)).toBe(1);
+      expect(await retryPendingAlerts(after(30), mocks.send)).toBe(0);
+      expect(mocks.send).toHaveBeenCalledTimes(2);
     } finally {
       mocks.store = store;
     }

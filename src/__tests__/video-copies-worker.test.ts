@@ -14,6 +14,7 @@ let containerAnswer: (mode: string) => Response;
 let movesAnswer: () => Response;
 let coverAnswer: () => Response;
 let finishAnswer: () => Response;
+let healthAnswer: () => Response;
 const app = vi.fn(async (url: string, init: RequestInit = {}) => {
   const method = init.method ?? "GET";
   if (method === "POST") {
@@ -22,6 +23,7 @@ const app = vi.fn(async (url: string, init: RequestInit = {}) => {
     if (body.action === "moves") return movesAnswer();
     if (body.action === "cover") return coverAnswer();
     if (body.action === "finish") return finishAnswer();
+    if (body.action === "health") return healthAnswer();
     return Response.json({ result: "recorded" });
   }
   if (method === "PUT") return storeAnswer(init);
@@ -57,6 +59,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(console, "error").mockImplementation(() => {});
   jobs = [job(false)];
+  healthAnswer = () => Response.json({ health: { healthy: true } });
   storeAnswer = () => Response.json({ stored: true });
   containerAnswer = () => mp4();
   movesAnswer = () => Response.json({ moved: 0 });
@@ -215,10 +218,10 @@ describe("video copies Worker", () => {
 });
 
 describe("video copies health check", () => {
-  it("asks every 15 minutes", async () => {
+  it("asks every 5 minutes", async () => {
     jobs = [];
     const hour = Date.UTC(2026, 11, 2, 14, 0);
-    for (const minutes of [0, 1, 14, 15, 16, 30, 45, 59])
+    for (const minutes of [0, 1, 4, 5, 6, 10, 55, 59])
       await worker.scheduled!(
         { cron: "* * * * *", scheduledTime: hour + minutes * 60_000 },
         env,
@@ -320,6 +323,77 @@ describe("video copies heartbeat", () => {
     expect(logged).not.toContain("synthetic-heartbeat-token");
     expect(logged).not.toContain("heartbeat.example.invalid");
     warn.mockRestore();
+  });
+});
+
+describe("video queue heartbeat", () => {
+  const queueUrl = "https://heartbeat.example.invalid/ping/queue";
+  const runUrl = "https://heartbeat.example.invalid/ping/run";
+  const at = (minute: number, cron = "* * * * *") =>
+    worker.scheduled!(
+      { cron, scheduledTime: Date.UTC(2026, 11, 2, 10, minute) },
+      { ...env, HEARTBEAT_URL_VIDEO_COPIES: runUrl, HEARTBEAT_URL_VIDEO_QUEUE: queueUrl },
+      {} as never
+    );
+  const pings = () => vi.mocked(fetch).mock.calls.map(([url]) => String(url));
+  beforeEach(() => vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("OK"))));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("is sent only after a check that found the queue healthy", async () => {
+    jobs = [];
+    await at(35);
+    expect(pings()).toEqual([queueUrl, runUrl]);
+    vi.mocked(fetch).mockClear();
+    await at(36); // no check in this minute
+    await at(35, "manual");
+    expect(pings()).toEqual([runUrl]);
+  });
+
+  // The case the run heartbeat hides: every run succeeds while no video is made.
+  it.each([
+    ["videos are late", () => Response.json({ health: { healthy: false } })],
+    ["the queue cannot be read", () => Response.json({ health: null })],
+    ["the check is refused", () => new Response("", { status: 503 })],
+  ])("stays silent when %s, while the run still reports itself", async (_case, answer) => {
+    healthAnswer = answer;
+    containerAnswer = () => new Response("Conversion failed", { status: 422 });
+    await at(35);
+    expect(finished().outcome).toBe("failed");
+    expect(pings()).toEqual([runUrl]);
+  });
+});
+
+describe("video budget report", () => {
+  const at = (minute: number) =>
+    worker.scheduled!(
+      { cron: "* * * * *", scheduledTime: Date.UTC(2026, 11, 2, 11, minute) },
+      env,
+      {} as never
+    );
+  const reported = () =>
+    app.mock.calls
+      .map(([, init]) => JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>)
+      .filter((body) => body.action === "budget");
+  beforeEach(() => void (jobs = []));
+
+  it("tells the app once an hour from 80% of the month's budget", async () => {
+    budgetAnswer = () => Response.json({ open: true, seconds: 400_000 });
+    await at(0);
+    expect(reported()).toEqual([]);
+    budgetAnswer = () => Response.json({ open: true, seconds: 450_000 });
+    await at(0);
+    await at(5);
+    expect(reported()).toEqual([
+      { action: "budget", usedSeconds: 450_000, budgetSeconds: 555_555 },
+    ]);
+  });
+
+  it("reports a closed budget as used up", async () => {
+    budgetAnswer = () => Response.json({ open: false, seconds: 554_000 });
+    await at(0);
+    expect(reported()).toEqual([
+      { action: "budget", usedSeconds: 555_555, budgetSeconds: 555_555 },
+    ]);
   });
 });
 
@@ -431,7 +505,7 @@ describe("video copies monthly budget", () => {
 
   it("reuses verified open budget across consecutive idle ticks to avoid unnecessary DO wakes", async () => {
     jobs = [];
-    const t0 = Date.UTC(2026, 11, 2, 11, 10);
+    const t0 = Date.UTC(2026, 11, 2, 11, 11);
     await worker.scheduled!({ cron: "* * * * *", scheduledTime: t0 }, env, {} as never);
     await worker.scheduled!({ cron: "* * * * *", scheduledTime: t0 + 60_000 }, env, {} as never);
     const budgetCalls = copier.fetch.mock.calls.filter(

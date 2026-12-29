@@ -49,8 +49,8 @@
       "fingerprint": "5e5623672e80b927048d8553487d5442"
     },
     "columns": {
-      "items": 1711,
-      "fingerprint": "8f67740adeb0d0c6441bec0aeb7d04d0"
+      "items": 1714,
+      "fingerprint": "7a6253de2bc712d4ffdff2ce41ae2339"
     },
     "constraints": {
       "items": 1477,
@@ -61,20 +61,20 @@
       "fingerprint": "821f7d069c595c075754fad9309136ac"
     },
     "function_bodies": {
-      "items": 1368,
-      "fingerprint": "73026a0c5339041cb365ff4f15162689"
+      "items": 1371,
+      "fingerprint": "b5fe53d97f209557072d7383681b5063"
     },
     "function_grants": {
-      "items": 982,
-      "fingerprint": "51c89a06fffd82c9d59c5409d4595707"
+      "items": 984,
+      "fingerprint": "b1620e11f1395cc368ffa6f4167e5167"
     },
     "function_metadata": {
-      "items": 1368,
-      "fingerprint": "c49759bdceb7258022288635936e141a"
+      "items": 1371,
+      "fingerprint": "59f136a772f83597b309e69aa4b0cadf"
     },
     "indexes": {
       "items": 688,
-      "fingerprint": "69560f073ab4be0dc0ca4a26eac8d695"
+      "fingerprint": "d8aa2e9b4eaf024718b13f03c1b14c85"
     },
     "policies": {
       "items": 4,
@@ -89,8 +89,8 @@
       "fingerprint": "a68294e7a9bcf7c20492a72f7c724252"
     },
     "triggers": {
-      "items": 174,
-      "fingerprint": "debc4ca1110d7fe2a4f6091baff57027"
+      "items": 176,
+      "fingerprint": "87c71168281cb8f668cd1ac9f540bd37"
     }
   }
 }

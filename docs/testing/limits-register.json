@@ -18464,7 +18464,7 @@
     },
     {
       "file": "database/foundation/current/functions/internal/record_video_copies.sql",
-      "contains": "when copy_attempt >= 3 then null",
+      "contains": "when copy_attempt >= 3 then statement_timestamp()",
       "reason": "the retry cap of the video copies job (a video is tried at most 3 times); a cost guard on a service job, not a limit on members: no wait is set after the last try"
     },
     {
@@ -18488,13 +18488,18 @@
       "reason": "the retry cap of the video copies job (a video is tried at most 3 times); a cost guard on a service job, not a limit on members: the owner's re-queue gives videos with no tries left three fresh ones"
     },
     {
+      "file": "database/foundation/current/functions/internal/video_copies_queue.sql",
+      "contains": "when m.copy_attempt >= 3 then 'exhausted'",
+      "reason": "counts the videos that have no tries left for the staff alert; the cap itself is in claim_video_copy_jobs"
+    },
+    {
       "file": "database/foundation/current/functions/internal/requeue_video_copy.sql",
       "contains": "and m.copy_attempt >= 3 and m.withheld_at is null",
       "reason": "the retry cap of the video copies job (a video is tried at most 3 times); a cost guard on a service job, not a limit on members: the owner's re-queue of one named video applies only when it has no tries left"
     },
     {
       "file": "database/foundation/current/functions/internal/claim_video_copy_jobs.sql",
-      "contains": "order by m.copied_at desc limit 3) last);",
+      "contains": "others_turn := held_run >= 3 and exists (select 1 from private.media_objects m",
       "reason": "the video copies job's turn for other videos (one that waited an hour goes after three held videos in a row); the order of a service job, not a limit on members"
     },
     {
