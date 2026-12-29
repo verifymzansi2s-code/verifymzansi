@@ -9,6 +9,7 @@ vi.mock("@sentry/nextjs", () => ({ captureMessage: vi.fn() }));
 import { resetCostAlertsForTests } from "./cost-alerts";
 import {
   countAnswer,
+  PARTIAL_FAILURE_HEADER,
   countOutcomes,
   failingNow,
   readAccountEmails,
@@ -77,6 +78,23 @@ describe("counting", () => {
     expect(writeDataPoint).not.toHaveBeenCalled();
   });
 
+  it("counts an enquiry the site could not take, and a group the server failed in part", async () => {
+    const writeDataPoint = vi.fn();
+    cloudflare.env = { OUTCOMES: { writeDataPoint } };
+    await countAnswer(
+      "enquiry",
+      new Response(null, { status: 503, headers: { "Retry-After": "60" } })
+    );
+    await countAnswer(
+      "upload",
+      new Response(null, { status: 207, headers: { [PARTIAL_FAILURE_HEADER]: "server" } })
+    );
+    expect(writeDataPoint.mock.calls.map(([point]) => point.blobs[0])).toEqual([
+      "enquiry_failed",
+      "upload_failed",
+    ]);
+  });
+
   it("never fails its caller", async () => {
     await expect(countOutcomes({ upload_ok: 1 })).resolves.toBeUndefined();
     cloudflare.env = {
@@ -103,6 +121,20 @@ describe("reading", () => {
       status: "ok",
       value: { day: { upload_failed: 2, upload_ok: 0 }, week: { upload_failed: 7 } },
     });
+  });
+
+  it("reads the counts of its own site: staging never reads the live ones", async () => {
+    const asked = async (environment?: string) => {
+      const fetchImpl = vi.fn(async (_url: unknown, _init?: RequestInit) => rows([]));
+      await readOutcomes(
+        { ...env, ENVIRONMENT: environment },
+        fetchImpl as unknown as typeof fetch
+      );
+      return /FROM (\w+)/.exec(String(fetchImpl.mock.calls[0]![1]!.body))![1];
+    };
+    expect(await asked("staging")).toBe("verifymzansi_outcomes_staging");
+    expect(await asked("production")).toBe("verifymzansi_outcomes");
+    expect(await asked()).toBe("verifymzansi_outcomes");
   });
 
   it("counts emails still on their way as sent, and every other state as failed", async () => {

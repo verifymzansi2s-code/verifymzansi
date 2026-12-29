@@ -74,7 +74,7 @@ type CostAlert = {
 type Pending = {
   alert: CostAlert;
   attempts: number;
-  /** Refusals of a repeated key: the earlier email was probably delivered. */
+  /** Refusals because the key was already used: the provider took an earlier email. */
   unknown: number;
   firstAt: number;
   nextAt: number;
@@ -217,12 +217,13 @@ async function deliver(store: Store, pending: Pending, now: number, send: SendSt
       await remember(store, alert.key, "done");
       return true;
     }
-    if (sent.outcomeUnknown) next.unknown += 1;
+    if (sent.keyAlreadyUsed) next.unknown += 1;
     error = sent.error;
   } catch (thrown) {
     error = reasonOf(thrown);
   }
-  // Refused twice as a repeat: another copy's email with this key was accepted.
+  // Refused twice as already used: another copy's email with this key was accepted.
+  // A try that is only "in progress" proves nothing and is tried again.
   if (next.unknown >= 2) {
     await remember(store, alert.key, "done");
     return true;

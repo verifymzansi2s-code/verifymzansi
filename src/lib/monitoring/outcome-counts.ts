@@ -25,14 +25,16 @@ const log = createLogger("OutcomeCounts");
 const API = "https://api.cloudflare.com/client/v4";
 const TIMEOUT_MS = 4000;
 const DAY_MS = 86_400_000;
+/** On a 207: at least one file failed because of the server, not the file. */
+export const PARTIAL_FAILURE_HEADER = "X-Partial-Failure";
 const CHECKED_KEY = "outcome-counts/checked";
 const CHECK_EVERY_SECONDS = 60 * 60;
 
 /** sumIf, not SUM(if(...)): the API refuses a whole-number zero beside a decimal. */
-const QUERY = `SELECT blob1 AS name,
+const query = (env: Env) => `SELECT blob1 AS name,
   sumIf(_sample_interval * double1, timestamp > NOW() - INTERVAL '1' DAY) AS day,
   SUM(_sample_interval * double1) AS week
-FROM verifymzansi_outcomes
+FROM ${env.ENVIRONMENT === "staging" ? "verifymzansi_outcomes_staging" : "verifymzansi_outcomes"}
 WHERE timestamp > NOW() - INTERVAL '7' DAY
 GROUP BY name
 FORMAT JSON`;
@@ -66,16 +68,18 @@ export async function countOutcomes(counts: Partial<Record<Outcome, number>>): P
 }
 
 /** Counts the server's own answer to an upload or an enquiry. Some photos of a
- * group refused (207) is a refusal: the member was told. "Busy, try again" is
- * no answer yet: the phone does, and counts it itself when every try was busy
- * (post/_lib/server-media-upload.ts). */
+ * group refused (207) is a refusal: the member was told; but a failure when
+ * the server itself was the reason (PARTIAL_FAILURE_HEADER). A busy upload is no
+ * answer yet: the phone tries again, and counts it itself when every try was
+ * busy (post/_lib/server-media-upload.ts). An enquiry is not tried again. */
 export async function countAnswer<T extends Response>(
   kind: "upload" | "enquiry",
   response: T
 ): Promise<T> {
   const { status } = response;
-  if (status === 503 && response.headers.has("Retry-After")) return response;
-  const result = status >= 500 ? "failed" : status >= 400 || status === 207 ? "refused" : "ok";
+  if (kind === "upload" && status === 503 && response.headers.has("Retry-After")) return response;
+  const broken = status >= 500 || response.headers.has(PARTIAL_FAILURE_HEADER);
+  const result = broken ? "failed" : status >= 400 || status === 207 ? "refused" : "ok";
   await countOutcomes({ [`${kind}_${result}`]: 1 });
   return response;
 }
@@ -141,7 +145,7 @@ export function readOutcomes(
     const response = await fetchImpl(`${API}/accounts/${account}/analytics_engine/sql`, {
       method: "POST",
       headers,
-      body: QUERY,
+      body: query(env),
       cache: "no-store",
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
