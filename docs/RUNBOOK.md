@@ -1938,18 +1938,18 @@ the same warning.
   number only within what the email provider allows in a day.
 
 - **File storage passed 5, 7 or 9 GB** (Cloudflare R2: 10 GB are free, then
-  about US$0.015 per GB a month). Measured once a day by the operations job
-  (`src/lib/monitoring/storage-watch.ts`) with the analytics token of owner step
-  6, added up over every bucket of the account. A total counts only when it is
-  complete: a size of the last 30 hours for the site's own two buckets, for
-  those named in `STORAGE_WATCH_BUCKETS` (`wrangler.toml`: the database backups)
-  and for every other bucket ever seen. A bucket that is really empty reports 0
-  and is complete; one that is missing is not, however long it is missing. To
-  retire one on purpose, add its name to `STORAGE_RETIRED_BUCKETS`
-  (`wrangler.toml`, separated by commas) and take it out of
-  `STORAGE_WATCH_BUCKETS`. Otherwise the last complete total stays, the partial
-  one is kept out of the forecast, and it asks again every hour; a part that
-  already passes a limit still sends that warning ("at least"). The email
+  about US$0.0185 per GB a month from 15 March 2027, US$0.015 before). Measured
+  once a day by the operations job (`src/lib/monitoring/storage-watch.ts`) with
+  the analytics token of owner step 6, added up over every bucket of the
+  account. A total counts only when it is complete: a size of the last 30 hours
+  for the site's own two buckets, for those named in `STORAGE_WATCH_BUCKETS`
+  (`wrangler.toml`: the database backups) and for every other bucket ever seen.
+  A bucket that is really empty reports 0 and is complete; one that is missing
+  is not, however long it is missing. To retire one on purpose, add its name to
+  `STORAGE_RETIRED_BUCKETS` (`wrangler.toml`, separated by commas) and take it
+  out of `STORAGE_WATCH_BUCKETS`. Otherwise the last complete total stays, the
+  partial one is kept out of the forecast, and it asks again every hour; a part
+  that already passes a limit still sends that warning ("at least"). The email
   carries a forecast from the last 30 days (`storage-watch/history` in KV) once
   there are 7. If there is no complete total for 3 days, one email says so and
   names the bucket. The admin home shows the last complete total and its day,

@@ -25,8 +25,13 @@ export const PHOTOS_MONTHLY_ALERT_AT = 4000;
 export const PHOTOS_BUDGET_ALERT_AT = IMAGES_MONTHLY_BUDGET * 0.8;
 
 /** Staff emails as R2 storage grows towards the 10 GB that are free each month;
- * past it each GB costs about US$0.015 a month (./storage-watch.ts). */
+ * past it each GB costs R2_USD_PER_GB_MONTH (./storage-watch.ts). */
 export const STORAGE_ALERTS_AT_GB = [5, 7, 9] as const;
+
+/** Cloudflare R2 Standard storage in US dollars per GB a month: US$0.0185 from
+ * 1 January 2027, and from 15 March 2027 for existing pay-as-you-go accounts
+ * (US$0.015 before; https://developers.cloudflare.com/r2/pricing/). */
+export const R2_USD_PER_GB_MONTH = 0.0185;
 
 interface CounterStore {
   get(key: string): Promise<string | null>;

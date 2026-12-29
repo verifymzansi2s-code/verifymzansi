@@ -7,6 +7,7 @@ import {
   IMAGES_MONTHLY_BUDGET,
   PHOTOS_BUDGET_ALERT_AT,
   PHOTOS_MONTHLY_ALERT_AT,
+  R2_USD_PER_GB_MONTH,
   STORAGE_ALERTS_AT_GB,
 } from "@/lib/monitoring/free-plan-limits";
 import type { sendStaffOperationsEmail } from "@/lib/services/email";
@@ -472,13 +473,13 @@ export async function noteStorageSize(
   const passed = STORAGE_ALERTS_AT_GB.filter((at) => gigabytes >= at).at(-1);
   if (!passed) return false;
   const size = `${storage.atLeast ? "at least " : ""}${gigabytes.toFixed(1)}`;
-  const cost = Math.max(0, gigabytes - 10) * 0.015;
+  const cost = Math.max(0, gigabytes - 10) * R2_USD_PER_GB_MONTH;
   return raiseOnce(
     {
       key: `cost-alert/storage-${passed}/${monthOf(now)}`,
       subject: `VerifyMzansi: file storage is at ${size} GB of the free 10 GB`,
       title: `File storage passed ${passed} GB`,
-      intro: `On ${thisDay(now)} (UTC) photos, videos, backups and other files take ${size} GB in Cloudflare R2. 10 GB are free; each GB past that costs about US$0.015 a month${cost > 0 ? ` (now about US$${cost.toFixed(2)} a month)` : ""}. ${
+      intro: `On ${thisDay(now)} (UTC) photos, videos, backups and other files take ${size} GB in Cloudflare R2. 10 GB are free; each GB past that costs about US$${R2_USD_PER_GB_MONTH} a month${cost > 0 ? ` (now about US$${cost.toFixed(2)} a month)` : ""}. ${
         forecast
           ? `In the last ${forecast.days} days it grew by about ${((forecast.bytesPerDay * 30) / 1e9).toFixed(1)} GB a month${forecast.fullOn && gigabytes < 10 ? `; at that pace it reaches 10 GB around ${forecast.fullOn}` : ""}.`
           : "There are not enough days, or not enough growth, for a forecast yet."
