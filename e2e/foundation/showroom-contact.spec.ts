@@ -97,8 +97,12 @@ async function openPostFromShowroom(page: Page, post: { id: string; title: strin
   const front = showroom.locator('[data-showroom-layer="active"] a[data-carousel-link="true"]');
   await showroom.getByLabel("Carousel slides").focus();
   for (let step = 0; step <= count; step++) {
-    if ((await front.getAttribute("aria-label")) === `Open ${post.title}`) break;
+    const shown = await front.getAttribute("aria-label");
+    if (shown === `Open ${post.title}`) break;
     await page.keyboard.press("ArrowRight");
+    // Each press turns one card: read the next one only once it is in front, or
+    // a slow machine presses past the card it looks for.
+    await expect(front).not.toHaveAttribute("aria-label", shown ?? "");
   }
   await expect(front).toHaveAttribute("aria-label", `Open ${post.title}`);
   await expect(front).toHaveAttribute("href", `/tourism-events/${post.id}`);
