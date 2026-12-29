@@ -1,4 +1,4 @@
--- Read-only preflight for updates/20261228211500_video_queue_order.sql.
+-- Read-only preflight for updates/20261228015000_video_queue_order.sql.
 --
 -- Run this file unchanged in the Supabase SQL editor before applying the
 -- update, and again after it. It changes nothing: the first statement makes

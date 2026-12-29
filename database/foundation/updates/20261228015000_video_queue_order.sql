@@ -37,8 +37,8 @@
 -- ORDER: apply first, then merge. The Worker in use works with it unchanged.
 -- It refuses with 55000 unless the four functions have their reviewed bodies (or
 -- this update's).
--- Read-only preflight: ../preflight/20261228211500_video_queue_order.check.sql.
--- Rollback: ../rollback/20261228211500_video_queue_order.down.sql.
+-- Read-only preflight: ../preflight/20261228015000_video_queue_order.check.sql.
+-- Rollback: ../rollback/20261228015000_video_queue_order.down.sql.
 begin;
 -- Never wait more than 5 seconds for anything this update needs.
 set local lock_timeout='5s';

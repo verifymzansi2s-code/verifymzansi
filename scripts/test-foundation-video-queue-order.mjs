@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Behaviour checks for 20261228211500_video_queue_order.sql: the video queue takes
+// Behaviour checks for 20261228015000_video_queue_order.sql: the video queue takes
 // held videos first and, within each group, the longest waiting; a video given
 // back because the copier was busy waits 5 minutes; a video that waited an hour
 // gets a turn after three held ones; held videos count as late after 15 minutes;
@@ -40,7 +40,7 @@ const BODIES = {
 };
 const COUNTS = "videos waiting: \\d+; held: \\d+; given back before: \\d+$";
 const SETUP = {
-  update: "20261228211500_video_queue_order.sql",
+  update: "20261228015000_video_queue_order.sql",
   label: "vqo",
   title: "Video queue order",
 };

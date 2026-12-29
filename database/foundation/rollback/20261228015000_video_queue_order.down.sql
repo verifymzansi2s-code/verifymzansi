@@ -1,4 +1,4 @@
--- Reviewed rollback for updates/20261228211500_video_queue_order.sql.
+-- Reviewed rollback for updates/20261228015000_video_queue_order.sql.
 -- Not part of the replay. Run it only if that update must be undone, after the
 -- owner has decided so; prefer a forward fix. It puts back the four earlier
 -- bodies (newest video first, no wait after a 'busy' answer, one hour before a

@@ -7306,7 +7306,7 @@
     },
     {
       "name": "video_copies_queue",
-      "updates": ["updates/20261228211500_video_queue_order.sql"],
+      "updates": ["updates/20261228015000_video_queue_order.sql"],
       "arguments": [],
       "returns": "jsonb",
       "volatility": "s",
@@ -7319,7 +7319,7 @@
     },
     {
       "name": "requeue_video_copy",
-      "updates": ["updates/20261228211500_video_queue_order.sql"],
+      "updates": ["updates/20261228015000_video_queue_order.sql"],
       "arguments": [{ "name": "p_object_id", "sqlType": "uuid", "optional": false }],
       "returns": "jsonb",
       "volatility": "v",
