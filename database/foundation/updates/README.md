@@ -11315,10 +11315,9 @@ Dates and times must be real (CI rejects, for example, `2026-02-30`).
   `update not applied`, after: `already applied`, all counts 0; production
   fingerprint read at 19:51 UTC (fingerprint.sql, read-only) matched the full
   replay (except the known schema grant difference)
-- `20261228211500_video_queue_order.sql`: pending; apply-first (before the pull
-  request merges)
-
 - `20261228020000_owner_reads_set_based_slots.sql`: pending
 - `20261228021000_public_browse_and_showroom_scaling.sql`: pending
+- `20261228211500_video_queue_order.sql`: pending; apply-first (before the pull
+  request merges)
 
 <!-- applied-register:end -->

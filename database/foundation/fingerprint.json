@@ -34,6 +34,8 @@
       "triggers": "debc4ca1110d7fe2a4f6091baff57027"
     },
     "pendingApplication": [
+      "20261228020000_owner_reads_set_based_slots.sql",
+      "20261228021000_public_browse_and_showroom_scaling.sql",
       "20261228211500_video_queue_order.sql"
     ]
   },
