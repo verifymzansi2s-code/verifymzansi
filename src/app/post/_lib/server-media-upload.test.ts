@@ -34,18 +34,86 @@ it("allows slow image uploads enough time to transfer", async () => {
   expect(fetchRetry.mock.calls[0][3]).toBeGreaterThanOrEqual(120_000);
 });
 
-it("budgets the timeout for the complete photo batch", async () => {
-  const files = Array.from({ length: 5 }, (_, i) => {
-    const file = new File(["photo"], `photo-${i}.jpg`, { type: "image/jpeg" });
-    Object.defineProperty(file, "size", { value: 5 * 1024 * 1024 });
-    return file;
+function photo(name: string, bytes: number) {
+  const file = new File(["photo"], name, { type: "image/jpeg" });
+  Object.defineProperty(file, "size", { value: bytes });
+  return file;
+}
+/** Answers one URL for each photo of the request, unless `fail` says otherwise. */
+function answerPhotos(fail: (names: string[]) => boolean = () => false) {
+  fetchRetry.mockImplementation(async (_url: string, init: RequestInit) => {
+    const names = (init.body as FormData).getAll("files").map((file) => (file as File).name);
+    if (fail(names)) throw new TypeError("Failed to fetch");
+    return { ok: true, json: async () => ({ urls: names.map((name) => `https://m/${name}`) }) };
   });
-  fetchRetry.mockResolvedValue({
-    ok: true,
-    json: async () => ({ urls: files.map((f) => `https://media.example.com/${f.name}`) }),
-  });
+}
+const sentNames = () =>
+  fetchRetry.mock.calls.map((call) =>
+    ((call[1] as RequestInit).body as FormData).getAll("files").map((file) => (file as File).name)
+  );
+const MB = 1024 * 1024;
+
+it("gives each group of photos enough time for a slow connection", async () => {
+  const files = Array.from({ length: 5 }, (_, i) => photo(`photo-${i}.jpg`, 5 * MB));
+  answerPhotos();
   await uploadMediaViaServer({ files, area: "listing", fallbackMessage: "failed" });
-  expect(fetchRetry.mock.calls[0][3]).toBeGreaterThan(((25 * 1024 * 1024) / 62_500) * 1000);
+  expect(fetchRetry).toHaveBeenCalledTimes(5);
+  for (const call of fetchRetry.mock.calls)
+    expect(call[3]).toBeGreaterThanOrEqual(((5 * MB) / 62_500) * 1000 + 30_000);
+});
+
+it("keeps an ordinary gallery in one request and its order across groups", async () => {
+  answerPhotos();
+  const small = [photo("a.jpg", MB), photo("b.jpg", MB), photo("c.jpg", MB)];
+  await uploadMediaViaServer({ files: small, area: "listing", fallbackMessage: "failed" });
+  expect(sentNames()).toEqual([["a.jpg", "b.jpg", "c.jpg"]]);
+
+  fetchRetry.mockClear();
+  const large = [photo("d.jpg", 2 * MB), photo("e.jpg", 2 * MB), photo("f.jpg", MB)];
+  const urls = await uploadMediaViaServer({
+    files: large,
+    area: "listing",
+    fallbackMessage: "failed",
+  });
+  expect(sentNames()).toEqual([["d.jpg"], ["e.jpg", "f.jpg"]]);
+  expect(urls).toEqual(["https://m/d.jpg", "https://m/e.jpg", "https://m/f.jpg"]);
+});
+
+it("sends only the photos that did not arrive when the member tries again", async () => {
+  const files = [photo("a.jpg", 3 * MB), photo("b.jpg", 3 * MB), photo("c.jpg", 3 * MB)];
+  const seen: number[] = [];
+  const send = (area: "listing" | "listing_logo" = "listing") =>
+    uploadMediaViaServer({
+      files,
+      area,
+      fallbackMessage: "failed",
+      onProgress: (percent) => seen.push(percent),
+    });
+  answerPhotos((names) => names.includes("b.jpg"));
+  await expect(send()).rejects.toThrow("Failed to fetch");
+  expect(sentNames()).toEqual([["a.jpg"], ["b.jpg"]]);
+
+  fetchRetry.mockClear();
+  answerPhotos();
+  expect(await send()).toEqual(["https://m/a.jpg", "https://m/b.jpg", "https://m/c.jpg"]);
+  expect(sentNames()).toEqual([["b.jpg"], ["c.jpg"]]);
+  expect(seen).toEqual([33]);
+
+  // Nothing is sent twice, another place on the site is sent afresh, and the
+  // memory ends well before the server clears unused files.
+  fetchRetry.mockClear();
+  await send();
+  expect(fetchRetry).not.toHaveBeenCalled();
+  await send("listing_logo");
+  expect(fetchRetry).toHaveBeenCalledTimes(3);
+  vi.useFakeTimers({ now: Date.now() + 31 * 60_000 });
+  try {
+    fetchRetry.mockClear();
+    await send();
+    expect(fetchRetry).toHaveBeenCalledTimes(3);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it.each([
