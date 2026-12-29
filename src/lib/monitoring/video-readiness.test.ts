@@ -125,6 +125,21 @@ describe("Video readiness", () => {
     expect((await readVideoReadiness(at(28), again)).status).toBe("verified");
   });
 
+  it("has to prove itself again when an earlier release is put back", async () => {
+    await noteVideoWorkerSeen(from(NEW), at(5));
+    await noteVideoMade(from(NEW), true, at(6));
+    expect(await status(10)).toBe("verified");
+    const next = { version: OLD, since: at(20).getTime() };
+    expect((await readVideoReadiness(at(21), next)).status).toBe("other_version");
+    // Back to the first one: its own date is still 08:00.
+    await noteVideoWorkerSeen(from(NEW), at(31));
+    expect(await status(32)).toBe("not_tested");
+    await noteVideoMade(from(NEW), true, at(33));
+    expect(await status(34)).toBe("verified");
+    // An hour of patience again, counted from the return.
+    expect(await watchVideoReadiness(at(80), send, website)).toBeNull();
+  });
+
   it("takes 'working' back when a video fails in another container", async () => {
     await noteVideoWorkerSeen(from(NEW), at(5));
     await noteVideoMade(from(NEW), true, at(6));

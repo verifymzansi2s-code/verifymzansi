@@ -155,7 +155,8 @@ export async function POST(request: Request) {
     const result = await finishVideoCopies(service, input);
     if (result === "recorded" && input.outcome === "done" && (input.light || input.hd))
       await noteVideoMade(request.headers, input.hd);
-    else if (input.outcome !== "done") await noteWrongContainer(request.headers);
+    // Failed, or no copy was worth keeping: another container's answer still counts.
+    else await noteWrongContainer(request.headers);
     return reply({ result });
   } catch {
     return reply({ error: "Video copies job could not be completed" }, 503);

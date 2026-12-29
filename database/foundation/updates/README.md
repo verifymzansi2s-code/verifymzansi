@@ -149,6 +149,8 @@ argument, result or grant of an existing command changes.
 - **Busy copier.** A video given back waits 5 minutes before its next try. The
   Worker of the same change runs every minute instead of every five; without the
   wait an outage of the copier would use up a video's 12 returns in 12 minutes.
+- **Late answers.** An answer that arrives after a try's 30 minutes changes
+  nothing; only "the video is gone" is still told, so its files are deleted.
 
 Read-only preflight: `../preflight/20261228015000_video_queue_order.check.sql`
 ("update not applied" before, "already applied" after). Rollback:

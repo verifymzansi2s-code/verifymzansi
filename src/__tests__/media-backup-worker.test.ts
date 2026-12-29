@@ -259,6 +259,22 @@ describe("photo and video backup", () => {
     expect(site.keys).toEqual([]);
   });
 
+  it("prefers a taken-down video's converted file to its older original", async () => {
+    await originals.put("media/a", "unconverted");
+    await run();
+    now += DAY;
+    // Converted: public at the same name, its private original deleted.
+    originals.files.clear();
+    await site.put("media/a", "converted");
+    await run();
+    site.files.clear();
+    await allow("private media/a");
+    env.MEDIA_RESTORE_REMOVED_SINCE = "2027-03-01";
+    await runMediaRestore(env, big, () => now);
+    expect(originals.files.get("media/a")?.text).toBe("converted");
+    expect(site.keys).toEqual([]);
+  });
+
   it("refuses to start without a complete list, and starts again with a new one", async () => {
     await site.put("media/a", "a");
     await site.put("media/b", "b");
