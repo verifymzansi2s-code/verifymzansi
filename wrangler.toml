@@ -168,7 +168,7 @@ binding = "IMAGES"
 # (src/lib/monitoring/outcome-counts.ts): a name and a number, nobody's data.
 # Created by the first count; kept 3 months. Included in Workers Paid: 10
 # million counts a month (then US$0.25 a million). Bindings are not inherited:
-# keep [[env.production.analytics_engine_datasets]] below in step. Staging has none.
+# keep [[env.production.analytics_engine_datasets]] below in step. Staging has its own.
 # ────────────────────────────────────────────────────────────────────────────
 [[analytics_engine_datasets]]
 binding = "OUTCOMES"
@@ -405,8 +405,11 @@ name = "verifymzansi-staging"
 routes = []
 workers_dev = true
 preview_urls = false
-# No counts from staging: its tests must never add to the live ones.
-analytics_engine_datasets = []
+
+# A dataset of its own: staging tests must never add to the live counts.
+[[env.staging.analytics_engine_datasets]]
+binding = "OUTCOMES"
+dataset = "verifymzansi_outcomes_staging"
 
 [env.staging.observability]
 enabled = true
