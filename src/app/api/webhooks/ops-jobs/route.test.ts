@@ -22,6 +22,8 @@ vi.mock("@/lib/utils/logger", () => ({
 
 const { retryPendingAlerts } = vi.hoisted(() => ({ retryPendingAlerts: vi.fn(async () => 0) }));
 vi.mock("@/lib/monitoring/cost-alerts", () => ({ retryPendingAlerts }));
+const watchOutcomes = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("@/lib/monitoring/outcome-counts", () => ({ watchOutcomes }));
 vi.mock("@/lib/monitoring/storage-watch", () => ({ watchStorage: vi.fn(async () => null) }));
 const { watchVideoReadiness } = vi.hoisted(() => ({
   watchVideoReadiness: vi.fn(async () => null),

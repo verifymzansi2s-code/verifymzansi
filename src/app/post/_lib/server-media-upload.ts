@@ -1,3 +1,4 @@
+import { countOutcome } from "@/lib/analytics/outcome-beacon";
 import { withCsrfHeaders } from "@/lib/utils/csrf-client";
 import { fetchWithRetry } from "@/lib/utils/fetch-retry";
 import { xhrFetch, type UploadProgressHandler } from "@/lib/utils/xhr-upload";
@@ -139,7 +140,11 @@ async function sendMedia({
       effectiveTimeout,
       fetcher,
       OFFLINE_WAIT_MS
-    );
+    ).catch((error: unknown) => {
+      // Every try failed on the way: only the phone knows about this one.
+      countOutcome("upload_no_answer");
+      throw error;
+    });
     // When a Cloudflare Worker isolate is holding concurrent large video
     // uploads near its 128 MB memory ceiling it responds 503 with Retry-After
     // before reading the body, letting the retry land on a free isolate.

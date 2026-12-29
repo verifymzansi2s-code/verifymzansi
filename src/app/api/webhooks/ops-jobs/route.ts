@@ -57,10 +57,12 @@ export async function POST(request: Request) {
         import("@/lib/monitoring/cost-alerts"),
         import("@/lib/monitoring/storage-watch"),
         import("@/lib/monitoring/video-readiness"),
+        import("@/lib/monitoring/outcome-counts"),
         import("@/lib/services/email"),
-      ]).then(async ([alerts, storage, video, sender]) => {
+      ]).then(async ([alerts, storage, video, outcomes, sender]) => {
         await storage.watchStorage(new Date(), sender.sendStaffOperationsEmail);
         await video.watchVideoReadiness(new Date(), sender.sendStaffOperationsEmail);
+        await outcomes.watchOutcomes(new Date(), sender.sendStaffOperationsEmail);
         await alerts.retryPendingAlerts(new Date(), sender.sendStaffOperationsEmail);
       }),
       "staff alerts"

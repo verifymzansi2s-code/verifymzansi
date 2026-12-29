@@ -1,6 +1,7 @@
 import "server-only";
 import { SUPPORT_CONTACT_EMAIL } from "@/lib/contact-email";
 import {
+  ACCOUNT_EMAILS_DAILY_LIMIT,
   counterStore,
   EMAILS_DAILY_ALERT_AT,
   IMAGES_INCLUDED_MONTHLY_TRANSFORMATIONS,
@@ -19,9 +20,9 @@ import { createLogger } from "@/lib/utils/logger";
  *
  * - Resend counts 80 emails sent today (free plan: 100 a day). The count is
  *   Resend's own `x-resend-daily-quota` header, which every send answer
- *   carries on the free plan (every send of the account, sign-in emails too
- *   when they go through Resend), so no extra call or token is needed; it is
- *   seen on the site's next send;
+ *   carries on the free plan, so no extra call or token is needed; it is seen
+ *   on the site's next send. Account emails (sign-up, password) are not in it:
+ *   Supabase sends them through Cloudflare, 200 a day, with an alert at 80%;
  * - 4,000 photo transformations are counted in a UTC month (5,000 are included
  *   in the plan, the rest are billed), and again at 80% of the site's own
  *   monthly budget, from the month's counter (../media/images-allowance.ts);
@@ -326,8 +327,50 @@ export async function noteEmailsSentToday(
       key: `cost-alert/emails/${dayOf(now)}`,
       subject: `VerifyMzansi: ${count} of ${EMAILS_DAILY_FREE_LIMIT} free emails sent on ${thisDay(now)}`,
       title: "Daily email allowance nearly used",
-      intro: `The email provider counts ${count} emails sent on ${thisDay(now)} (UTC). The email provider's free plan sends ${EMAILS_DAILY_FREE_LIMIT} a day; after that, emails fail until the daily allowance resets, sign-in links and payment receipts included.`,
+      intro: `The email provider counts ${count} emails sent on ${thisDay(now)} (UTC). The email provider's free plan sends ${EMAILS_DAILY_FREE_LIMIT} a day; after that, receipts, notices and enquiry emails fail until the daily allowance resets. Sign-up and password emails go through Cloudflare and are not affected.`,
       used: `${count} of ${EMAILS_DAILY_FREE_LIMIT} on ${thisDay(now)}`,
+    },
+    now,
+    send
+  );
+}
+
+/** Cloudflare's own count of account emails today (./outcome-counts.ts). True
+ * when this call raised the day's alert. */
+export async function noteAccountEmailsSentToday(
+  count: number,
+  now: Date,
+  send: SendStaffEmail
+): Promise<boolean> {
+  return raiseOnce(
+    {
+      key: `cost-alert/account-emails/${dayOf(now)}`,
+      subject: `VerifyMzansi: ${count} of ${ACCOUNT_EMAILS_DAILY_LIMIT} sign-up and password emails sent on ${thisDay(now)}`,
+      title: "Daily sign-up and password emails nearly used",
+      intro: `Cloudflare counts ${count} account emails on ${thisDay(now)} (UTC). It sends ${ACCOUNT_EMAILS_DAILY_LIMIT} a day; after that nobody new can confirm an account or reset a password until the next day. Ask Cloudflare for a higher limit: Email Sending, Settings.`,
+      used: `${count} of ${ACCOUNT_EMAILS_DAILY_LIMIT} on ${thisDay(now)}`,
+    },
+    now,
+    send
+  );
+}
+
+/** Many uploads, enquiries, videos or account emails failed in 24 hours
+ * (./outcome-counts.ts). True when this call raised the day's alert. */
+export async function noteFailures(
+  failing: string[],
+  now: Date,
+  send: SendStaffEmail
+): Promise<boolean> {
+  return raiseOnce(
+    {
+      key: `cost-alert/failures/${dayOf(now)}`,
+      subject: `VerifyMzansi: many failures: ${failing.join("; ")}`,
+      title: "More failures than usual",
+      intro: `Checked on ${thisDay(now)} at ${now.toISOString().slice(11, 16)} UTC. In the last 24 hours these failed: ${failing.join("; ")}.`,
+      used: failing.join("; "),
+      closing: "See docs/RUNBOOK.md, Failures people meet.",
+      reason: "VerifyMzansi tells the support address when many things fail for people.",
     },
     now,
     send

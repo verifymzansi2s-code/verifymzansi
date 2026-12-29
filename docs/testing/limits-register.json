@@ -739,6 +739,44 @@
       ]
     },
     {
+      "id": "LIM-APP-analytics-outcome-body",
+      "title": "Browsers' failure counts (/api/analytics/outcome): body at most 1 KB",
+      "value": 1024,
+      "unit": "bytes",
+      "category": "size",
+      "enforcedAt": [
+        {
+          "file": "src/app/api/analytics/outcome/route.ts",
+          "contains": "const MAX_BODY_BYTES = 1024;"
+        }
+      ],
+      "tests": [
+        {
+          "kind": "behaviour",
+          "file": "src/__tests__/limits/route-body-limits.test.ts"
+        }
+      ]
+    },
+    {
+      "id": "LIM-APP-analytics-outcome-rate",
+      "title": "Browsers' failure counts: at most 30 messages a minute per address in each server copy",
+      "value": 30,
+      "unit": "requests",
+      "category": "rate",
+      "enforcedAt": [
+        {
+          "file": "src/app/api/analytics/outcome/route.ts",
+          "contains": "const PER_ADDRESS_LIMIT = 30;"
+        }
+      ],
+      "tests": [
+        {
+          "kind": "behaviour",
+          "file": "src/app/api/analytics/outcome/route.test.ts"
+        }
+      ]
+    },
+    {
       "id": "LIM-APP-csp-report-body",
       "title": "Browser security reports (/api/csp-report): body at most 10 KB",
       "value": 10240,

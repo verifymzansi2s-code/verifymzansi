@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { countAnswer } from "@/lib/monitoring/outcome-counts";
 import { uploadFoundationMediaRequest } from "./foundation";
 
 /**
@@ -18,5 +19,5 @@ export function HEAD() {
 }
 
 export async function POST(request: NextRequest) {
-  return uploadFoundationMediaRequest(request);
+  return countAnswer("upload", await uploadFoundationMediaRequest(request));
 }

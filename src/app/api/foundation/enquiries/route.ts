@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { readFoundationEnquiries, setFoundationEnquiryStatus } from "@/lib/foundation/owner-inbox";
 import { submitPublicEnquiry } from "@/lib/foundation/public-enquiry";
+import { countAnswer } from "@/lib/monitoring/outcome-counts";
 import { enforceMutationRequest } from "@/lib/utils/mutation-guard";
 import { createLogger } from "@/lib/utils/logger";
 import { parseJsonRequest } from "@/lib/utils/api";
@@ -63,5 +64,8 @@ export async function POST(request: NextRequest) {
   const { turnstile_token: token, ...enquiry } = body as Record<string, unknown>;
   if (typeof token !== "string" || token.length < 1 || token.length > 4096)
     return NextResponse.json({ error: "Complete the CAPTCHA" }, { status: 400 });
-  return submitPublicEnquiry({ request, log, turnstileToken: token, enquiry });
+  return countAnswer(
+    "enquiry",
+    await submitPublicEnquiry({ request, log, turnstileToken: token, enquiry })
+  );
 }
