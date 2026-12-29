@@ -18743,6 +18743,11 @@
       "reason": "internal RAM accounting threshold deciding when a multipart upload reserves against the isolate memory budget; does not reject any single upload"
     },
     {
+      "file": "src/app/post/_lib/server-media-upload.ts",
+      "contains": "const PHOTO_GROUP_BYTES = 3 * 1024 * 1024;",
+      "reason": "how many photos travel in one request; a larger photo goes alone, nothing is refused"
+    },
+    {
       "file": "database/foundation/current/functions/internal/profile_public_name.sql",
       "contains": "if n < 2 then",
       "reason": "public name rule: a name of one word is shown as it is; counts words, limits nothing"
