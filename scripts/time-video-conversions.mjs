@@ -1,0 +1,98 @@
+#!/usr/bin/env node
+// How long the real video container takes for each copy a post needs, on the
+// same processor share and memory as in production (standard-2: 1 vCPU, 6 GB).
+// Needs Docker; everything stays on this computer.
+//
+//   docker build -t vm-video-copies-timing containers/video-copies
+//   node scripts/time-video-conversions.mjs [--batch 10] [--seconds 30]
+//
+// It makes a moving, noisy phone-like video per post (harder to encode than most
+// real ones), then sends each through the container one after the other, as the
+// queue does: HD copy, light copy, cover. A computer's processor differs from
+// Cloudflare's, so the times are for planning, not a promise.
+import { spawnSync } from "node:child_process";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { performance } from "node:perf_hooks";
+import { parseArgs } from "node:util";
+
+const { values } = parseArgs({
+  options: {
+    batch: { type: "string", default: "1" },
+    seconds: { type: "string", default: "30" },
+    size: { type: "string", default: "1080x1920" },
+    image: { type: "string", default: "vm-video-copies-timing" },
+  },
+});
+const batch = Number(values.batch);
+const seconds = Number(values.seconds);
+if (!(batch >= 1) || !(seconds >= 1 && seconds <= 120) || !/^\d+x\d+$/.test(values.size))
+  throw new Error("--batch at least 1, --seconds 1 to 120, --size like 1080x1920");
+
+const name = `vm-video-timing-${process.pid}`;
+const docker = (...args) => {
+  const run = spawnSync("docker", args, { encoding: "utf8" });
+  if (run.status !== 0) throw new Error(`docker ${args[0]}: ${run.stderr.trim()}`);
+  return run.stdout.trim();
+};
+const folder = await mkdtemp(path.join(tmpdir(), "vm-video-timing-"));
+try {
+  docker(
+    ...["run", "--detach", "--rm", "--name", name, "--cpus", "1", "--memory", "6g"],
+    ...["--publish", "127.0.0.1::8080", values.image]
+  );
+  const address = `http://${docker("port", name, "8080").split("\n")[0]}`;
+  for (let tries = 0; ; tries++) {
+    if (
+      await fetch(`${address}/health`).then(
+        (r) => r.ok,
+        () => false
+      )
+    )
+      break;
+    if (tries > 50) throw new Error("the container did not start");
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  docker(
+    ...["exec", name, "ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i"],
+    `testsrc2=size=${values.size}:rate=30:duration=${seconds},noise=alls=12:allf=t`,
+    ...["-f", "lavfi", "-i", `sine=frequency=440:duration=${seconds}`],
+    ...["-c:v", "libx264", "-preset", "ultrafast", "-b:v", "10M", "-maxrate", "10M"],
+    ...["-bufsize", "10M", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", "/tmp/source.mp4"]
+  );
+  docker("cp", `${name}:/tmp/source.mp4`, path.join(folder, "source.mp4"));
+  const source = await readFile(path.join(folder, "source.mp4"));
+  const mb = (bytes) => (bytes / 1e6).toFixed(1);
+  console.log(`Source: ${seconds} s, ${values.size}, ${mb(source.length)} MB; ${batch} post(s)`);
+
+  const convert = async (mode, body) => {
+    const started = performance.now();
+    const response = await fetch(`${address}/convert?mode=${mode}`, { method: "POST", body });
+    const copy = Buffer.from(await response.arrayBuffer());
+    if (response.status !== 200) throw new Error(`${mode}: HTTP ${response.status}`);
+    return { copy, took: (performance.now() - started) / 1000 };
+  };
+  const began = performance.now();
+  const posts = [];
+  for (let post = 0; post < batch; post++) {
+    const hd = await convert("hd", source);
+    const light = await convert("light", hd.copy);
+    const cover = await convert("cover", hd.copy);
+    posts.push(hd.took + light.took + cover.took);
+    console.log(
+      `Post ${post + 1}: HD ${hd.took.toFixed(1)} s (${mb(hd.copy.length)} MB), ` +
+        `light ${light.took.toFixed(1)} s (${mb(light.copy.length)} MB), cover ${cover.took.toFixed(1)} s`
+    );
+  }
+  const total = (performance.now() - began) / 1000;
+  const memory = docker("exec", name, "cat", "/sys/fs/cgroup/memory.peak");
+  posts.sort((a, b) => a - b);
+  console.log(
+    `All ${batch}: ${total.toFixed(0)} s; a post ${(total / batch).toFixed(1)} s on average, ` +
+      `slowest ${posts.at(-1).toFixed(1)} s; most memory used ${mb(Number(memory))} MB`
+  );
+} finally {
+  spawnSync("docker", ["rm", "--force", name]);
+  await rm(folder, { recursive: true, force: true });
+}
