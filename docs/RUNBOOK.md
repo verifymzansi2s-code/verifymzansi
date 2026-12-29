@@ -1504,8 +1504,10 @@ If the platform schemas, row counts or fingerprint cannot be captured (each is
 capped by a timeout: 5 minutes per platform dump, 7 minutes for the counts), or
 the plaintext cannot be shredded, the run still stores the main backup and then
 fails, so the failure alert fires. A backup with a missing part is stored under
-`incomplete/` instead of `database/`: use it only when no complete one is recent
-enough (`--accept-problems`, below).
+`incomplete/` instead of `database/`. Use one only when no complete backup is
+recent enough: `--accept-problems` (below) helps when every file is there and
+only a check failed; `restore.sh` refuses an archive that misses a file, and
+getting the rows out of that one needs an engineer.
 
 - **Credentials** (GitHub environment `backup`, deployment branch `main`):
   - `SUPABASE_BACKUP_DB_PASSWORD`: the database password (Supabase > Project
@@ -1669,10 +1671,11 @@ empty the bucket (below): until a walk runs, deleted files stay in it.
 
 **Restoring.** This writes to the live buckets: the owner's yes first.
 
-1. Stop what deletes files, so that nothing changes between the list and the
-   restore: Cloudflare dashboard > Workers > `verifymzansi-retention-cleanup` >
-   Settings > Trigger events, remove the schedule. If the database was lost too,
-   restore that first.
+1. Stop what deletes and moves files, so that nothing changes between the list
+   and the restore: Cloudflare dashboard > Workers > Settings > Trigger events,
+   remove the schedule of `verifymzansi-retention-cleanup` (deletions) and of
+   `verifymzansi-video-copies` (conversions and takedowns), then wait 15 minutes
+   for a run under way. If the database was lost too, restore that first.
 2. **Make the list of files that may come back.** The backup is up to a day
    behind and cannot know what was deleted or taken down since; the database
    can. Run this read-only query (the owner's yes, as for any SQL) with "No
@@ -1680,8 +1683,21 @@ empty the bucket (below): until a walk runs, deleted files stay in it.
    as `state/allowed.txt`:
 
    ```sql
-   with files as (
+   with on_hold as (
+     select hm.object_id from private.frontend_content_hold_media hm
+     join private.frontend_content_holds h on h.id = hm.hold_id
+     where h.released_at is null
+     union
+     select pm.object_id from private.frontend_content_holds h
+     join private.posts p on p.id = h.post_id or p.edit_of = h.post_id
+     join private.post_media pm on pm.post_id = p.id
+     where h.released_at is null
+   ), files as (
      select case when m.withheld_at is not null or internal.video_is_held(m)
+       or (m.kind = 'video' and m.id in (select object_id from on_hold)
+         and not exists (select 1 from private.post_media pm
+           join private.public_eligible_posts e on e.id = pm.post_id
+           where pm.object_id = m.id))
        then 'private ' else 'public ' end || m.object_key as line
      from private.media_objects m
      where m.state = 'ready'
@@ -1692,10 +1708,10 @@ empty the bucket (below): until a walk runs, deleted files stay in it.
    ```
 
    Nothing outside the list comes back, and each file only into the bucket named
-   there: a taken-down video never becomes public. The smaller and converted
-   copies follow their original. Without the list, or with one that was cut
-   short, the restore refuses to start. A new list starts it again, which is
-   harmless.
+   there: a taken-down video, also one whose takedown had not run yet, never
+   becomes public. The smaller and converted copies follow their original.
+   Without the list, or with one that was cut short, the restore refuses to
+   start. A new list starts it again, which is harmless.
 
 3. Set `MEDIA_BACKUP_MODE = "restore"` and deploy with
    `pnpm exec wrangler deploy --config wrangler.media-backup.toml` from the
@@ -1713,7 +1729,7 @@ empty the bucket (below): until a walk runs, deleted files stay in it.
    back; `leftOut` files were missing but not on the list, which is right for
    everything people deleted.
 6. Open a few posts, delete `state/restore.json` and `state/allowed.txt`, set
-   the mode back to `backup`, deploy, and put the clean-up schedule back.
+   the mode back to `backup`, deploy, and put both schedules back.
 
 **Turning it off**: mode `off` and deploy, and in the same hour have the bucket
 emptied. This is not only about cost: with the Worker off, nothing takes out

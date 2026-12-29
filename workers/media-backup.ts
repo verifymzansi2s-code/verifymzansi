@@ -345,9 +345,9 @@ export async function runMediaRestore(
     const day = new Date(started - n * DAY_MS).toISOString().slice(0, 10);
     if (day >= removedSince) days.push(`${REMOVED}${day}/`);
   }
-  // Private first: of a taken-down video, its own private copy is the right one.
-  const parts = (["private", "public"] as const).flatMap((source) =>
-    ["", ...days].map((folder) => ({ source, folder: `${folder}${source}/` }))
+  // Of one day, private first: of a taken-down video, that copy is the right one.
+  const parts = ["", ...days].flatMap((folder) =>
+    (["private", "public"] as const).map((source) => ({ source, folder: `${folder}${source}/` }))
   );
 
   let files = 0;

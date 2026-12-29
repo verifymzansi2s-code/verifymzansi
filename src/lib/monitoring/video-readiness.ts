@@ -74,6 +74,19 @@ async function release(): Promise<Release | null> {
   }
 }
 
+/** The release with the moment it went live. A new version went live when it was
+ * made; an earlier one that was put back keeps its old date, so then it is the
+ * moment it is first seen again. */
+async function wentLive(store: Store, own: Release, now: Date): Promise<Release> {
+  const last = await read(store, "website");
+  if (last?.version === own.version)
+    return { ...own, since: Math.max(own.since, Date.parse(last.at)) };
+  const putBack = last !== null && own.since <= Date.parse(last.at);
+  const since = putBack ? now.getTime() : own.since;
+  await write(store, "website", { version: own.version, at: new Date(since).toISOString() });
+  return { ...own, since };
+}
+
 type Store = NonNullable<Awaited<ReturnType<typeof counterStore>>>;
 
 async function read(store: Store, name: string): Promise<Note | null> {
@@ -101,7 +114,7 @@ export async function noteVideoWorkerSeen(headers: Headers, now = new Date()): P
   }
 }
 
-/** A video failed after another container program had answered. */
+/** No copy came of a video, but another container program had answered. */
 export async function noteWrongContainer(headers: Headers, now = new Date()): Promise<void> {
   try {
     const version = headers.get(VIDEO_WORKER_VERSION_HEADER) ?? "";
@@ -139,11 +152,9 @@ export async function readVideoReadiness(
   own?: Release | null
 ): Promise<VideoReadiness> {
   try {
-    const [store, website] = await Promise.all([
-      counterStore(),
-      own === undefined ? release() : own,
-    ]);
-    if (!store || !website) return { status: "unknown" };
+    const [store, named] = await Promise.all([counterStore(), own === undefined ? release() : own]);
+    if (!store || !named) return { status: "unknown" };
+    const website = await wentLive(store, named, now);
     const [seen, made, converted, mismatch] = await Promise.all([
       read(store, "seen"),
       read(store, "made"),
@@ -182,8 +193,11 @@ export async function watchVideoReadiness(
   send: SendStaffEmail,
   own?: Release | null
 ): Promise<VideoReadiness["status"] | null> {
-  const website = own === undefined ? await release() : own;
-  if (!website || now.getTime() - website.since < RELEASE_GRACE_MS) return null;
+  const named = own === undefined ? await release() : own;
+  if (!named) return null;
+  const store = await counterStore();
+  const website = store ? await wentLive(store, named, now).catch(() => named) : named;
+  if (now.getTime() - website.since < RELEASE_GRACE_MS) return null;
   const state = await readVideoReadiness(now, website);
   if (
     state.status === "silent" ||

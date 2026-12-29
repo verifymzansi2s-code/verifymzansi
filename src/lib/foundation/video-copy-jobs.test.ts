@@ -12,7 +12,7 @@ const storage = vi.hoisted(() => ({
   getR2ObjectStream: vi.fn(async (_bucket: string, _key: string) => null as unknown),
   getR2ObjectSize: vi.fn(async (_bucket: string, _key: string) => null as number | null),
   deleteFromR2: vi.fn(async () => undefined),
-  deleteManyFromR2: vi.fn(async () => []),
+  deleteManyFromR2: vi.fn(async (): Promise<string[]> => []),
 }));
 vi.mock("../services/storage", () => storage);
 const edge = vi.hoisted(() => ({ purge: vi.fn(async () => undefined), on: true }));
@@ -482,6 +482,17 @@ describe("moveWithheldVideos", () => {
     expect(await moveWithheldVideos(api, env)).toBe(1);
     expect(storage.copyR2Object).toHaveBeenCalledWith("pub", "priv", key, expect.anything());
     expect(storage.deleteManyFromR2).toHaveBeenCalledExactlyOnceWith("pub", [light]);
+  });
+
+  it("is not recorded while storage could not confirm a deletion", async () => {
+    storage.getR2ObjectSize.mockResolvedValueOnce(1000);
+    storage.deleteManyFromR2.mockResolvedValueOnce([light]);
+    const { api, rpc } = moves([moveRow("withhold", { held: true, light: false })], "failed");
+    expect(await moveWithheldVideos(api, env)).toBe(0);
+    expect(rpc).toHaveBeenCalledWith(
+      "record_withheld_video_move",
+      expect.objectContaining({ p_moved: false })
+    );
   });
 
   it("restoring a held video moves nothing: it waits for its conversion", async () => {

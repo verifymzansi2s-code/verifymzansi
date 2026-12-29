@@ -518,7 +518,8 @@ export async function moveWithheldVideos(service: FoundationServiceApi, environm
             await moveFile(job.object_key, from, to, "private, no-store");
           else unrecorded.push(job.object_key);
         }
-        if (unrecorded.length > 0) await deleteManyFromR2(from, unrecorded);
+        if (unrecorded.length > 0 && (await deleteManyFromR2(from, unrecorded)).length > 0)
+          throw new Error("A public copy could not be deleted");
         await purgeKeys([job.object_key, lightCopyKey(job.object_key)], environment, "takedown");
       } else if (keys.length > 0) await purgeKeys(keys, environment, true);
       done = true;
