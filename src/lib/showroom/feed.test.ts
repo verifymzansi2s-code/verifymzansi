@@ -8,6 +8,7 @@ const {
   loadFoundationPresentedShowroom,
   loadFoundationShowroom,
   resolveIpGeolocation,
+  publicApi,
   warn,
 } = vi.hoisted(() => ({
   searchFoundationCards: vi.fn(),
@@ -15,11 +16,12 @@ const {
   loadFoundationPresentedShowroom: vi.fn(),
   loadFoundationShowroom: vi.fn(),
   resolveIpGeolocation: vi.fn(),
+  publicApi: vi.fn((_options?: { timeoutMs?: number }) => ({})),
   warn: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/foundation/server-public", () => ({ foundationServerPublicApi: () => ({}) }));
+vi.mock("@/lib/foundation/server-public", () => ({ foundationServerPublicApi: publicApi }));
 vi.mock("@/lib/foundation/public-cards", async () => ({
   searchFoundationCards,
   searchFoundationPresentedCards,
@@ -424,6 +426,17 @@ describe("loadShowroomItems", () => {
     expect(items.map((item) => item.id)).toEqual([ID(1), ID(2)]);
     expect(items[0]).toMatchObject({ posterUrl: url(IMG) });
     expect(searchFoundationCards).toHaveBeenCalledWith({}, { limit: 7, area: "business" });
+  });
+
+  it("waits at most 10 s in all for a database that does not answer", async () => {
+    resolveIpGeolocation.mockReturnValue(onlyIn("Limpopo"));
+    loadFoundationPresentedShowroom.mockRejectedValue(new FoundationPostsUnavailableError());
+    searchFoundationPresentedCards.mockRejectedValue(new FoundationPostsUnavailableError());
+    publicApi.mockClear();
+    await expect(loadShowroomItems("home", first)).resolves.toEqual([]);
+    const waits = publicApi.mock.calls.map(([options]) => options?.timeoutMs ?? Infinity);
+    expect(waits).toHaveLength(2);
+    expect(waits.reduce((total, wait) => total + wait, 0)).toBeLessThanOrEqual(10_000);
   });
 
   it("does not repeat a failed newest-posts database read", async () => {
