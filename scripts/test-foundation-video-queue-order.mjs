@@ -13,6 +13,7 @@
 //
 // Needs a local Docker daemon; it takes no connection settings at all.
 import assert from "node:assert/strict";
+import { applySteps } from "./lib/foundation-sql-lint.mjs";
 import {
   checkBodiesPreflightAndApply,
   runTwoAdminUpdateCheck,
@@ -379,5 +380,48 @@ await runTwoAdminUpdateCheck(SETUP, async ({ database, check, kit, world, admin 
         q(`select has_function_privilege('${role}','api.requeue_video_copy(uuid)','execute');`),
         "f"
       );
+  });
+
+  await check("a video in progress survives a rollback and a second release", () => {
+    clear();
+    const counts = () => q("select count(*) from private.media_objects where kind='video';");
+    const all = counts();
+    const refused = (stale) =>
+      kit.fails(
+        service(
+          `select api.record_video_copies('${stale.object_id}','${stale.claim_token}',true,false,'done');`
+        ),
+        "PT409",
+        /copy claim not found/
+      );
+    const undo = () => applySteps(database, [{ label: "rollback", sql: kit.rollbackSql }]);
+    const first = video(30, true);
+    const second = video(20);
+    // Claimed under the update, rolled back, finished by the earlier functions.
+    let [job] = claim();
+    assert.equal(job.object_id, first);
+    undo();
+    assert.deepEqual(claim(), [], "the live claim still blocks every other one");
+    refused({ ...job, claim_token: job.object_id });
+    assert.equal(record(job, "done", true), "recorded");
+    // Claimed by the earlier functions, finished under the update.
+    [job] = claim();
+    assert.equal(job.object_id, second);
+    applySteps(database, [kit.step]);
+    assert.deepEqual(claim(), []);
+    assert.equal(record(job, "done", true), "recorded");
+    // A claim whose Worker was replaced ends by itself; its late answer changes nothing.
+    const third = video(5);
+    [job] = claim();
+    undo();
+    later(third);
+    const [again] = claim();
+    assert.equal(again.object_id, third);
+    assert.notEqual(again.claim_token, job.claim_token);
+    refused(job);
+    assert.equal(record(again, "done", true), "recorded");
+    applySteps(database, [kit.step]);
+    assert.deepEqual(claim(), []);
+    assert.equal(counts(), String(Number(all) + 3));
   });
 });

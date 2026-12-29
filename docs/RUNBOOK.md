@@ -1095,7 +1095,8 @@ release now records the exact versions first and restores all of them:
 update only adds pieces (AGENTS.md, "Database changes"), so the earlier code
 works with the database the failed release left behind ("database ahead"). The
 video copies Worker deploys after the health check and never fails a release, so
-it is not part of the automatic rollback; roll it back by hand if needed.
+it is not part of the automatic rollback; see
+[Rolling back the video copies job](#rolling-back-the-video-copies-job).
 
 After a rollback: revert the bad pull request on GitHub, and re-run Deploy only
 after the revert's CI on `main` is green. A run that timed out or lost its
@@ -1164,17 +1165,11 @@ commands in Git Bash, or use the PowerShell equivalents noted).
    | payment clean-up         | `pnpm exec wrangler deployments list --config wrangler.payment-cleanup.toml`   | `pnpm exec wrangler rollback <version-id> --config wrangler.payment-cleanup.toml --message "Manual rollback to <sha>"`   |
    | operations jobs          | `pnpm exec wrangler deployments list --config wrangler.ops-jobs.toml`          | `pnpm exec wrangler rollback <version-id> --config wrangler.ops-jobs.toml --message "Manual rollback to <sha>"`          |
    | offload                  | `pnpm exec wrangler deployments list --config wrangler.offload.toml --env=""`  | `pnpm exec wrangler rollback <version-id> --config wrangler.offload.toml --env="" --message "Manual rollback to <sha>"`  |
-   | video copies             | `pnpm exec wrangler deployments list --config wrangler.video-copies.toml`      | `pnpm exec wrangler rollback <version-id> --config wrangler.video-copies.toml --message "Manual rollback to <sha>"`      |
 
-   **The video converter's image does not roll back with its Worker.**
-   `wrangler rollback` returns only the Worker's code; the container keeps the
-   newest image. When `containers/video-copies/` changed in the bad release,
-   deploy that Worker again from the good commit instead: in a clean checkout of
-   it,
-   `pnpm exec wrangler deploy --config wrangler.video-copies.toml --containers-rollout=immediate`,
-   then check `pnpm exec wrangler containers list`. If the database update
-   `20261228211500_video_queue_order.sql` must also be undone, return this
-   Worker first.
+   **The video copies Worker is not in this table's pattern:**
+   `wrangler rollback` returns only its code, not its schedule and not the
+   container's image. Use
+   [Rolling back the video copies job](#rolling-back-the-video-copies-job).
 
 6. **Confirm and clean up.** `deployments list` shows every target version;
    `/api/health` answers `ok`; the site monitor is green. Revert the bad pull
@@ -1217,6 +1212,59 @@ did.
 4. `select api.requeue_video_copies();` retries every failed video at once and
    makes older converted videos again. Use it only when the cause was general
    and is fixed: it can use up much of the month's budget.
+
+### Rolling back the video copies job
+
+The job has four parts: the website (`verifymzansi`), the Worker
+`verifymzansi-video-copies` (code and schedule), its container image, and the
+database functions of the queue. Neither the automatic rollback nor
+`wrangler rollback` returns all of them, so deploy the Worker again from the
+last good commit: that brings back its code, schedule and image together. Do the
+steps in this order; stop after the first one that solves the problem.
+
+1. **Only pause it?** Cloudflare dashboard > Workers >
+   `verifymzansi-video-copies` > Settings > Trigger events: remove the schedule.
+   Uploads go on; videos that must be converted wait, and their posts cannot be
+   approved meanwhile. The outside checks report it, which is right.
+2. **Worker and container.** In a clean checkout of the last good commit, with
+   Docker Desktop running (`wrangler` builds the image) and `pnpm install` done:
+
+   ```bash
+   pnpm exec wrangler deploy --dry-run --config wrangler.video-copies.toml
+   pnpm exec wrangler deploy --config wrangler.video-copies.toml --containers-rollout=immediate
+   ```
+
+   The Worker's secrets stay. Then check `pnpm exec wrangler containers list`,
+   and under Trigger events that the schedule is that commit's.
+
+3. **Website**, when it must go back too: "Manual rollback" above. Either Worker
+   works with either website, so the order of steps 2 and 3 does not matter. An
+   earlier website does not know the queue check, so the "Video queue" outside
+   check reports a problem until the website is new again: pause that check.
+4. **Database: normally leave it.** Every earlier version works with the newer
+   functions. Undo `20261228211500_video_queue_order.sql` only when its
+   functions are the cause, with the owner's yes, using
+   `database/foundation/rollback/20261228211500_video_queue_order.down.sql`, and
+   **only after step 2** put back a Worker with the 5-minute schedule: with a
+   run every minute and the earlier functions, an outage uses up a video's 12
+   returns in 12 minutes. The website must be the earlier one by then as well;
+   the newer one cannot read the queue without the update.
+5. **Check.** One new video gets its copies within 10 minutes (Worker logs), and
+   no video is stuck (the query under "Videos waiting or failed").
+
+**A video in progress is safe at every step.** Replacing the Worker or the image
+stops its conversion. Nothing half-made is recorded: the claim ends by itself
+(at most 30 minutes; it uses one of the 3 tries), the video is taken again, and
+a late answer from the stopped run is refused. A claim made before a database
+step can be finished after it, in both directions. The month's counted container
+time is kept. A stopped conversion leaves its whole reservation counted (up to
+17 minutes, about $0.04), so the $20 budget errs on the safe side; never reset
+it.
+
+Rehearsed on 29 December 2026 without Cloudflare: both Worker versions on one
+shared count, each Worker with the other website's answers, the database steps
+with videos in progress (`scripts/test-foundation-video-queue-order.mjs`), and
+the trial build of both. Not rehearsed: a real Cloudflare deployment.
 
 ### Live sign-in settings check
 
