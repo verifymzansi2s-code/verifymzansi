@@ -9,7 +9,7 @@ CREATE OR REPLACE FUNCTION internal.retention_staff_records(p_limit integer)
 AS $function$
 declare access_log integer; decisions integer; moderation integer; queue_events integer; reports integer;
   restriction_cases integer:=0; fraud_holds integer; roles integer; holds integer; candidate record; due uuid[];
-  appeals integer; content_holds integer; role_changes integer; claim_events integer; slot_limits integer;
+  appeals integer; content_holds integer; role_changes integer; claim_events integer; slot_limits integer; lookups integer;
 begin
   delete from private.evidence_access_log where id in(select l.id from private.evidence_access_log l
     where l.accessed_at<statement_timestamp()-interval '2 years' order by l.accessed_at limit p_limit);
@@ -96,11 +96,15 @@ begin
     where coalesce(l.revoked_at,l.ends_at)<statement_timestamp()-interval '2 years'
     order by l.ends_at limit p_limit for update skip locked);
   get diagnostics slot_limits=row_count;
+  -- Staff account searches: 2 years, like the other staff access logs.
+  delete from private.staff_account_lookups where id in(select l.id from private.staff_account_lookups l
+    where l.looked_up_at<statement_timestamp()-interval '2 years' order by l.looked_up_at,l.id limit p_limit);
+  get diagnostics lookups=row_count;
   return jsonb_build_object('evidence_access_log',access_log,'decisions',decisions,'moderation_log',moderation,
     'queue_claim_events',queue_events,'reports',reports,'restriction_cases',restriction_cases,
     'fraud_holds',fraud_holds,'staff_roles',roles,'legal_holds',holds,'appeals',appeals,
     'content_holds',content_holds,'staff_role_changes',role_changes,'evidence_claim_events',claim_events,
-    'slot_limits',slot_limits);
+    'slot_limits',slot_limits,'account_lookups',lookups);
 end;
 $function$;
 alter function internal.retention_staff_records(integer) owner to postgres;

@@ -137,6 +137,20 @@ const DATASET_ROWS = {
     key: ["case_id", "created_at"],
   },
   evidence_metadata: { rows: "private.evidence_artifacts x where x.owner_id=$1", key: ["id"] },
+  identity_checks: { rows: "private.identity_checks x where x.owner_id=$1", key: ["id"] },
+  identity_submissions: {
+    rows: "private.verification_identity_submissions x where x.owner_id=$1",
+    key: ["id"],
+  },
+  business_checks: { rows: "private.frontend_business_checks x where x.owner_id=$1", key: ["id"] },
+  business_check_messages: {
+    rows: "private.frontend_business_check_messages x join private.frontend_business_checks b on b.id=x.check_id where b.owner_id=$1",
+    key: ["id"],
+  },
+  verified_companies: {
+    rows: "private.account_companies x where x.owner_id=$1",
+    key: ["business_id", "registration_number"],
+  },
   phone_verification: {
     rows: "private.verification_phone_proofs x where x.owner_id=$1",
     key: ["phone", "verified_at"],
@@ -240,6 +254,11 @@ const EXPORT_DATASETS = [
   "verification_cases",
   "verification_reviews",
   "evidence_metadata",
+  "identity_checks",
+  "identity_submissions",
+  "business_checks",
+  "business_check_messages",
+  "verified_companies",
   "phone_verification",
   "locality_verification",
   "locality_changes",
@@ -1575,6 +1594,25 @@ async function seedEveryDataset({ call, sql, admin, moderator, third, theirs, or
       values('${who.id}',statement_timestamp(),statement_timestamp()+interval '90 days');
     insert into private.post_templates select * from kept_templates;
     commit;`);
+  // An automatic ID check, a visit check with a message and a verified company
+  // (their own flows are checked by their own suites; triggers stay off),
+  // after the closure, which deletes verified companies.
+  const [seen, cipc] = [randomUUID(), randomUUID()];
+  sql(`set session_replication_role=replica;
+    insert into private.evidence_cases(id,subject_id,kind,status)
+      values('${seen}','${who.id}','business','decided'),('${cipc}','${who.id}','business','decided');
+    insert into private.identity_checks(owner_id,case_id,status,created_at,expires_at,finished_at,consent_version,consented_at)
+      select '${who.id}',(select id from private.evidence_cases where subject_id='${who.id}' and kind='kyc' order by created_at limit 1),
+        'not_finished',t,t+interval '24 hours',t,'export-fixture',t from (select statement_timestamp() t) x;
+    insert into private.frontend_business_checks(id,business_id,owner_id,kind,status,seen_method,visit_address,available_slots,
+        screenshots_consent_at,assigned_to,reviewed_by,decided_at,expires_at)
+      values('${seen}','${who.post.id}','${who.id}','seen','approved','visit','12 Main Road, Johannesburg',array['Monday morning'],
+        now(),'${admin.id}','${admin.id}',now(),now()+interval '365 days');
+    insert into private.frontend_business_check_messages(check_id,author_id,author_role,body)
+      values('${seen}','${admin.id}','staff','Synthetic export message');
+    insert into private.account_companies(owner_id,registration_number,check_id,business_id,registered_name,accepted_role,decided_at,expires_at)
+      values('${who.id}','2020/123456/07','${cipc}','${who.post.id}','Synthetic Export (Pty) Ltd','director',now(),now()+interval '365 days');
+    set session_replication_role=origin;`);
 }
 
 function exportHoldsEveryDataset({ exported, requester, theirs }) {
