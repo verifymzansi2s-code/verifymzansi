@@ -572,24 +572,35 @@ export function resetCostAlertsForTests() {
   sending.clear();
 }
 
-/** From video-readiness.ts: the video copies Worker does not call, or still
- * runs another release than the website. */
+/** From video-readiness.ts: the video copies Worker does not call, still runs
+ * another release than the website, or its container runs another program. */
+const VIDEO_PROBLEMS = {
+  silent: [
+    "the video processor has not called the website for 30 minutes",
+    "no call for 30 minutes",
+  ],
+  other_version: [
+    "the video processor runs another release than the website: its last deploy failed, or one of the two was rolled back alone",
+    "another release",
+  ],
+  other_container: [
+    "a video was processed by another container program than this release's. Post a test video that must be converted; the warning ends when that works",
+    "another container program",
+  ],
+} as const;
+
 export async function noteVideoNotReady(
-  problem: "silent" | "other_version",
+  problem: keyof typeof VIDEO_PROBLEMS,
   now: Date,
   send: SendStaffEmail
 ): Promise<boolean> {
   return raiseOnce(
     {
-      key: `cost-alert/video-not-ready/${dayOf(now)}`,
+      key: `cost-alert/video-not-ready-${problem}/${dayOf(now)}`,
       subject: "VerifyMzansi: video processing is not ready",
       title: "Video processing is not ready",
-      intro: `Checked on ${thisDay(now)} at ${now.toISOString().slice(11, 16)} UTC: ${
-        problem === "silent"
-          ? "the video processor has not called the website for 30 minutes"
-          : "the video processor runs another release than the website: its last deploy failed, or one of the two was rolled back alone"
-      }. The website itself works and uploads go on; posts held for their video may not be approved until this is fixed.`,
-      used: problem === "silent" ? "no call for 30 minutes" : "another release",
+      intro: `Checked on ${thisDay(now)} at ${now.toISOString().slice(11, 16)} UTC: ${VIDEO_PROBLEMS[problem][0]}. The website itself works and uploads go on; posts held for their video may not be approved until this is fixed.`,
+      used: VIDEO_PROBLEMS[problem][1],
       closing: "See docs/RUNBOOK.md, Is video processing ready?",
       reason: "VerifyMzansi tells the support address when video processing is not ready.",
     },

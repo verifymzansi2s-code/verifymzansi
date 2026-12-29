@@ -237,6 +237,11 @@ function videoText(video: VideoReadiness): [state: string, meaning: string] {
         "Not ready",
         "The video processor runs another release than the website: its last deploy failed, or one of the two was rolled back.",
       ];
+    case "other_container":
+      return [
+        "Not ready",
+        `On ${dayText(video.at)} a video was processed by another container program than this release's. It is ready again once a video has been converted.`,
+      ];
     case "not_tested":
       return ["Not tested", "It runs this release, but has processed no video with it yet."];
     case "conversion_not_tested":
