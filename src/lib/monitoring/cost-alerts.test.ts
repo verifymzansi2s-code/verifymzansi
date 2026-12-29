@@ -115,7 +115,7 @@ describe("Free-plan cost alerts", () => {
       expect.objectContaining({
         to: [SUPPORT_CONTACT_EMAIL],
         idempotencyKey: "cost-alert/emails/2026-12-05",
-        subject: "VerifyMzansi: 80 of 100 free emails sent today",
+        subject: "VerifyMzansi: 80 of 100 free emails sent on 5 December 2026",
       })
     );
     // A new day raises a new alert.
@@ -178,7 +178,7 @@ describe("Free-plan cost alerts", () => {
       expect(await note(553_516, true)).toBe(true);
       expect(await note(553_516, true)).toBe(false);
       expect(sent()).toEqual([warned, ended]);
-      expect(String(mocks.send.mock.calls[1]![0].subject)).toContain("stopped for this month");
+      expect(String(mocks.send.mock.calls[1]![0].subject)).toContain("stopped for December 2026");
       // A new month (UTC) starts again.
       const january = new Date("2027-01-01T00:00:00Z");
       expect(await note(450_000, false, january)).toBe(true);
@@ -253,8 +253,11 @@ describe("Delivery of a staff alert", () => {
     try {
       await noteVideosBehind(queue(2), day, mocks.send);
       for (clock = 5; clock <= 24 * 60; clock += 5) await job(clock, clock);
-      expect(mocks.values.has(key)).toBe(true);
-      expect(mocks.send.mock.calls.length).toBeLessThanOrEqual(9);
+      // Its day is over by then: what arrives is one late notice about that day.
+      expect(mocks.values.get(key)).toMatch(/^expired unsent /);
+      expect(mocks.values.has(`${key}/late`)).toBe(true);
+      expect(emails().at(-1)!.idempotencyKey).toBe(`${key}/late`);
+      expect(emails().filter((email) => email.idempotencyKey === key).length).toBeLessThan(9);
     } finally {
       mocks.send.mockImplementation(async () => ({ success: true }));
     }
@@ -263,7 +266,8 @@ describe("Delivery of a staff alert", () => {
   it("gives up after 9 tries within the provider's 24 hours, and says so", async () => {
     mocks.send.mockImplementation(async () => refused);
     try {
-      await noteVideosBehind(queue(2), day, mocks.send);
+      const stop = { usedSeconds: 555_000, budgetSeconds: 555_555, stopped: true };
+      await noteVideoBudget(stop, day, mocks.send);
       await job(5, 47 * 60);
       expect(mocks.send).toHaveBeenCalledTimes(9);
       expect(vi.mocked(console.error).mock.calls.flat().join(" ")).toContain("given up");
@@ -352,5 +356,93 @@ describe("Delivery of a staff alert", () => {
     } finally {
       mocks.store = store;
     }
+  });
+});
+
+describe("A warning whose day or month has ended", () => {
+  const at = (iso: string) => new Date(iso);
+  const refused = { success: false, error: "quota" };
+  const stop = { usedSeconds: 555_000, budgetSeconds: 555_555, stopped: true };
+  const sentKeys = () => mocks.send.mock.calls.map(([email]) => email.idempotencyKey);
+  const lastEmail = () => mocks.send.mock.calls.at(-1)![0];
+
+  it("names its own day or month in every message", async () => {
+    await noteVideoBudget(stop, day, mocks.send);
+    await noteVideoBudget({ ...stop, usedSeconds: 450_000, stopped: false }, day, mocks.send);
+    await notePhotoTransformations(4000, day, mocks.send);
+    await notePhotoTransformations(20_000, day, mocks.send);
+    await noteEmailsSentToday(80, day, mocks.send);
+    await noteSignInEmailLimit(day, mocks.send);
+    await noteVideosBehind(queue(2), day, mocks.send);
+    expect(mocks.send).toHaveBeenCalledTimes(7);
+    for (const [email] of mocks.send.mock.calls) {
+      const text = `${email.subject} ${email.title} ${email.intro} ${JSON.stringify(email.sections)}`;
+      expect(String(email.intro), text).toMatch(/December 2026/);
+      expect(text).not.toMatch(/\b(today|this month|the month's|until the 1st)\b/i);
+    }
+  });
+
+  it("is never delivered as if it were about the new month", async () => {
+    mocks.send.mockResolvedValue(refused);
+    for (const time of ["23:00", "23:05", "23:20", "23:50"]) {
+      await noteVideoBudget(stop, at(`2026-12-31T${time}:00Z`), mocks.send);
+      resetCostAlertsForTests(); // the process restarts between the tries
+    }
+    expect(new Set(sentKeys())).toEqual(new Set(["cost-alert/video-budget-used/2026-12"]));
+    mocks.send.mockClear();
+    mocks.send.mockResolvedValue({ success: true });
+    await retryPendingAlerts(at("2027-01-01T00:50:00Z"), mocks.send);
+    expect(sentKeys()).toEqual(["cost-alert/video-budget-used/2026-12/late"]);
+    expect(lastEmail().subject).toBe(
+      "VerifyMzansi: late notice about December 2026: Monthly video processing time used up"
+    );
+    expect(lastEmail().intro).toMatch(
+      /^This warning is about December 2026 \(UTC\), which has ended\./
+    );
+    // The first message stays on record, marked as not delivered.
+    expect(mocks.values.get("cost-alert/video-budget-used/2026-12")).toMatch(/^expired unsent /);
+    expect(mocks.values.get("cost-alert-pending/cost-alert/video-budget-used/2026-12")).toContain(
+      '"firstAt"'
+    );
+    // Once only, also by another copy.
+    resetCostAlertsForTests();
+    await retryPendingAlerts(at("2027-01-01T01:50:00Z"), mocks.send);
+    expect(mocks.send).toHaveBeenCalledTimes(1);
+  });
+
+  it("is still tried, word for word, while its month lasts, and a new stop is a new message", async () => {
+    mocks.send.mockResolvedValueOnce(refused);
+    await noteVideoBudget(stop, at("2026-12-31T23:40:00Z"), mocks.send);
+    await retryPendingAlerts(at("2026-12-31T23:59:00Z"), mocks.send);
+    expect(mocks.send.mock.calls[1]![0]).toEqual(mocks.send.mock.calls[0]![0]);
+    await noteVideoBudget(stop, at("2027-01-30T10:00:00Z"), mocks.send);
+    expect(sentKeys().at(-1)).toBe("cost-alert/video-budget-used/2027-01");
+    expect(String(lastEmail().subject)).toContain("January 2027");
+  });
+
+  it("gives way to the new day's own warning about the same thing", async () => {
+    mocks.send.mockResolvedValueOnce(refused);
+    await noteVideosBehind(queue(2), at("2026-12-05T23:58:00Z"), mocks.send);
+    await noteVideosBehind(queue(3), at("2026-12-06T00:01:00Z"), mocks.send);
+    await retryPendingAlerts(at("2026-12-06T00:05:00Z"), mocks.send);
+    expect(sentKeys()).toEqual([
+      "cost-alert/videos-behind/2026-12-05",
+      "cost-alert/videos-behind/2026-12-06",
+    ]);
+  });
+
+  it("tells about a day that ended, and tries that notice again too", async () => {
+    mocks.send.mockResolvedValue(refused);
+    await noteEmailsSentToday(85, at("2026-12-05T23:50:00Z"), mocks.send);
+    await retryPendingAlerts(at("2026-12-06T00:05:00Z"), mocks.send);
+    mocks.send.mockResolvedValue({ success: true });
+    await retryPendingAlerts(at("2026-12-06T00:11:00Z"), mocks.send);
+    expect(sentKeys()).toEqual([
+      "cost-alert/emails/2026-12-05",
+      "cost-alert/emails/2026-12-05/late",
+      "cost-alert/emails/2026-12-05/late",
+    ]);
+    expect(String(lastEmail().subject)).toContain("late notice about 5 December 2026");
+    expect(mocks.send.mock.calls[2]![0]).toEqual(mocks.send.mock.calls[1]![0]);
   });
 });
