@@ -219,12 +219,22 @@ describe("production deployment wiring", () => {
     expect(automatic).toContain("has not been run yet");
     const manual = runbook.slice(runbook.indexOf("### Manual rollback (all Workers)"));
     expect(manual).toContain("gh workflow disable deploy.yml");
-    for (const config of [
-      ...WORKERS.production.filter((worker) => worker.config !== "wrangler.toml"),
-      { config: "wrangler.video-copies.toml" },
-    ].map((worker) => worker.config))
+    for (const { config } of WORKERS.production.filter(
+      (worker) => worker.config !== "wrangler.toml"
+    ))
       expect(manual).toContain(`wrangler rollback <version-id> --config ${config}`);
     expect(manual).toContain("wrangler rollback <version-id> --env production");
+    // `wrangler rollback` returns neither the video copier's schedule nor its
+    // container image, so it has its own procedure: deployed again from the good
+    // commit, and the database only after that.
+    expect(manual).not.toContain(
+      "wrangler rollback <version-id> --config wrangler.video-copies.toml"
+    );
+    expect(manual).toContain("(#rolling-back-the-video-copies-job)");
+    const copies = manual.slice(manual.indexOf("### Rolling back the video copies job"));
+    const deploy = copies.indexOf("wrangler deploy --config wrangler.video-copies.toml");
+    expect(deploy).toBeGreaterThan(0);
+    expect(copies.indexOf("20261228211500_video_queue_order.down.sql")).toBeGreaterThan(deploy);
   });
   it("rechecks the live sign-in settings after the rollback step, read-only, with its own token", () => {
     type Step = { id?: string; name?: string; if?: string; run?: string; env?: object };
