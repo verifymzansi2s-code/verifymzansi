@@ -92,7 +92,9 @@ async function openPostFromShowroom(page: Page, post: { id: string; title: strin
   // Attached, not necessarily exposed: with four cards the one opposite the
   // front is hidden (opacity 0) until the carousel turns towards it.
   await expect(showroom.locator(`a[aria-label="Open ${post.title}"]`)).toBeAttached();
-  const slides = showroom.getByRole("group", { name: /^\d+ of \d+$/ });
+  // Hidden cards count too: the carousel hides the ones turned away from the
+  // visitor, and with many posts the card we want can be several turns away.
+  const slides = showroom.getByRole("group", { name: /^\d+ of \d+$/, includeHidden: true });
   const count = await slides.count();
   const front = showroom.locator('[data-showroom-layer="active"] a[data-carousel-link="true"]');
   await showroom.getByLabel("Carousel slides").focus();
