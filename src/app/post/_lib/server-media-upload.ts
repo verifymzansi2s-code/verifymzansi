@@ -149,7 +149,12 @@ async function sendMedia({
     // uploads near its 128 MB memory ceiling it responds 503 with Retry-After
     // before reading the body, letting the retry land on a free isolate.
     const retryAfter = response.status === 503 ? response.headers?.get("retry-after") : null;
-    if (!retryAfter || busyAttempt >= 2) break;
+    if (!retryAfter) break;
+    if (busyAttempt >= 2) {
+      // The server leaves "busy" out of its counts, because it is tried again.
+      countOutcome("upload_no_answer");
+      break;
+    }
     const waitSeconds = Math.min(5, Math.max(1, Number(retryAfter) || 2));
     await new Promise((resolve) => setTimeout(resolve, waitSeconds * 1000));
   }

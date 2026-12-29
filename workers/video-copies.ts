@@ -88,7 +88,9 @@ type Env = {
   VIDEO_COPIER: CopierNamespace;
   HEARTBEAT_URL_VIDEO_COPIES?: string;
   HEARTBEAT_URL_VIDEO_QUEUE?: string;
-  /** The deployed version; its tag is the release commit (wrangler deploy --tag). */
+  /** The release commit (wrangler deploy --var); kept when a secret changes. */
+  RELEASE?: string;
+  /** The deployed version; its tag is the release commit too, until a secret changes. */
   VERSION?: { tag?: string };
 };
 
@@ -288,7 +290,8 @@ export class VideoCopier {
 function appRequest(env: Env, path: string, init: RequestInit = {}) {
   const headers = new Headers(init.headers);
   headers.set("Authorization", `Bearer ${env.VIDEO_COPIES_SECRET}`);
-  if (env.VERSION?.tag) headers.set("X-Video-Worker-Version", env.VERSION.tag);
+  const release = env.RELEASE || env.VERSION?.tag;
+  if (release) headers.set("X-Video-Worker-Version", release);
   return env.APP.fetch(new URL(path, env.APP_URL).href, { ...init, headers, redirect: "manual" });
 }
 

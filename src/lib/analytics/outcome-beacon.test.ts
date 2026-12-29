@@ -34,6 +34,17 @@ describe("the browser's counts", () => {
     expect(await sent()).toEqual([{ counts: { video_failed: 50 } }]);
   });
 
+  it("wait for the connection to return", async () => {
+    const { countOutcome } = await import("./outcome-beacon");
+    vi.stubGlobal("navigator", { sendBeacon, doNotTrack: null, onLine: false });
+    countOutcome("upload_no_answer");
+    vi.advanceTimersByTime(60_000);
+    expect(sendBeacon).not.toHaveBeenCalled();
+    vi.stubGlobal("navigator", { sendBeacon, doNotTrack: null, onLine: true });
+    window.dispatchEvent(new Event("online"));
+    expect(await sent()).toEqual([{ counts: { upload_no_answer: 1 } }]);
+  });
+
   it("are not made for a browser that asks not to be tracked", async () => {
     vi.stubGlobal("navigator", { sendBeacon, doNotTrack: "1" });
     const { countOutcome } = await import("./outcome-beacon");

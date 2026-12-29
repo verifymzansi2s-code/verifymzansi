@@ -66,12 +66,15 @@ export async function countOutcomes(counts: Partial<Record<Outcome, number>>): P
 }
 
 /** Counts the server's own answer to an upload or an enquiry. Some photos of a
- * group refused (207) is a refusal: the member was told. */
+ * group refused (207) is a refusal: the member was told. "Busy, try again" is
+ * no answer yet: the phone does, and counts it itself when every try was busy
+ * (post/_lib/server-media-upload.ts). */
 export async function countAnswer<T extends Response>(
   kind: "upload" | "enquiry",
   response: T
 ): Promise<T> {
   const { status } = response;
+  if (status === 503 && response.headers.has("Retry-After")) return response;
   const result = status >= 500 ? "failed" : status >= 400 || status === 207 ? "refused" : "ok";
   await countOutcomes({ [`${kind}_${result}`]: 1 });
   return response;
@@ -180,33 +183,43 @@ export function readAccountEmails(
   });
 }
 
-/** What failed too often in the last 24 hours, in words. Refusals are left out:
- * they are answers, and a robot can make any number of them. */
+/** `kind` names the day's alert, so one problem never hides another. */
+export type Failing = { kind: "uploads" | "enquiries" | "videos" | "emails"; text: string };
+
+/** What failed too often: in the last 24 hours, or for emails today (UTC), as
+ * Cloudflare counts them. Refusals are left out: they are answers, and a robot
+ * can make any number of them. */
 export function failingNow(
   outcomes: OutcomeCounts["day"] | null,
   emails: AccountEmails["day"] | null
-): string[] {
-  const groups: Array<[string, failed: number, all: number]> = [];
+): Failing[] {
+  const groups: Array<[Failing["kind"], string, failed: number, all: number]> = [];
   if (outcomes) {
     const n = outcomes;
     const uploads = n.upload_failed + n.upload_no_answer;
     const videos = n.video_failed + n.video_not_started;
     groups.push(
-      ["uploads", uploads, uploads + n.upload_ok],
-      ["enquiries", n.enquiry_failed, n.enquiry_failed + n.enquiry_ok],
-      ["videos", videos, videos + n.video_started + n.video_slow]
+      ["uploads", "uploads in the last 24 hours", uploads, uploads + n.upload_ok],
+      [
+        "enquiries",
+        "enquiries in the last 24 hours",
+        n.enquiry_failed,
+        n.enquiry_failed + n.enquiry_ok,
+      ],
+      ["videos", "videos in the last 24 hours", videos, videos + n.video_started + n.video_slow]
     );
   }
-  if (emails) groups.push(["sign-up and password emails", emails.failed, emails.sent]);
+  if (emails)
+    groups.push(["emails", "sign-up and password emails today", emails.failed, emails.sent]);
   return groups
     .filter(
-      ([, failed, all]) => failed >= FAILURE_ALERT.atLeast && failed >= all * FAILURE_ALERT.share
+      ([, , failed, all]) => failed >= FAILURE_ALERT.atLeast && failed >= all * FAILURE_ALERT.share
     )
-    .map(([what, failed, all]) => `${failed} of ${all} ${what}`);
+    .map(([kind, what, failed, all]) => ({ kind, text: `${failed} of ${all} ${what}` }));
 }
 
-/** Once an hour, from the operations job: one staff email a day when many of
- * something fail, and one when the day's account emails are nearly used up. */
+/** Once an hour, from the operations job: one staff email a day for each
+ * kind that fails often, and one when the day's account emails are nearly used up. */
 export async function watchOutcomes(
   at: Date,
   send: SendStaffEmail,
@@ -228,7 +241,7 @@ export async function watchOutcomes(
     const nearLimit = day !== null && day.sent >= ACCOUNT_EMAILS_DAILY_LIMIT * 0.8;
     if (failing.length === 0 && !nearLimit) return;
     const alerts = await import("@/lib/monitoring/cost-alerts");
-    if (failing.length) await alerts.noteFailures(failing, at, send);
+    for (const failure of failing) await alerts.noteFailures(failure, at, send);
     if (nearLimit) await alerts.noteAccountEmailsSentToday(day.sent, at, send);
   } catch (error) {
     log.warn("Outcome watch stopped", { error: error instanceof Error ? error.name : "unknown" });

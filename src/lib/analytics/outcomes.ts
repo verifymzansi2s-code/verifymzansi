@@ -18,7 +18,8 @@ const SERVER_OUTCOMES = [
 
 /** Counted by the browser: the server never sees these happen. */
 export const BROWSER_OUTCOMES = [
-  /** The upload got no answer at all (no signal, or it took too long). */
+  /** The upload never got through: no answer at all (no signal, or it took too
+   * long), or a busy server at every try. */
   "upload_no_answer",
   /** The first picture moved within 3 seconds of asking. */
   "video_started",

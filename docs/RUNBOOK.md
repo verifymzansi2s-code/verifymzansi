@@ -1198,7 +1198,7 @@ second result shows in three places:
   | Not tested    | The right release, but no video processed with it yet                            |
   | Partly tested | A video was processed, but none that had to be converted                         |
   | Working       | This release's Worker and container converted a real video, checked and recorded |
-  | Not connected | The website cannot read its own release (a deploy without `--tag`)               |
+  | Not connected | The website cannot read its own release (a deploy without `--var RELEASE:`)      |
 
 - **One staff email a day** while it is "Not running" or "Not ready", from an
   hour after the website's release (operations job).
@@ -1601,8 +1601,11 @@ What it does once on (every hour, one whole walk a day):
   business documents (`evidence/`) never are.
 - A file the website deleted moves to `removed/<day>/` and is deleted from the
   backup 30 days later, so a mistake can be undone for 30 days.
-- A run copies at most about 1,500 files or 10 minutes, then the next one
-  carries on: 30,000 files need about a day the first time.
+- A file whose content changed under the same name is copied again. The version
+  it replaces stays 30 days in `replaced/<day>/`. No restore brings it back by
+  itself, because it may be an upload from before its place was removed.
+- A run handles about 1,500 files (at most 2,500) or 10 minutes, then the next
+  one carries on: 30,000 files need about a day the first time.
 
 **Cost** (Cloudflare prices of December 2026, R2 Standard at US$0.0185 per GB a
 month; the 10 free GB are shared with the website's own files):
@@ -1622,7 +1625,14 @@ files. Files deleted in the last 30 days count as well.
 1. `pnpm test:cloudflare:media-backup` passes.
 2. `pnpm exec wrangler r2 bucket create verifymzansi-media-backup --location weur`.
    Do not connect a domain to it or allow its public address, and do not add it
-   to the website's R2 key.
+   to the website's R2 key. Then let Cloudflare itself delete what is over, so
+   the 35 days hold even while the Worker is off, restoring or broken:
+
+   ```bash
+   pnpm exec wrangler r2 bucket lifecycle add verifymzansi-media-backup removed removed/ --expire-days 32
+   pnpm exec wrangler r2 bucket lifecycle add verifymzansi-media-backup replaced replaced/ --expire-days 32
+   ```
+
 3. In `wrangler.media-backup.toml` set `MEDIA_BACKUP_MODE = "backup"`; in
    `wrangler.toml` add `verifymzansi-media-backup` to `STORAGE_WATCH_BUCKETS`
    (its size counts towards the 10 free GB and the storage emails). Add
@@ -1643,16 +1653,48 @@ files. Files deleted in the last 30 days count as well.
 
 1. Stop what deletes files. Then set `MEDIA_BACKUP_MODE = "restore"` and deploy.
    While it restores nothing is copied or removed in the backup, except by hand.
+   Do not leave it like this for more than 3 days: what people delete meanwhile
+   stays in the backup, and the privacy page promises 35 days.
 2. It copies back every file the website no longer has, and never replaces or
    deletes one. Files that a walk had already moved to `removed/` come back only
-   with `MEDIA_RESTORE_REMOVED_SINCE = "YYYY-MM-DD"`, the day of the accident.
-   That also brings back files people deleted themselves since that day: list
-   the restored keys against the database afterwards and delete those again.
-3. Ready when `state/restore.json` has a `finishedAt`. Open a few posts, delete
-   `state/restore.json`, set the mode back to `backup` and deploy.
+   with `MEDIA_RESTORE_REMOVED_SINCE = "YYYY-MM-DD"`, the day of the accident. A
+   file replaced by a wrong one: delete the wrong one from the website's bucket
+   and copy the right one from `replaced/` by hand.
+3. Ready when `state/restore.json` has a `finishedAt`.
+4. **The same day, always: delete again what should not be back.** The backup is
+   up to a day behind, so files people deleted, and videos taken down, just
+   before the accident can return, with step 2's day also everything deleted
+   since. A taken-down video is left out when its private copy is there, but not
+   when that was lost too. `state/restored.txt` names every file brought back.
+   Put its lines in this read-only query (the owner's yes for it, as for any
+   SQL) and delete each file it lists from the bucket it names (`public/` is
+   `verifymzansi-public`, `private/` is `verifymzansi-private`):
 
-**Turning it off**: mode `off` and deploy. The bucket keeps costing until it is
-emptied; then move its name to `STORAGE_RETIRED_BUCKETS`.
+   ```sql
+   with restored as (
+     select split_part(line, '/', 1) as bucket, substr(line, strpos(line, '/') + 1) as key
+     from unnest(string_to_array('public/media/EXAMPLE', E'\n')) as line
+     where line <> ''
+   )
+   select distinct r.bucket, r.key,
+     case when o.id is null then 'deleted' else 'taken down' end as why
+   from restored r
+   left join private.media_objects o
+     on o.state = 'ready' and r.key in (o.object_key, o.light_key, o.converted_key)
+   where o.id is null or (r.bucket = 'public' and o.withheld_at is not null)
+   order by 1, 2;
+   ```
+
+5. Open a few posts, delete `state/restore.json` and `state/restored.txt`, set
+   the mode back to `backup` and deploy.
+
+**Turning it off**: mode `off` and deploy, and in the same hour have the bucket
+emptied. This is not only about cost: with the Worker off, nothing takes out
+what people delete or what a deleted account leaves, and the privacy page
+promises 35 days.
+`pnpm exec wrangler r2 bucket lifecycle add verifymzansi-media-backup empty --expire-days 1`
+empties it within about two days. Then delete the bucket and move its name to
+`STORAGE_RETIRED_BUCKETS`.
 
 ### Restoring
 
@@ -1787,7 +1829,7 @@ here alerts anyone until the owner does those steps.
   copy) still ends the claim and still pings. Videos left waiting (a held one
   over 15 minutes, any other over an hour) or failed show in the app log line
   `ALERT posted videos without copies` (`alert: video_copies_behind`, checked
-  every 15 minutes) and in one staff email a day; see
+  every 5 minutes) and in one staff email a day; see
   [Videos waiting or failed](#videos-waiting-or-failed). The video copies Worker
   also keeps a monthly container budget (about $20: each conversion plus the 2
   minutes the instance stays up after it, at $0.000036 a second, minutes shared
@@ -2077,17 +2119,20 @@ one transformation each and stop too: members are told that photos are paused
 ### Failures people meet
 
 The admin home card of that name shows, for the last 24 hours and 7 days, how
-many uploads, enquiries, videos and account emails failed, of how many. Staff
-get one email a day when at least 5 of a kind, and one in five or more, failed
-in 24 hours (`FAILURE_ALERT` in `src/lib/monitoring/free-plan-limits.ts`).
+many uploads, enquiries, videos and account emails failed, of how many (emails:
+today, UTC, as Cloudflare counts them). For each kind, staff get one email a day
+when at least 5, and one in five or more, failed (`FAILURE_ALERT` in
+`src/lib/monitoring/free-plan-limits.ts`).
 
 - Uploads and enquiries: counted from the server's own answers (5xx is a
   failure; a refusal, such as a wrong file or an old session, is counted apart
-  and never alerts). "No answer" comes from the phone: every try failed on the
-  way.
+  and never alerts). A busy server's "try again" is not counted, because the
+  phone does. "No answer" comes from the phone: every try failed on the way or
+  met a busy server; without a connection it is sent once that returns.
 - Videos: counted in the browser from the moment one is asked to play
   (`src/lib/media/video-start-watch.ts`): started within 3 seconds, later, not
-  after 15, or failed; and once if it stopped to load again.
+  after 15, or failed (also while still loading); and once if it stopped to load
+  again. A missing light copy is not a failure: the video plays in HD.
 - Account emails: Cloudflare's own delivery record.
 - Files that could not be deleted are on the staff operations page (Deletions).
 

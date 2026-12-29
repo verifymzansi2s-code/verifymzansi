@@ -187,7 +187,10 @@ export function FailuresCard({
       .join(" · ");
   };
   return (
-    <Card title="Failures people meet" source="Our own counts and Cloudflare, last day · 7 days">
+    <Card
+      title="Failures people meet"
+      source="Our own counts and Cloudflare, last 24 hours (emails: today) · 7 days"
+    >
       <Rows
         rows={[
           [

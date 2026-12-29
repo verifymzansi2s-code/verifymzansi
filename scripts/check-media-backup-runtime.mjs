@@ -56,7 +56,7 @@ try {
   const photo = { httpMetadata: { contentType: "image/webp", cacheControl: "max-age=60" } };
   await PUBLIC_MEDIA.put("media/a", "photo a", photo);
   await PUBLIC_MEDIA.put("media/b", "photo b", photo);
-  await PRIVATE_MEDIA.put("media/a", "original a", { customMetadata: { sha: "1" } });
+  await PRIVATE_MEDIA.put("media/c", "original c", { customMetadata: { sha: "1" } });
   await PRIVATE_MEDIA.put("evidence/case/id", "an ID photo");
 
   assert.equal(await run("off"), "ok");
@@ -64,16 +64,16 @@ try {
   assert.equal(await run("wrong"), "exception", "an unknown mode is refused");
 
   assert.equal(await run("backup"), "ok");
-  const all = ["private/media/a", "public/media/a", "public/media/b"];
+  const all = ["private/media/c", "public/media/a", "public/media/b"];
   assert.deepEqual(await keys(BACKUP), all, "photos and videos only, never an ID photo");
   const saved = await BACKUP.head("public/media/a");
   assert.equal(saved.httpMetadata.contentType, "image/webp");
   assert.equal(saved.httpMetadata.cacheControl, "max-age=60");
-  assert.equal((await BACKUP.head("private/media/a")).customMetadata.sha, "1");
+  assert.equal((await BACKUP.head("private/media/c")).customMetadata.sha, "1");
 
   // Files lost on the website, one with a newer version in the same place.
   await PUBLIC_MEDIA.delete("media/a");
-  await PRIVATE_MEDIA.delete("media/a");
+  await PRIVATE_MEDIA.delete("media/c");
   await PUBLIC_MEDIA.put("media/b", "photo b, newer");
   assert.equal(await run("restore"), "ok");
   assert.equal(await text(PUBLIC_MEDIA, "media/a"), "photo a");
@@ -82,7 +82,7 @@ try {
     "image/webp",
     "a restored photo opens as a photo"
   );
-  assert.equal(await text(PRIVATE_MEDIA, "media/a"), "original a");
+  assert.equal(await text(PRIVATE_MEDIA, "media/c"), "original c");
   assert.equal(await text(PUBLIC_MEDIA, "media/b"), "photo b, newer", "nothing is replaced");
 
   // A deletion reaches the backup on the next walk, and can be undone.
@@ -92,7 +92,21 @@ try {
   assert.equal(await BACKUP.head("public/media/a"), null);
   assert.equal(await text(BACKUP, `removed/${today}/public/media/a`), "photo a");
   assert.equal(await text(BACKUP, "public/media/b"), "photo b, newer", "newer content is copied");
+  assert.equal(
+    await text(BACKUP, `replaced/${today}/public/media/b`),
+    "photo b",
+    "and the version it replaced is kept"
+  );
+  // Taken down since: the same name now lies in the private bucket.
+  await PUBLIC_MEDIA.delete("media/b");
+  await PRIVATE_MEDIA.put("media/b", "photo b, newer");
   assert.equal(await run("restore-removed"), "ok");
+  assert.equal(await PUBLIC_MEDIA.head("media/b"), null, "a taken-down video stays private");
+  assert.deepEqual((await text(BACKUP, "state/restored.txt")).trim().split("\n"), [
+    "private/media/c",
+    "public/media/a",
+    "public/media/a",
+  ]);
   assert.equal(await text(PUBLIC_MEDIA, "media/a"), "photo a");
   console.log(
     "Media backup workerd PASS: off by default; copies, removals, restores and refusals as documented."

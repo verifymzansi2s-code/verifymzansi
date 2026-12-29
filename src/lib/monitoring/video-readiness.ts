@@ -47,16 +47,19 @@ export type VideoReadiness =
   | { status: "conversion_not_tested"; at: string }
   | { status: "verified"; at: string };
 
-/** The website's own release (wrangler.toml, version_metadata). */
+/** The website's own release: RELEASE, the commit its deploy passed on. The
+ * version's tag says the same, but is gone once a secret is changed by hand:
+ * that makes a new version without one. VERSION also says since when. */
 async function release(): Promise<Release | null> {
   try {
     const { getCloudflareContext } = await import("@opennextjs/cloudflare");
     const { env } = await getCloudflareContext({ async: true });
     const own = (env as Record<string, unknown>).VERSION as
       { tag?: unknown; timestamp?: unknown } | undefined;
-    if (typeof own?.tag !== "string" || !VERSION.test(own.tag)) return null;
-    const since = Date.parse(String(own.timestamp));
-    return { version: own.tag, since: Number.isFinite(since) ? since : 0 };
+    const version = (env as Record<string, unknown>).RELEASE || own?.tag;
+    if (typeof version !== "string" || !VERSION.test(version)) return null;
+    const since = Date.parse(String(own?.timestamp));
+    return { version, since: Number.isFinite(since) ? since : 0 };
   } catch {
     return null;
   }

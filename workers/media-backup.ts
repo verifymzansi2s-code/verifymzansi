@@ -11,6 +11,8 @@ import type { ScheduledWorker } from "./handler-types";
  * "backup": every hour it walks the files of the two source buckets in the order of their
  * names, beside the backup's own list, and carries on where it stopped:
  * - missing or older in the backup: copied (`public/<key>`, `private/<key>`);
+ *   the version it replaces is kept 30 days in `replaced/<day>/...`, which no
+ *   restore reads by itself: it may be the upload before its place was removed;
  * - gone from the website: moved to `removed/<day>/...` and deleted 30 days
  *   later. So a mistake that deletes files can be undone for 30 days, and what
  *   people delete is out of the backup within the 35 days the privacy page
@@ -19,7 +21,11 @@ import type { ScheduledWorker } from "./handler-types";
  *
  * "restore": copies back every file the website no longer has, once. It never
  * replaces or deletes a file. MEDIA_RESTORE_REMOVED_SINCE (a day) also brings
- * back what was removed from that day on.
+ * back what was removed from that day on. A taken-down video lies in the private
+ * bucket under the same name, so private files come first and a public one is
+ * left out while the private bucket has its name. The backup is up to a day
+ * behind, so `state/restored.txt` names every file brought back, for the check
+ * against the database that the RUNBOOK asks for.
  *
  * ID photos and business documents
  * (`evidence/`) are never copied: they are deleted 30 days after the decision.
@@ -39,14 +45,20 @@ const SOURCES = ["public", "private"] as const;
 type Source = (typeof SOURCES)[number];
 const PREFIX = "media/";
 const REMOVED = "removed/";
+const REPLACED = "replaced/";
 const PROGRESS_KEY = "state/progress.json";
 const RESTORE_KEY = "state/restore.json";
-/** (Not exported: workerd takes only handlers and functions.) Removed files stay this long; with a day's walk, inside the 35 days promised. */
+const RESTORED_KEY = "state/restored.txt";
+/** (Not exported: workerd takes only handlers and functions.) Removed and
+ * replaced files stay this long; with a day's walk, inside the 35 days promised. */
 const KEEP_REMOVED_DAYS = 30;
 const DAY_MS = 86_400_000;
 /** The next walk starts this long after the last one started. */
 const WALK_EVERY_MS = 20 * 60 * 60 * 1000;
 const PAGE = 500;
+/** The most backup files compared at once: after a mass deletion there are far
+ * more of them than files on the website, and the run's limits must still hold. */
+const BACKUP_AT_ONCE = 1000;
 const AT_ONCE = 6;
 
 /** Limits of one run: well inside 10,000 subrequests and a 15-minute cron run. */
@@ -82,18 +94,20 @@ async function copy(from: R2Bucket, key: string, to: R2Bucket, toKey: string): P
   return true;
 }
 
-/** Every backup object after `after`, up to and with `last` (or to the end). */
+/** The backup objects after `after`, up to and with `last` (or to the end), and
+ * how far that reached: earlier than `last` when there are too many for once. */
 async function listBackup(backup: R2Bucket, prefix: string, after: string, last: string | null) {
   const found: R2Object[] = [];
   let startAfter = prefix + after;
   for (;;) {
     const page = await backup.list({ prefix: prefix + PREFIX, startAfter, limit: PAGE });
     for (const object of page.objects) {
-      if (last !== null && object.key > prefix + last) return found;
+      if (last !== null && object.key > prefix + last) return { found, last };
       found.push(object);
     }
-    if (!page.truncated || page.objects.length === 0) return found;
+    if (!page.truncated || page.objects.length === 0) return { found, last };
     startAfter = page.objects.at(-1)!.key;
+    if (found.length >= BACKUP_AT_ONCE) return { found, last: startAfter.slice(prefix.length) };
   }
 }
 
@@ -115,23 +129,21 @@ async function inParallel(tasks: Array<() => Promise<void>>) {
   }
 }
 
-/** Deletes removed files whose 30 days are over. Oldest day first. */
-async function sweepRemoved(backup: R2Bucket, now: number): Promise<number> {
+/** Deletes the files under `prefix` whose 30 days are over. Oldest day first. */
+async function sweep(backup: R2Bucket, prefix: string, now: number): Promise<void> {
   const keepFrom = new Date(now - KEEP_REMOVED_DAYS * DAY_MS).toISOString().slice(0, 10);
-  let swept = 0;
   for (;;) {
-    const page = await backup.list({ prefix: REMOVED, limit: 1000 });
+    const page = await backup.list({ prefix, limit: 1000 });
     const over = page.objects
       .map((object) => object.key)
-      .filter((key) => key.slice(REMOVED.length, REMOVED.length + 10) < keepFrom);
+      .filter((key) => key.slice(prefix.length, prefix.length + 10) < keepFrom);
     if (over.length) await backup.delete(over);
-    swept += over.length;
-    if (!page.truncated || over.length < page.objects.length) return swept;
+    if (!page.truncated || over.length < page.objects.length) return;
   }
 }
 
 /**
- * One run: at most `limits.files` files or `limits.runMs`, then the place is
+ * One run: about `limits.files` files or `limits.runMs`, then the place is
  * kept for the next one. The place moves on only when a page is done, so a run
  * that fails or is cut off does that page again and loses nothing.
  */
@@ -150,7 +162,8 @@ export async function runMediaBackup(
   const progress = await readProgress(backup);
   const save = () => backup.put(PROGRESS_KEY, JSON.stringify(progress));
 
-  await sweepRemoved(backup, now);
+  await sweep(backup, REMOVED, now);
+  await sweep(backup, REPLACED, now);
   if (!progress.walk) {
     const last = progress.complete ? Date.parse(progress.complete.startedAt) : 0;
     if (now - last < WALK_EVERY_MS) return progress;
@@ -174,17 +187,26 @@ export async function runMediaBackup(
       limit: PAGE,
       ...(walk.after ? { startAfter: walk.after } : {}),
     });
-    const last = page.truncated ? page.objects.at(-1)!.key : null;
-    const there = new Map(page.objects.map((object) => [prefix + object.key, object]));
-    const here = new Map(
-      (await listBackup(backup, prefix, walk.after, last)).map((object) => [object.key, object])
+    const listed = await listBackup(
+      backup,
+      prefix,
+      walk.after,
+      page.truncated ? page.objects.at(-1)!.key : null
     );
+    const { last } = listed;
+    const there = new Map(
+      page.objects
+        .filter((object) => last === null || object.key <= last)
+        .map((object) => [prefix + object.key, object])
+    );
+    const here = new Map(listed.found.map((object) => [object.key, object]));
     const tasks: Array<() => Promise<void>> = [];
     for (const [backupKey, object] of there) {
       const saved = here.get(backupKey);
       // The same name with newer or other content is copied again.
       if (saved && saved.size === object.size && saved.uploaded >= object.uploaded) continue;
       tasks.push(async () => {
+        if (saved) await copy(backup, backupKey, backup, `${REPLACED}${today}/${backupKey}`);
         if (await copy(from, object.key, backup, backupKey)) walk.copied++;
       });
     }
@@ -243,9 +265,13 @@ export async function runMediaRestore(
     public: env.PUBLIC_MEDIA,
     private: env.PRIVATE_MEDIA,
   };
+  // Private before public, here and among the removed files: see the top.
+  const order: Source[] = ["private", "public"];
   const parts = [
-    ...SOURCES.map((source) => ({ prefix: `${source}/${PREFIX}`, from: "" })),
-    ...(removedSince ? [{ prefix: REMOVED, from: REMOVED + removedSince }] : []),
+    ...order.map((source) => ({ source, prefix: `${source}/${PREFIX}`, from: "" })),
+    ...(removedSince
+      ? order.map((source) => ({ source, prefix: REMOVED, from: REMOVED + removedSince }))
+      : []),
   ];
   const until = clock() + limits.runMs;
   const kept = await (await backup.get(RESTORE_KEY))?.json<Restore>();
@@ -254,25 +280,38 @@ export async function runMediaRestore(
       ? kept
       : { removedSince, part: 0, after: "", restored: 0, finishedAt: null };
 
+  let names = "";
   let files = 0;
   while (!restore.finishedAt && files < limits.files && clock() < until) {
-    const { prefix, from } = parts[restore.part]!;
+    const { source, prefix, from } = parts[restore.part]!;
     const startAfter = restore.after || from;
     const page = await backup.list({
       prefix,
       limit: PAGE,
       ...(startAfter ? { startAfter } : {}),
     });
+    const to = buckets[source];
+    /** Missing on the website, by name there; of one removed twice, the last. */
+    const missing = new Map<string, string>();
     await inParallel(
       page.objects.map(({ key }) => async () => {
-        const [, source, original] =
-          /^(?:removed\/[\d-]+\/)?(public|private)\/(.+)$/.exec(key) ?? [];
-        if (!original) return;
-        const to = buckets[source as Source];
-        if (await to.head(original)) return;
-        if (await copy(backup, key, to, original)) restore.restored++;
+        const [, kept, original] = /^(?:removed\/[\d-]+\/)?(public|private)\/(.+)$/.exec(key) ?? [];
+        if (kept !== source || !original || (await to.head(original))) return;
+        if (source === "public" && (await buckets.private.head(original))) return;
+        if (key > (missing.get(original) ?? "")) missing.set(original, key);
       })
     );
+    if (missing.size > 0) {
+      // Named before they are copied: a run that is cut off leaves none unnamed.
+      names ||= (await (await backup.get(RESTORED_KEY))?.text()) ?? "";
+      for (const original of missing.keys()) names += `${source}/${original}\n`;
+      await backup.put(RESTORED_KEY, names);
+      await inParallel(
+        [...missing].map(([original, key]) => async () => {
+          if (await copy(backup, key, to, original)) restore.restored++;
+        })
+      );
+    }
     files += page.objects.length;
     if (page.truncated) restore.after = page.objects.at(-1)!.key;
     else {
