@@ -8,6 +8,15 @@ const claimUuid = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
 /** Not a minute of the hour's first run, so no health check is sent. */
 const scheduledTime = Date.UTC(2026, 11, 2, 10, 31);
 
+/** The lengths given to workerd's stream, which Node lacks. */
+const lengths: number[] = [];
+class SizedStream extends TransformStream<Uint8Array, Uint8Array> {
+  constructor(length: number) {
+    super();
+    lengths.push(length);
+  }
+}
+
 type Answer = (init: RequestInit) => Response;
 let jobs: unknown[];
 let storeAnswer: Answer;
@@ -58,6 +67,8 @@ const run = () => worker.scheduled!({ cron: "* * * * *", scheduledTime }, env, {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  lengths.length = 0;
+  vi.stubGlobal("FixedLengthStream", SizedStream);
   vi.spyOn(console, "error").mockImplementation(() => {});
   jobs = [job(false)];
   healthAnswer = () => Response.json({ health: { healthy: true } });
@@ -92,6 +103,11 @@ describe("video copies Worker", () => {
     await run();
     expect(actions()).toEqual(["moves", "claim", "finish"]);
     expect(finished()).toMatchObject({ outcome: "done" });
+  });
+
+  it("sends every video to the container with its exact size", async () => {
+    await run();
+    expect(lengths).toEqual([11, 11]);
   });
 
   it("records a finished light copy without claiming a private original delete", async () => {

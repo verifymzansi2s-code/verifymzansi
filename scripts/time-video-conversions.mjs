@@ -88,8 +88,24 @@ try {
   const named = (about) => [PLACE, PHONE].some((tag) => JSON.stringify(about).includes(tag));
 
   const convert = async (mode, body) => {
-    const started = performance.now();
-    const response = await fetch(`${address}/convert?mode=${mode}`, { method: "POST", body });
+    let started = performance.now();
+    // The container tidies up for a moment after each copy. Meanwhile it answers
+    // 503 and may close the connection. The Worker asks again later; so does
+    // this, for up to 5 seconds.
+    const send = () =>
+      fetch(`${address}/convert?mode=${mode}`, { method: "POST", body }).catch((error) => ({
+        status: 503,
+        arrayBuffer: async () => new ArrayBuffer(0),
+        error,
+      }));
+    let response = await send();
+    for (let tries = 0; response.status === 503 && tries < 25; tries++) {
+      await response.arrayBuffer();
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      started = performance.now();
+      response = await send();
+    }
+    if (response.error) throw response.error;
     const copy = Buffer.from(await response.arrayBuffer());
     if (response.status !== 200) throw new Error(`${mode}: HTTP ${response.status}`);
     return { copy, took: (performance.now() - started) / 1000 };

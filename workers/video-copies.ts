@@ -79,6 +79,8 @@ declare interface CopierStub {
 declare interface CopierNamespace {
   getByName(name: string): CopierStub;
 }
+/** workerd's own stream, which carries its length. */
+declare const FixedLengthStream: new (length: number) => TransformStream<Uint8Array, Uint8Array>;
 type AppFetcher = { fetch(input: string, init?: RequestInit): Promise<Response> };
 
 type Env = {
@@ -335,7 +337,10 @@ async function makeCopy(
   const answer = await copier.fetch(`http://copier/convert?mode=${mode}&original=${size}`, {
     method: "POST",
     headers: { "Content-Length": String(size) },
-    body: input.body,
+    // The website's answer is streamed: workerd then drops the header above and
+    // the container, which must know the size, refuses the video. This stream
+    // carries its size. scripts/check-video-copies-runtime.mjs checks it.
+    body: input.body.pipeThrough(new FixedLengthStream(size)),
   });
   // A refusal names its program too; an error of Cloudflare's own names none.
   const revision = answer.headers.get("X-Container-Revision");
