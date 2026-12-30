@@ -12,7 +12,6 @@ const HISTORICAL_DOCS = [
   "docs/ARCHITECTURE.md",
   "docs/admin-access-inventory.md",
   "docs/business-verification-spec.md",
-  "docs/mobile-app-agent-build-brief.md",
   "docs/mobile-app-build-spec.md",
   "docs/ozow-payment-repair-rollout.md",
   "docs/runbooks/admin-provisioning.md",

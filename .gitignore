@@ -74,7 +74,6 @@ docs/*
 !docs/ARCHITECTURE.md
 !docs/POSTING-GUIDE.md
 !docs/showroom-artwork.md
-!docs/introductory-trial-strategy.md
 !docs/verification-capture-review.md
 !docs/location-confirmation.md
 !docs/video-upload-r2-design.md
@@ -84,7 +83,6 @@ docs/*
 !docs/RUNBOOK.md
 !docs/branch-protection.md
 !docs/DESIGN-SYSTEM.md
-!docs/mobile-app-agent-build-brief.md
 !docs/mobile-app-build-spec.md
 !docs/business-verification-spec.md
 !docs/playbooks/

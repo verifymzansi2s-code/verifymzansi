@@ -3,13 +3,35 @@
 This guide explains how to create a post in VerifyMzansi, what each step asks
 for, and which questions appear only in particular situations.
 
+## Account, cost and publication
+
+[Register](https://verifymzansi.com/register) with your own details. Browsing is
+free. Complete the phone and ID checks on the website. Never send an ID photo,
+selfie, password, payment or SMS code in a social media message.
+
+- **First post.** Each eligible person gets one free post across Market,
+  Business and Tourism combined. The seven days begin when the post is approved.
+  A rejection does not use it. A sponsored place or a staff grant counts towards
+  that benefit. Deleting a post or account does not reset it.
+- **Events.** Publishing an event is free even if attendees buy tickets. The
+  organiser manages tickets. Account and post reviews still apply.
+- **Paid options.** The [pricing page](https://verifymzansi.com/pricing) lists
+  Individual slots at R69 for 30 days, R207 for 90 days and R414 for 180 days.
+  Each holds one live post. Payment is once per term, with no automatic renewal.
+  Check availability before buying. For several listings or sponsored places,
+  see [advertising options](https://verifymzansi.com/advertise).
+- **Review and expiry.** A suitable unused paid slot can be applied first,
+  preserving the free post. Payment never skips review. At the end of the free
+  period the post is hidden. Check the dashboard immediately for reactivation
+  options. After three days the post and its media are deleted if it has not
+  been reactivated.
+
 ## Before you start
 
 1. Sign in to your VerifyMzansi account.
 2. Complete account verification. You can look at the posting options before
-   verification is approved, but you cannot submit a post until your status is
-   **Verified**. The form explains any verification or plan requirement before
-   it interrupts you.
+   approval. Your ID review must be accepted before you submit a post. The form
+   explains any verification or plan requirement before it interrupts you.
 3. Prepare a clear title, an accurate description, your location, a way for
    people to contact you, and at least one good photo where one is required.
 4. Open **Post** and choose what you want to do:
@@ -165,13 +187,13 @@ Tourism providers use the Tourism route instead.
 
 ### After you publish — verification badges
 
-A business can earn up to three badges. Each one is checked by our team; you
-can't type them in yourself.
+The ID check applies to the person posting. The other two badges are optional.
+None guarantees ownership, quality, safety or the outcome of a transaction.
 
 - **ID reviewed** — your South African Smart ID card or green ID book and live
   selfie review.
 - **CIPC registered** — upload a CIPC document for your company from **Dashboard
-  → My listings → Verify** on the business. You must be a listed director or
+  → My posts → Verify** on the business. You must be a listed director or
   member, or a representative confirmed by the company. When it is approved, the
   registered office and your position appear on the profile, and the edit form
   offers **Use registered office** for your location.
@@ -236,4 +258,7 @@ between a tourism business and an event again.
 - Only information you are happy to publish appears in the review.
 - You have accepted the posting terms and reviewed the preview.
 
-After submitting, manage your posts from your account dashboard.
+After submission, open **Dashboard → My posts**. A post in review is visible
+only to its owner and the review team. The preview is private to that account.
+Do not send its dashboard URL to a customer as a public listing. After approval,
+check the public page before sharing its link.
