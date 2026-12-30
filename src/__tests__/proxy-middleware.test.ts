@@ -218,9 +218,10 @@ describe("proxy security headers", () => {
     expect(setCookie).toBeDefined();
     expect(setCookie).toContain("vm_csrf=");
 
-    // Verify cookie attributes are correct (httpOnly=false so client can read it)
+    // Verify cookie attributes are correct (httpOnly=true; client reads the meta tag)
     const cookieParts =
       setCookie?.split(";").map((part: string) => part.trim().toLowerCase()) ?? [];
+    expect(cookieParts.includes("httponly")).toBe(true);
     expect(cookieParts.some((part: string) => part.startsWith("path=/"))).toBe(true);
     expect(cookieParts.some((part: string) => part.startsWith("samesite="))).toBe(true);
     // secure attribute depends on protocol detection; at least verify no errors
@@ -260,5 +261,6 @@ describe("proxy security headers", () => {
 
     expect(setCookie).toContain("vmz_pw_session=");
     expect(setCookie).toContain("Max-Age=0");
+    expect(setCookie).toMatch(/HttpOnly/i);
   });
 });

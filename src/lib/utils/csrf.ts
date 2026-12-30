@@ -82,7 +82,7 @@ export function ensureCsrfCookie(
   response.cookies.set({
     name: CSRF_COOKIE_NAME,
     value: token,
-    httpOnly: false,
+    httpOnly: true,
     sameSite: "lax",
     secure: isSecureRequest(request),
     path: "/",
@@ -90,9 +90,7 @@ export function ensureCsrfCookie(
   });
 
   // Expose the token via a response header so Server Components can inject
-  // it into the page as a <meta> tag. Client JS should still prefer the
-  // readable cookie because the server validates the double-submit pair
-  // against the current cookie value.
+  // it into the page as a <meta> tag while the cookie itself stays HttpOnly.
   response.headers.set(CSRF_HEADER_NAME, token);
 
   return token;

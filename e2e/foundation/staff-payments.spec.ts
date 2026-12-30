@@ -106,7 +106,7 @@ function paymentRow(page: Page) {
 /** POSTs to the website's staff route from the signed-in page (with its CSRF token). */
 async function commercial(page: Page, body: unknown) {
   return page.evaluate(async (payload) => {
-    const token = /(?:^|;\s*)vm_csrf=([^;]+)/.exec(document.cookie)?.[1] ?? "";
+    const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") ?? "";
     const response = await fetch("/api/admin/commercial", {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-csrf-token": token },

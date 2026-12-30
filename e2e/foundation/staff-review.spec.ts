@@ -329,7 +329,8 @@ async function submitBusiness(
   await page.goto("/dashboard");
   const submitted = await page.evaluate(
     async ({ name, slug, province, city }) => {
-      const token = document.cookie.match(/(?:^|; )vm_csrf=([a-f0-9]{64})/)?.[1] ?? "";
+      const token =
+        document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") ?? "";
       const terms = await fetch("/api/foundation/posting-terms", { cache: "no-store" }).then(
         (response) => response.json()
       );
@@ -1049,7 +1050,8 @@ test.describe("staff review with an authenticator", () => {
       await ownerBrowser.page.goto("/dashboard");
       const routed = await ownerBrowser.page.evaluate(
         async ({ id, revision }) => {
-          const token = document.cookie.match(/(?:^|; )vm_csrf=([a-f0-9]{64})/)?.[1] ?? "";
+          const token =
+            document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") ?? "";
           const response = await fetch("/api/content/delete", {
             method: "POST",
             credentials: "same-origin",

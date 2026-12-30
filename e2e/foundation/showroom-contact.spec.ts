@@ -324,7 +324,8 @@ test.describe("showroom to contact the seller", () => {
     const title = `Fixture Workshop Open Day ${crypto.randomUUID().slice(0, 8)}`;
     const submitted = await page.evaluate(
       async ({ title, businessId, image }) => {
-        const token = document.cookie.match(/(?:^|; )vm_csrf=([a-f0-9]{64})/)?.[1] ?? "";
+        const token =
+          document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") ?? "";
         const terms = await fetch("/api/foundation/posting-terms", { cache: "no-store" }).then(
           (response) => response.json()
         );

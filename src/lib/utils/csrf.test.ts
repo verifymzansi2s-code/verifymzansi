@@ -24,13 +24,13 @@ describe("csrf utilities", () => {
     vi.unstubAllGlobals();
   });
 
-  it("prefers the readable cookie token when the meta tag is stale", () => {
+  it("prefers the server-injected meta tag token over document.cookie", () => {
     document.head.innerHTML = `<meta name="csrf-token" content="${"a".repeat(64)}" />`;
     document.cookie = `${CSRF_COOKIE_NAME}=${"b".repeat(64)}`;
 
-    expect(getCsrfTokenFromDocumentCookie()).toBe("b".repeat(64));
+    expect(getCsrfTokenFromDocumentCookie()).toBe("a".repeat(64));
     expect(document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content).toBe(
-      "b".repeat(64)
+      "a".repeat(64)
     );
   });
 
@@ -97,7 +97,7 @@ describe("csrf utilities", () => {
     expect(JSON.stringify(warn.mock.calls)).not.toContain("recovery-secret");
   });
 
-  it("sets a readable CSRF cookie when the request does not already have one", () => {
+  it("sets an HttpOnly CSRF cookie when the request does not already have one", () => {
     const request = new NextRequest("https://verifymzansi.com/");
     const response = NextResponse.next();
 
@@ -105,7 +105,7 @@ describe("csrf utilities", () => {
 
     const cookie = response.cookies.get(CSRF_COOKIE_NAME);
     expect(cookie?.value).toMatch(/^[a-f0-9]{64}$/i);
-    expect(cookie?.httpOnly).toBe(false);
+    expect(cookie?.httpOnly).toBe(true);
   });
 
   it("sets the CSRF token as a response header for server-component injection", () => {
@@ -127,13 +127,13 @@ describe("csrf utilities", () => {
     expect(headers.get("Content-Type")).toBe("application/json");
   });
 
-  it("adds the CSRF header from the current cookie when the meta tag is stale", () => {
+  it("adds the CSRF header from the meta tag when present", () => {
     document.head.innerHTML = `<meta name="csrf-token" content="${"a".repeat(64)}" />`;
     document.cookie = `${CSRF_COOKIE_NAME}=${"b".repeat(64)}`;
 
     const headers = withCsrfHeaders({ "Content-Type": "application/json" });
 
-    expect(headers.get(CSRF_HEADER_NAME)).toBe("b".repeat(64));
+    expect(headers.get(CSRF_HEADER_NAME)).toBe("a".repeat(64));
   });
 
   it("returns the existing CSRF token without calling the bootstrap route", async () => {
