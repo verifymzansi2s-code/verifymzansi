@@ -103,6 +103,20 @@ describe("RootLayout", () => {
     expect(metadata.appleWebApp).not.toHaveProperty("startupImage");
   });
 
+  it("connects early to this copy's own media address, never another copy's", async () => {
+    vi.stubEnv("NEXT_PUBLIC_MEDIA_URL", "https://media-staging.verifymzansi.com");
+    vi.mocked(headers).mockResolvedValueOnce({
+      get: (name: string) => (name === "x-current-pathname" ? "/" : null),
+    } as unknown as Awaited<ReturnType<typeof headers>>);
+    try {
+      const markup = renderToStaticMarkup(await RootLayout({ children: <div>Home</div> }));
+      expect(markup).toContain('rel="preconnect" href="https://media-staging.verifymzansi.com"');
+      expect(markup).not.toContain("https://media.verifymzansi.com");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("renders the __name bootstrap script before the app shell", async () => {
     const markup = renderToStaticMarkup(
       await RootLayout({
