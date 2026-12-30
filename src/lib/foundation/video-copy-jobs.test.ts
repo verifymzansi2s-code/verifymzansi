@@ -493,6 +493,21 @@ describe("moveWithheldVideos", () => {
       "record_withheld_video_move",
       expect.objectContaining({ p_moved: false })
     );
+    expect(edge.purge).toHaveBeenCalledWith([key, light], expect.any(AbortSignal));
+  });
+
+  it("clears the edge cache of what already moved when a later file fails", async () => {
+    storage.copyR2Object
+      .mockImplementationOnce(async () => undefined as never)
+      .mockRejectedValueOnce(new Error("storage down"));
+    const { api, rpc } = moves([moveRow("withhold", { held: false, light: true })], "failed");
+    expect(await moveWithheldVideos(api, env)).toBe(0);
+    expect(storage.copyR2Object).toHaveBeenCalledTimes(2);
+    expect(edge.purge).toHaveBeenCalledWith([key, light], expect.any(AbortSignal));
+    expect(rpc).toHaveBeenCalledWith(
+      "record_withheld_video_move",
+      expect.objectContaining({ p_moved: false })
+    );
   });
 
   it("restoring a held video moves nothing: it waits for its conversion", async () => {
