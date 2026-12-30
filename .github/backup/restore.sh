@@ -100,7 +100,9 @@ SQL
 say "Restoring..."
 export PGOPTIONS='-c client_min_messages=warning'
 run --file restore-before.sql > /dev/null
-run --single-transaction --file app-schema.sql \
+# The hosted owner role may set a pg_trgm limit on a function only in a session
+# that has loaded the extension.
+run --single-transaction --command "select extensions.word_similarity('a', 'a')" --file app-schema.sql \
   --command 'set session_replication_role = replica' --file data.sql > /dev/null
 run --single-transaction --file restore-after.sql \
   --command 'set session_replication_role = replica' --file platform-data.sql > /dev/null

@@ -179,11 +179,13 @@ docs/RUNBOOK.md, "Rolling back the video copies job". Behaviour test:
   switches `internal.showroom_feed(jsonb)` internal ordering to
   `double precision` with single-queue top-N streaming for home and bounded
   per-queue top-N sorting for area showrooms. Stops with a clear message if a
-  paid grant belongs to another account than its payment. Expand/replace only;
-  no API argument, result field, or execute grant changes. Apply-first; the live
-  website works unchanged before and after application. Building the constraints
-  and indexes briefly blocks writes to payments, grants, posts and media: apply
-  it at a quiet time. Read-only preflight:
+  paid grant belongs to another account than its payment. It loads `pg_trgm`
+  first, because the hosted owner role may set that extension's limit on a
+  function only then (`.github/backup/restore.sh` does the same). Expand/replace
+  only; no API argument, result field, or execute grant changes. Apply-first;
+  the live website works unchanged before and after application. Building the
+  constraints and indexes briefly blocks writes to payments, grants, posts and
+  media: apply it at a quiet time. Read-only preflight:
   `../preflight/20261228021000_public_browse_and_showroom_scaling.check.sql`.
   Rollback:
   `../rollback/20261228021000_public_browse_and_showroom_scaling.down.sql`.
