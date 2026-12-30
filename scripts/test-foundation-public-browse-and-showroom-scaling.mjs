@@ -444,6 +444,25 @@ await runTwoAdminUpdateCheck(
       searchBefore[s.name] = json(anon(`select api.search_post_cards(${sqlJsonb(s.req)});`));
     }
 
+    await check("a role that is no superuser, as on the hosted database, may apply it", () => {
+      // The test database's own role is a superuser, which hides the refusal.
+      const load = /do \$load\$begin[\s\S]*?end\$load\$;/.exec(kit.step.sql)?.[0];
+      const limit = /SET pg_trgm\.\S+ TO '[^']+'/.exec(kit.step.sql)?.[0];
+      assert.ok(load && limit);
+      assert.ok(kit.step.sql.indexOf(load) < kit.step.sql.indexOf(limit));
+      const attempt = (first) => `begin;
+        create role pbss_owner nologin;
+        grant usage on schema extensions to pbss_owner;
+        grant execute on function extensions.word_similarity(text, text) to pbss_owner;
+        create schema pbss authorization pbss_owner;
+        set local role pbss_owner;
+        ${first}
+        create function pbss.limited() returns integer language sql ${limit} as 'select 1';
+        rollback;`;
+      assert.match(fails(attempt(""), "42501"), /permission denied to set parameter/);
+      q(attempt(load));
+    });
+
     await applyAndProveRollback(kit, database, check, {
       label: LABEL,
       applied: APPLIED,

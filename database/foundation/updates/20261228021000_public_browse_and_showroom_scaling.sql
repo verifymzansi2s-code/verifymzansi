@@ -50,6 +50,13 @@ begin;
 -- Never wait more than 5 seconds for anything this update needs.
 set local lock_timeout='5s';
 
+-- The hosted owner role is no superuser: it may set a pg_trgm limit on a
+-- function (internal.search_text_candidates below) only in a session that has
+-- loaded the extension. This reads nothing and changes nothing.
+do $load$begin
+  perform extensions.word_similarity('a', 'a');
+end$load$;
+
 do $$
 declare
   body text;
