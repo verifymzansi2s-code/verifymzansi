@@ -118,6 +118,9 @@ describe("the sponsor offer", () => {
     sponsors.list = [];
     const { default: SponsorsPage } = await import("@/app/sponsors/page");
     const { container } = render(await SponsorsPage());
+    expect(container.querySelector("#programmes #programme-prices")).toHaveTextContent(
+      "Sponsor fee"
+    );
     expect(container.textContent).not.toMatch(/are joining|Founding programmes open/);
     expect(screen.getByText("No Business Sponsors listed yet")).toBeInTheDocument();
     expect(

@@ -1,3 +1,4 @@
+import { SponsorPrices } from "@/components/billing/sponsor-prices";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BarChart3, ArrowRight, MapPin, Users } from "lucide-react";
@@ -173,7 +174,7 @@ export default async function SponsorsPage() {
         <section
           id="programmes"
           aria-labelledby="sponsors-cta"
-          className="container-page pb-14 sm:pb-20"
+          className="container-page scroll-mt-28 pb-14 sm:pb-20"
         >
           <div className="flex flex-col gap-5 rounded-3xl bg-muted/70 p-6 sm:p-8 md:flex-row md:items-center md:justify-between">
             <div className="max-w-2xl">
@@ -199,6 +200,12 @@ export default async function SponsorsPage() {
               </Button>
             </div>
           </div>
+          <details className="mt-4">
+            <summary className="cursor-pointer py-3 font-semibold text-link">
+              Compare sponsor fees for 90 and 180 days
+            </summary>
+            <SponsorPrices />
+          </details>
         </section>
       </main>
       <Footer showPostBand={false} />
