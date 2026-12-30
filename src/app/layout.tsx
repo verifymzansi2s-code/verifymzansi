@@ -3,6 +3,7 @@ import { AcquisitionCapture } from "@/components/analytics/acquisition-capture";
 import { cookies, headers } from "next/headers";
 import { Plus_Jakarta_Sans, Source_Serif_4 } from "next/font/google";
 import { CSRF_HEADER_NAME } from "@/lib/utils/csrf";
+import { mediaBaseUrl } from "@/lib/utils/media-url";
 import { SERVICE_WORKER_VERSION } from "@/lib/service-worker-version";
 
 // Only the 600 weight ships: font-bold / font-extrabold on headings all
@@ -298,7 +299,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             React 19 hydration mismatches ("Something went wrong" crash). */}
         <meta name="format-detection" content="telephone=no, date=no, email=no, address=no" />
         {shouldPreconnectMedia ? (
-          <link rel="preconnect" href="https://media.verifymzansi.com" crossOrigin="anonymous" />
+          <link rel="preconnect" href={mediaBaseUrl()} crossOrigin="anonymous" />
         ) : null}
         {csrfToken ? <meta name="csrf-token" content={csrfToken} /> : null}
       </head>
