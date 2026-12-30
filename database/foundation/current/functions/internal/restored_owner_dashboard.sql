@@ -10,6 +10,10 @@ AS $function$
 declare actor uuid:=internal.price_draft_actor(); result jsonb; verification jsonb;
 begin
   verification:=internal.get_my_verification_case();
+  with owner_shown as materialized (
+    select s.post_id, s.shown_until
+    from internal.owner_posts_shown_until(actor) s
+  )
   select jsonb_build_object(
     'version',1,'account_id',actor,'generated_at',statement_timestamp(),
     'verification',verification,
@@ -22,39 +26,41 @@ begin
       'location_province',province.label,'location_city',city.label,
       'location_confirmed_at',locality.confirmed_at),
     'counts',(select jsonb_build_object(
-      'active_listings',count(*) filter(where kind='listing' and status='live' and s.shown_until>statement_timestamp()),
-      'active_events',count(*) filter(where kind='event' and status='live' and visible_until>statement_timestamp()
+      'active_listings',count(*) filter(where posts.kind='listing' and posts.status='live' and s.shown_until>statement_timestamp()),
+      'active_events',count(*) filter(where posts.kind='event' and posts.status='live' and posts.visible_until>statement_timestamp()
         and exists(select 1 from private.event_details e where e.post_id=posts.id and e.ends_at>statement_timestamp())),
-      'rejected_listings',count(*) filter(where kind='listing' and status='rejected'),
-      'pending_listings',count(*) filter(where status='pending_moderation'),
-      'expiring_listings',count(*) filter(where kind='listing' and status='live' and s.shown_until>statement_timestamp()
+      'rejected_listings',count(*) filter(where posts.kind='listing' and posts.status='rejected'),
+      'pending_listings',count(*) filter(where posts.status='pending_moderation'),
+      'expiring_listings',count(*) filter(where posts.kind='listing' and posts.status='live' and s.shown_until>statement_timestamp()
         and s.shown_until<statement_timestamp()+interval '7 days'),
-      'expiring_events',count(*) filter(where kind='event' and status='live' and visible_until>statement_timestamp()
+      'expiring_events',count(*) filter(where posts.kind='event' and posts.status='live' and posts.visible_until>statement_timestamp()
         and exists(select 1 from private.event_details e where e.post_id=posts.id and e.ends_at>statement_timestamp()
           and e.ends_at<statement_timestamp()+interval '48 hours')),
-      'businesses',count(*) filter(where kind='business' and area='business'),
-      'tourism_businesses',count(*) filter(where kind='business' and area='tourism_events'))
-      from private.posts posts cross join lateral (select internal.post_shown_until(posts.id,posts.kind,posts.visible_until) as shown_until) s
-      where owner_id=actor and edit_of is null),
+      'businesses',count(*) filter(where posts.kind='business' and posts.area='business'),
+      'tourism_businesses',count(*) filter(where posts.kind='business' and posts.area='tourism_events'))
+      from private.posts posts left join owner_shown s on s.post_id=posts.id
+      where posts.owner_id=actor and posts.edit_of is null),
     'unread_leads',(select count(*) from private.enquiries e where e.owner_id=actor and e.status='new'),
     'unread_notifications',(select count(*) from private.notifications n where n.account_id=actor and n.read_at is null),
     'organisation_admin_count',(select count(*) from private.organisation_admins a where a.account_id=actor),
     'posts',coalesce((select jsonb_agg(jsonb_build_object(
       'id',post.id,'title',post.title,'status',post.status,'created_at',post.created_at,
-      'updated_at',post.content_updated_at,'expires_at',internal.post_shown_until(post.id,post.kind,post.visible_until),
-      'area','MZANSI_MARKET','cover_object_key',(select m.object_key from private.post_media pm
-        join private.media_objects m on m.id=pm.object_id
-        where pm.post_id=post.id and m.owner_id=actor and m.state='ready' and m.kind='image'
+      'updated_at',post.content_updated_at,'expires_at',s.shown_until,
+      'area','MZANSI_MARKET','cover_object_key',(select m.object_key
+        from (select pm.object_id, pm.purpose, pm.position from private.post_media pm where pm.post_id=post.id offset 0) pm
+        join lateral (select mo.object_key from private.media_objects mo
+          where mo.id=pm.object_id and mo.owner_id=actor and mo.state='ready' and mo.kind='image' offset 0) m on true
         order by (pm.purpose='cover') desc,pm.position,pm.object_id limit 1)
       ) order by post.content_updated_at desc,post.id desc)
       from (select * from private.posts where owner_id=actor and kind='listing' and edit_of is null
-        order by content_updated_at desc,id desc limit 10) post),'[]'::jsonb),
+        order by content_updated_at desc,id desc limit 10) post
+      left join owner_shown s on s.post_id=post.id),'[]'::jsonb),
     'recent_leads',coalesce((select jsonb_agg(jsonb_build_object(
       'id',e.id,'status',e.status,'message',e.message,'buyer_name',e.buyer_name,
       'created_at',e.created_at,'target_id',e.post_id,'target_type',case when post.kind='event' then 'promotion' else post.kind end,
       'title',post.title) order by e.created_at desc,e.id desc)
       from (select * from private.enquiries where owner_id=actor order by created_at desc,id desc limit 3) e
-      left join private.posts post on post.id=e.post_id and post.owner_id=actor),'[]'::jsonb),
+      left join lateral (select po.kind, po.title from private.posts po where po.id=e.post_id and po.owner_id=actor offset 0) post on true),'[]'::jsonb),
     -- Only actual active retail plans produce a paid-plan label. Trial,
     -- sponsorship and staff grants are never presented as purchased plans.
     'paid_plans',coalesce((select jsonb_agg(jsonb_build_object(
@@ -66,9 +72,18 @@ begin
         when pay.snapshot->>'duration_days'='30' then 'month'
         when pay.snapshot->>'duration_days'='365' then 'year' else null end,
       'status','active') order by e.slot_capacity desc,e.ends_at desc,e.id)
-      from private.entitlements e join private.payments pay on pay.id=e.payment_id
-      where e.source='retail_paid' and e.status='active' and e.starts_at<=statement_timestamp() and e.ends_at>statement_timestamp()
-        and (e.owner_id=actor or exists(select 1 from private.entitlement_members m where m.entitlement_id=e.id and m.member_id=actor))),'[]'::jsonb)
+      from (
+        select e0.id, e0.area, e0.slot_capacity, e0.ends_at, e0.payment_id
+        from private.entitlements e0
+        where e0.owner_id=actor and e0.source='retail_paid' and e0.status='active'
+          and e0.starts_at<=statement_timestamp() and e0.ends_at>statement_timestamp()
+        union
+        select e1.id, e1.area, e1.slot_capacity, e1.ends_at, e1.payment_id
+        from private.entitlement_members m
+        join private.entitlements e1 on e1.id=m.entitlement_id
+        where m.member_id=actor and e1.source='retail_paid' and e1.status='active'
+          and e1.starts_at<=statement_timestamp() and e1.ends_at>statement_timestamp()
+      ) e join private.payments pay on pay.id=e.payment_id),'[]'::jsonb)
     ) into result from private.profiles p
     left join private.verification_phone_proofs phone on phone.owner_id=p.account_id and phone.revoked_at is null
     left join private.verification_localities locality on locality.owner_id=p.account_id

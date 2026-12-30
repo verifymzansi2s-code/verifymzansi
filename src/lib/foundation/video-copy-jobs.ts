@@ -13,6 +13,7 @@ import {
   copyR2Object,
   deleteFromR2,
   deleteManyFromR2,
+  getR2ObjectSize,
   getR2ObjectStream,
   putR2Bytes,
 } from "../services/storage";
@@ -48,8 +49,6 @@ const LIGHT_SHORT_SIDE = 540;
 /** A copy must last at least this share of its video (a size cap can cut one short). */
 const MIN_LENGTH_SHARE = 0.95;
 const PURGE_TIMEOUT_MS = 15_000;
-/** The owner's recovery step once the job is fixed: fresh tries for videos that gave up. */
-const REQUEUE = "select api.requeue_video_copies();";
 
 const claimedJob = z.strictObject({
   object_id: z.uuid(),
@@ -83,9 +82,16 @@ const coverRecorded = z.strictObject({
 /** A cover picture is a photo: at most 5 MB, within 1080 x 1080 (the container's frame). */
 const MAX_COVER_BYTES = 5_242_880;
 const MAX_COVER_SIDE = 1080;
-const health = z.strictObject({
-  waiting: z.number().int().nonnegative(),
-  gave_up: z.number().int().nonnegative(),
+const count = z.number().int().min(0);
+const queue = z.strictObject({
+  late: count,
+  waiting: count,
+  active: count,
+  delayed: count,
+  failed: count,
+  exhausted: count,
+  exhausted_today: count,
+  oldest_waiting_minutes: count,
 });
 
 export type VideoCopyJob = {
@@ -107,11 +113,22 @@ const WITHHELD_VIDEO_MOVES_PER_RUN = 2;
 /**
  * Purges these keys from the edge cache (when set up). A failure is only
  * logged, unless `required`: then it throws, so the attempt fails and a
- * later one purges again.
+ * later one purges again. On the live site the purge must be set up for a
+ * takedown ("takedown"): without it the cached video would stay public.
  */
-async function purgeKeys(keys: string[], environment: NodeJS.ProcessEnv, required = false) {
+async function purgeKeys(
+  keys: string[],
+  environment: NodeJS.ProcessEnv,
+  required: boolean | "takedown" = false
+) {
   const purge = cloudflareEdgePurge(environment);
-  if (!purge) return;
+  if (!purge) {
+    if (required !== "takedown" || !environment.MEDIA_CACHE_ZONE_ID) return;
+    log.error("ALERT edge purge is not set up; a taken-down video may stay cached", {
+      alert: "edge_purge_missing",
+    });
+    throw new Error("Edge purge is not set up");
+  }
   try {
     await purge.purge(keys, AbortSignal.timeout(PURGE_TIMEOUT_MS));
   } catch (error) {
@@ -122,7 +139,7 @@ async function purgeKeys(keys: string[], environment: NodeJS.ProcessEnv, require
   }
 }
 
-/** Claims up to `limit` videos that have no copies yet (newest first). */
+/** Claims up to `limit` videos that have no copies yet (held videos first, then the longest waiting). */
 export async function claimVideoCopyJobs(
   service: FoundationServiceApi,
   limit: number
@@ -370,7 +387,9 @@ export async function finishVideoCopies(
   if (recorded.error) throw new Error("Video copies could not be recorded");
   const result = finished.parse(recorded.data);
   if (result.status === "gave_up")
-    log.error(`ALERT video copies gave up after 3 attempts; recovery: ${REQUEUE}`, {
+    // One video at a time: RUNBOOK, Videos waiting or failed.
+    log.error("ALERT video copies gave up after 3 attempts", {
+      recovery: `select api.requeue_video_copy('${job.objectId}');`,
       alert: "video_copies_gave_up",
       objectId: job.objectId,
     });
@@ -388,25 +407,56 @@ export async function finishVideoCopies(
 }
 
 /**
- * Logs an alert (picked up by Workers Logs alerts) when posted videos are
- * still without copies an hour after upload, or gave up after their last
- * try. Called by the copies job once an hour; never fails the job.
+ * How the queue is: every posted video without copies is waiting, active (being
+ * copied), delayed (the copier could not run it), failed (waits for another
+ * try) or exhausted (gave up). Logs an alert (picked up by Workers Logs alerts)
+ * and emails staff once a day when videos are late (a held one 15 minutes after
+ * joining a post, any other an hour) or gave up. Called by the copies job every
+ * 5 minutes; never fails the job. `healthy` is what the job's own outside
+ * signal follows (HEARTBEAT_URL_VIDEO_QUEUE): nothing late and nothing given up
+ * in the last day, so one old given-up video cannot silence it for ever. Null
+ * when the queue could not be read, which counts as not healthy.
  */
 export async function checkVideoCopiesHealth(service: FoundationServiceApi) {
+  let counts: z.infer<typeof queue>;
   try {
-    const answered = await service.rpc("video_copies_health", {});
-    if (answered.error) throw new Error("Video copies health could not be read");
-    const counts = health.parse(answered.data);
-    if (counts.waiting > 0 || counts.gave_up > 0)
-      log.error(`ALERT posted videos without copies; recovery: ${REQUEUE}`, {
-        alert: "video_copies_behind",
-        ...counts,
-      });
-    return counts;
+    const answered = await service.rpc("video_copies_queue", {});
+    if (answered.error) throw new Error("Video queue could not be read");
+    counts = queue.parse(answered.data);
   } catch {
     log.warn("Video copies health not checked");
     return null;
   }
+  const healthy = counts.late === 0 && counts.exhausted_today === 0;
+  if (counts.late > 0 || counts.exhausted > 0) {
+    log.error("ALERT posted videos without copies; see RUNBOOK, Videos waiting or failed", {
+      alert: "video_copies_behind",
+      ...counts,
+    });
+    try {
+      const [alerts, sender] = await Promise.all([
+        import("../monitoring/cost-alerts"),
+        import("../services/email"),
+      ]);
+      await alerts.noteVideosBehind(counts, new Date(), sender.sendStaffOperationsEmail);
+    } catch {
+      log.warn("Video copies alert email not started");
+    }
+  }
+  return { ...counts, healthy };
+}
+
+/** The copies job reports its container time once an hour from 80% of the month's budget. */
+export async function noteVideoBudget(budget: {
+  usedSeconds: number;
+  budgetSeconds: number;
+  stopped: boolean;
+}) {
+  const [alerts, sender] = await Promise.all([
+    import("../monitoring/cost-alerts"),
+    import("../services/email"),
+  ]);
+  return alerts.noteVideoBudget(budget, new Date(), sender.sendStaffOperationsEmail);
 }
 
 /** Copies `key` from one bucket to the other (when it is there), then deletes it from the first. */
@@ -435,6 +485,11 @@ async function moveFile(key: string, from: string, to: string, cacheControl: str
  * minutes, and one never recorded once its lease ends, whichever way the hold
  * then says (moving again is harmless). Returns how many videos moved. Photos
  * are not moved.
+ *
+ * An attempt that stopped part-way may have left public files the database
+ * does not know: a light copy, or the converted file at a held video's own
+ * key. A takedown deletes those too; the next attempt makes them again. The
+ * converted file goes only while the private original is there.
  */
 export async function moveWithheldVideos(service: FoundationServiceApi, environment = process.env) {
   const claimed = await service.rpc("claim_withheld_video_moves", {
@@ -454,9 +509,25 @@ export async function moveWithheldVideos(service: FoundationServiceApi, environm
       : [privateBucket(environment), publicBucket(environment)];
     let done = false;
     try {
-      for (const key of keys)
-        await moveFile(key, from, to, withhold ? "private, no-store" : MEDIA_CACHE_CONTROL);
-      if (keys.length > 0) await purgeKeys(keys, environment, true);
+      try {
+        for (const key of keys)
+          await moveFile(key, from, to, withhold ? "private, no-store" : MEDIA_CACHE_CONTROL);
+        if (withhold) {
+          const unrecorded = job.light ? [] : [lightCopyKey(job.object_key)];
+          if (job.held) {
+            if ((await getR2ObjectSize(to, job.object_key)) === null)
+              await moveFile(job.object_key, from, to, "private, no-store");
+            else unrecorded.push(job.object_key);
+          }
+          if (unrecorded.length > 0 && (await deleteManyFromR2(from, unrecorded)).length > 0)
+            throw new Error("A public copy could not be deleted");
+        }
+      } finally {
+        // Also after a failed step: a file already gone must not stay in the edge cache.
+        if (withhold)
+          await purgeKeys([job.object_key, lightCopyKey(job.object_key)], environment, "takedown");
+      }
+      if (!withhold && keys.length > 0) await purgeKeys(keys, environment, true);
       done = true;
     } catch {
       log.warn("Withheld video not moved; the next run tries again", { move: job.move });

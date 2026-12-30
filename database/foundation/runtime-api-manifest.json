@@ -7289,7 +7289,7 @@
         "authenticated": false,
         "service_role": true
       },
-      "authority": "Service role only (the video copies job): two counts of ready videos used by a post that have no copies, those still waiting an hour after upload with tries left ('waiting') and those with no tries left and no live claim ('gave_up'). Never ids, keys, owners or post details. Read only."
+      "authority": "Service role only (the video copies job): two counts of ready videos used by a post that have no copies, those still waiting with tries left, held videos after 15 minutes and others after an hour since they joined a post ('waiting'; one being copied is left out) and those with no tries left and no live claim ('gave_up'). Never ids, keys, owners or post details. Read only."
     },
     {
       "name": "requeue_video_copies",
@@ -7303,6 +7303,32 @@
         "service_role": true
       },
       "authority": "Service role only (the owner, in the SQL editor): gives every ready video that gave up three fresh tries, and sends every ready video converted to a separate '.hd.mp4' file through the job again (its recorded copies stay until the new run records its own); videos with a live claim are left alone; no post changes. Answers the two counts only."
+    },
+    {
+      "name": "video_copies_queue",
+      "updates": ["updates/20261228015000_video_queue_order.sql"],
+      "arguments": [],
+      "returns": "jsonb",
+      "volatility": "s",
+      "execute": {
+        "anon": false,
+        "authenticated": false,
+        "service_role": true
+      },
+      "authority": "Service role only (the video copies job): how many posted videos without copies are waiting, being copied, delayed, failed and waiting for another try, or given up (ever, and in the last day), how many are late, and the longest wait in minutes. Never ids, keys, owners or post details. Read only."
+    },
+    {
+      "name": "requeue_video_copy",
+      "updates": ["updates/20261228015000_video_queue_order.sql"],
+      "arguments": [{ "name": "p_object_id", "sqlType": "uuid", "optional": false }],
+      "returns": "jsonb",
+      "volatility": "v",
+      "execute": {
+        "anon": false,
+        "authenticated": false,
+        "service_role": true
+      },
+      "authority": "Service role only (the owner, in the SQL editor): gives one named video that gave up, is ready, is used by a post and is not withheld three fresh tries. Any other video, and a second call, changes nothing. Answers only whether it was requeued."
     },
     {
       "name": "held_videos",

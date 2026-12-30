@@ -10,12 +10,13 @@ AS $function$
 declare gave_up integer; converted integer;
 begin
   update private.media_objects m set copy_attempt = 0, copy_given_back = 0, copy_token = null,
-      copy_lease_until = null
+      copy_lease_until = null, copy_waiting_since = statement_timestamp()
     where m.kind = 'video' and m.state = 'ready' and m.copied_at is null and m.copy_attempt >= 3
       and coalesce(m.copy_lease_until, '-infinity'::timestamptz) <= statement_timestamp();
   get diagnostics gave_up = row_count;
   update private.media_objects m set copied_at = null,
-      copy_attempt = 0, copy_given_back = 0, copy_token = null, copy_lease_until = null
+      copy_attempt = 0, copy_given_back = 0, copy_token = null, copy_lease_until = null,
+      copy_waiting_since = statement_timestamp()
     where m.kind = 'video' and m.state = 'ready' and m.converted_key is not null
       and m.copied_at is not null
       and coalesce(m.copy_lease_until, '-infinity'::timestamptz) <= statement_timestamp();

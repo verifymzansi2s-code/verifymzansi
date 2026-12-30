@@ -30,7 +30,8 @@
 // source (PQ or HLG) is tone-mapped to SDR BT.709 when this FFmpeg has the
 // zscale and tonemap filters (else it is only converted to 8-bit).
 import { spawn, spawnSync } from "node:child_process";
-import { createReadStream, createWriteStream } from "node:fs";
+import { createHash } from "node:crypto";
+import { createReadStream, createWriteStream, readFileSync } from "node:fs";
 import { mkdtemp, rm, stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -39,6 +40,16 @@ import { pipeline } from "node:stream/promises";
 import { pathToFileURL } from "node:url";
 
 const PORT = 8080;
+/** This image's own program, named in every answer (CONTAINER_REVISION, workers/video-copies.ts). */
+export const REVISION = ["Dockerfile", "server.mjs"]
+  .reduce(
+    (hash, name) =>
+      hash.update(readFileSync(new URL(name, import.meta.url), "utf8").replaceAll("\r\n", "\n")),
+    createHash("sha256")
+  )
+  .digest("hex")
+  .slice(0, 12);
+const NAMED = { "X-Container-Revision": REVISION };
 const MAX_INPUT_BYTES = 52_428_800;
 const MAX_OUTPUT_BYTES = 52_428_800;
 /** On 1 vCPU (standard-2) a 2-minute 4K HEVC conversion takes several minutes
@@ -220,7 +231,7 @@ function ffmpeg(args, timeoutMs) {
 }
 
 function answer(response, status, text = "") {
-  response.writeHead(status, { "Content-Type": "text/plain" });
+  response.writeHead(status, { ...NAMED, "Content-Type": "text/plain" });
   response.end(text);
 }
 
@@ -297,6 +308,7 @@ async function convert(request, response, url) {
     if (size === 0 || size > (cover ? MAX_COVER_BYTES : MAX_OUTPUT_BYTES))
       return answer(response, 422, "Too large");
     response.writeHead(200, {
+      ...NAMED,
       "Content-Type": cover ? "image/jpeg" : "video/mp4",
       "Content-Length": String(size),
     });

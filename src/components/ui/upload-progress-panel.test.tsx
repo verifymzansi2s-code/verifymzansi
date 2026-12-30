@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { act, render, renderHook, screen } from "@testing-library/react";
 import {
   timeLeftLabel,
@@ -24,6 +24,19 @@ const slots: UploadSlot[] = [
 ];
 
 describe("UploadProgressPanel", () => {
+  it("says so while the phone has no signal, and only then", () => {
+    const signal = vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+    render(<UploadProgressPanel visible slots={slots} />);
+    expect(screen.queryByText(/No signal/)).toBeNull();
+    signal.mockReturnValue(false);
+    act(() => void window.dispatchEvent(new Event("offline")));
+    expect(screen.getByText(/No signal/)).toBeVisible();
+    signal.mockReturnValue(true);
+    act(() => void window.dispatchEvent(new Event("online")));
+    expect(screen.queryByText(/No signal/)).toBeNull();
+    signal.mockRestore();
+  });
+
   it("shows each upload's percent, the video phase and the keep-open note", () => {
     render(
       <UploadProgressPanel

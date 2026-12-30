@@ -37,6 +37,9 @@ export default function GlobalLoading() {
     </div>
   );
 
+  // One element for both sections, so every page carries it once, not twice.
+  const marketplace = withHeader(<MarketplaceLoading />);
+
   return (
     <RouteLoadingFrame
       header={<Header loadingFrame />}
@@ -65,10 +68,10 @@ export default function GlobalLoading() {
             <AuthLoading />
           </AuthShell>
         ),
-        market: withHeader(<MarketplaceLoading />),
+        market: marketplace,
         businessDetail: withHeader(<BusinessDetailLoading />),
         promotionEvents: withHeader(<EventsLoading />),
-        tourism: withHeader(<MarketplaceLoading />),
+        tourism: marketplace,
         tourismDetail: withHeader(<TourismEventDetailLoading />),
         signedIn: <main className="min-h-screen" />,
         verification: <VerificationLoading />,

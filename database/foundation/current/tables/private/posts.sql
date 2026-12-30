@@ -55,6 +55,7 @@ alter table private.posts enable row level security;
 CREATE INDEX posts_active_event_owner_idx ON private.posts USING btree (owner_id) WHERE ((kind = 'event'::text) AND (status = ANY (ARRAY['pending_moderation'::text, 'live'::text])));
 CREATE INDEX posts_deletion_due_idx ON private.posts USING btree (deletes_at) WHERE (deletes_at IS NOT NULL);
 CREATE INDEX posts_lifecycle_idx ON private.posts USING btree (status, status_changed_at);
+CREATE INDEX posts_live_non_event_elig_idx ON private.posts USING btree (id, owner_id, area, published_at) WHERE ((status = 'live'::text) AND (kind <> 'event'::text));
 CREATE UNIQUE INDEX posts_one_open_edit_idx ON private.posts USING btree (edit_of) WHERE (edit_of IS NOT NULL);
 CREATE INDEX posts_owner_draft_idx ON private.posts USING btree (owner_id, status);
 CREATE INDEX posts_owner_submitted_idx ON private.posts USING btree (owner_id, kind, submitted_at);

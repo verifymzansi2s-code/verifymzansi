@@ -4,7 +4,8 @@ name: Backup freshness
 # quietly. A failed run here opens the "Failure alert" issue like any other
 # scheduled failure.
 #
-# 1. The newest encrypted backup in the private R2 bucket must be under 27
+# 1. The newest complete backup in the private R2 bucket (`database/`; one with
+#    a missing part is stored under `incomplete/`) must be under 27
 #    hours old, and not dated more than 5 minutes in the future (clock
 #    skew). Backups run twice a day and start 3 to 5.5 hours late, so
 #    stored copies are normally 12 to 14.5 hours
@@ -96,7 +97,7 @@ jobs:
             exit 1
           fi
           if [ "$age_seconds" -ge "$((MAX_AGE_HOURS * 3600))" ]; then
-            echo "::error title=Database backups stopped::No backup stored for $((age_seconds / 3600)) hours (limit ${MAX_AGE_HOURS}). Check the Database Backup runs, and re-enable the workflow if GitHub paused it (docs/RUNBOOK.md, 'Database Backups')."
+            echo "::error title=Database backups stopped::No complete backup stored for $((age_seconds / 3600)) hours (limit ${MAX_AGE_HOURS}). Check the Database Backup runs, and re-enable the workflow if GitHub paused it (docs/RUNBOOK.md, 'Database Backups')."
             exit 1
           fi
 

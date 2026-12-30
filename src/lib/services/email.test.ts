@@ -725,7 +725,11 @@ Renew my badge: https://verifymzansi.com/dashboard/businesses/${business}/verifi
           "post_expired",
           "foundation-outbox/synthetic"
         );
-        expect(result).toMatchObject({ success: false, outcomeUnknown: true });
+        expect(result).toMatchObject({
+          success: false,
+          outcomeUnknown: true,
+          keyAlreadyUsed: name === "invalid_idempotent_request",
+        });
         expect(mockSend).toHaveBeenCalledOnce();
       }
     );

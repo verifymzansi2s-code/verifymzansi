@@ -95,17 +95,21 @@ interface NetworkInformationLike {
   removeEventListener?: (type: "change", listener: () => void) => void;
 }
 
+const connectionNow = () =>
+  typeof navigator === "undefined"
+    ? undefined
+    : (navigator as Navigator & { connection?: NetworkInformationLike }).connection;
+const isConstrained = (connection?: NetworkInformationLike) =>
+  Boolean(connection?.saveData) || ["slow-2g", "2g"].includes(connection?.effectiveType ?? "");
+
 /** Data saver or a 2G connection: nothing plays until the visitor asks. ("3g" is common on usable SA connections.) */
 export function useConstrainedNetwork(): boolean {
-  const [constrained, setConstrained] = useState(false);
+  // Known from the first render: read later, the first video would already be loading.
+  const [constrained, setConstrained] = useState(() => isConstrained(connectionNow()));
   useEffect(() => {
-    const connection = (navigator as Navigator & { connection?: NetworkInformationLike })
-      .connection;
+    const connection = connectionNow();
     if (!connection) return;
-    const update = () =>
-      setConstrained(
-        Boolean(connection.saveData) || ["slow-2g", "2g"].includes(connection.effectiveType ?? "")
-      );
+    const update = () => setConstrained(isConstrained(connection));
     update();
     connection.addEventListener?.("change", update);
     return () => connection.removeEventListener?.("change", update);
@@ -403,16 +407,20 @@ function ActiveVideo({
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
-    const update = () => {
-      report.current.onPlayingChange(!video.paused);
+    const update = (event: Event) => {
+      // "play" is only the request; the picture moves from "playing" on. Until then
+      // nothing else may use the connection (the viewer prepares the next video).
+      if (event.type !== "play") report.current.onPlayingChange(!video.paused);
       // The phone stopped it (a call, headphones, saving power), not the visitor:
       // show the play button, so one tap plays it again.
       setBlocked(video.paused && !video.ended && shouldPlayRef.current);
     };
     video.addEventListener("play", update);
+    video.addEventListener("playing", update);
     video.addEventListener("pause", update);
     return () => {
       video.removeEventListener("play", update);
+      video.removeEventListener("playing", update);
       video.removeEventListener("pause", update);
       report.current.onPlayingChange(false);
     };

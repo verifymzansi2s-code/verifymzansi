@@ -7,6 +7,7 @@ import {
   claimVideoCopyJobs,
   finishVideoCopies,
   moveWithheldVideos,
+  noteVideoBudget,
   openVideoCopySource,
   storeVideoCopy,
   storeVideoCover,
@@ -14,6 +15,11 @@ import {
   videoCoverNeeded,
 } from "@/lib/foundation/video-copy-jobs";
 import { MAX_VIDEO_UPLOAD_BYTES } from "@/lib/media/upload-policy";
+import {
+  noteVideoMade,
+  noteVideoWorkerSeen,
+  noteWrongContainer,
+} from "@/lib/monitoring/video-readiness";
 import { reserveIsolateUploadBytes } from "@/lib/media/isolate-upload-budget";
 import { createLogger } from "@/lib/utils/logger";
 import {
@@ -29,8 +35,12 @@ const log = createLogger("VideoCopiesRoute");
  * Worker (workers/video-copies.ts) with its own secret, VIDEO_COPIES_SECRET
  * (no other job's secret is accepted here; without it every call is refused):
  * - POST {"action":"claim","limit":1}: a video to copy;
- * - POST {"action":"health"}: the copies health count, with an ALERT log line
- *   when videos wait (the Worker asks once an hour, first in its run);
+ * - POST {"action":"health"}: the state of the queue, with an ALERT log line
+ *   and a staff email when videos are late or gave up (the Worker asks every 5
+ *   minutes, first in its run, and pings its queue heartbeat when healthy);
+ * - POST {"action":"budget","usedSeconds":...,"budgetSeconds":...,"stopped":...}:
+ *   the staff email when most of the month's container time is used (hourly, from
+ *   80%), and the one when the job starts no new video any more (`stopped`);
  * - POST {"action":"moves"}: moves the videos of taken-down posts to the
  *   private bucket, and back once their hold is released (each run, before
  *   the claim);
@@ -46,6 +56,8 @@ const log = createLogger("VideoCopiesRoute");
  *   picture made from the converted video), stored only while that claim is live;
  * - POST {"action":"finish",...,"outcome":"done"|"busy"|"failed"}: ends the
  *   claim ('busy': try later, no try used, at most 12 times a video).
+ * The health and finish calls carry the Worker's version in a header; what the
+ * admin home says about video processing comes from it (video-readiness.ts).
  */
 const NO_STORE = { "Cache-Control": "private, no-store" };
 const command = z.discriminatedUnion("action", [
@@ -54,6 +66,12 @@ const command = z.discriminatedUnion("action", [
     limit: z.number().int().min(1).max(VIDEO_COPY_JOBS_PER_RUN),
   }),
   z.strictObject({ action: z.literal("health") }),
+  z.strictObject({
+    action: z.literal("budget"),
+    usedSeconds: z.number().nonnegative(),
+    budgetSeconds: z.number().positive(),
+    stopped: z.boolean(),
+  }),
   z.strictObject({ action: z.literal("moves") }),
   z.strictObject({ action: z.literal("cover"), objectId: z.uuid(), claimToken: z.uuid() }),
   z.strictObject({
@@ -124,13 +142,22 @@ export async function POST(request: Request) {
     const service = createFoundationServiceApi();
     if (input.action === "claim")
       return reply({ jobs: await claimVideoCopyJobs(service, input.limit) });
-    if (input.action === "health") return reply({ health: await checkVideoCopiesHealth(service) });
+    if (input.action === "health") {
+      await noteVideoWorkerSeen(request.headers);
+      return reply({ health: await checkVideoCopiesHealth(service) });
+    }
+    if (input.action === "budget") return reply({ alerted: await noteVideoBudget(input) });
     if (input.action === "moves") return reply({ moved: await moveWithheldVideos(service) });
     if (input.action === "cover") {
       const needed = await videoCoverNeeded(service, input);
       return needed === "claim_gone" ? reply({ problem: needed }, 409) : reply({ needed }, 200);
     }
-    return reply({ result: await finishVideoCopies(service, input) });
+    const result = await finishVideoCopies(service, input);
+    if (result === "recorded" && input.outcome === "done" && (input.light || input.hd))
+      await noteVideoMade(request.headers, input.hd);
+    // Failed, or no copy was worth keeping: another container's answer still counts.
+    else await noteWrongContainer(request.headers);
+    return reply({ result });
   } catch {
     return reply({ error: "Video copies job could not be completed" }, 503);
   }

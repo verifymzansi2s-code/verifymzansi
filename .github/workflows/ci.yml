@@ -407,6 +407,25 @@ jobs:
           path: tmp/jscpd/**
           if-no-files-found: warn
 
+  # The video container is otherwise first built while a release is already live
+  # (deploy.yml). This builds it from the same Dockerfile and sends a real video
+  # through it: HD copy, light copy and cover, each of which must come back.
+  video-container:
+    name: Video container converts a video
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+      - name: Build the container
+        run: docker build -t vm-video-copies-timing containers/video-copies
+      - name: Convert a real video
+        run: node scripts/time-video-conversions.mjs --seconds 5
+
   # Checks the workflow files themselves (expressions, job graph, shell
   # scripts via shellcheck). Reviewed exceptions live in .github/actionlint.yaml.
   workflow-lint:

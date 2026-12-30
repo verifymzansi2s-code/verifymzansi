@@ -15,7 +15,10 @@ export async function HeroBannerWithData() {
   // front showroom card's cover image is the LCP element.
   const firstCard = carouselItems[0];
   if (firstCard) {
-    preloadHeroImage(firstCard.posterUrl || firstCard.mediaUrl, {
+    // A video without a cover shows a placeholder: its file is no picture to preload.
+    const cover =
+      firstCard.posterUrl || (firstCard.mediaKind === "video" ? null : firstCard.mediaUrl);
+    preloadHeroImage(cover, {
       sizes: "(max-width: 767px) 260px, (max-width: 1023px) 300px, 440px",
       media: "(min-width: 1024px)",
     });

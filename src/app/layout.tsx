@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { AcquisitionCapture } from "@/components/analytics/acquisition-capture";
+import { VideoStartWatcher } from "@/components/analytics/video-start-watcher";
 import { cookies, headers } from "next/headers";
 import { Plus_Jakarta_Sans, Source_Serif_4 } from "next/font/google";
 import { CSRF_HEADER_NAME } from "@/lib/utils/csrf";
@@ -335,6 +336,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <ServiceWorkerRegistrar />
               <FeedSourceCapture />
               <AcquisitionCapture />
+              <VideoStartWatcher />
             </DesktopPageShell>
             {/* Outside the page shell: the desktop post viewer makes the shell
                 inert while it is open, and the contact check and toasts must

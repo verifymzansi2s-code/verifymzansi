@@ -20,6 +20,7 @@ vi.mock("@/stores", () => ({
 }));
 
 vi.mock("@/components/ui/sheet", () => ({
+  focusSheet: vi.fn(),
   Sheet: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   SheetContent: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   SheetHeader: ({ children }: { children: ReactNode }) => <div>{children}</div>,

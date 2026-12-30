@@ -1,0 +1,44 @@
+# A second copy of the posted photos and videos (workers/media-backup.ts).
+# PREPARED, NOT RUNNING: the owner turns it on when there is money for the
+# storage. No release deploys this file, its bucket does not exist yet, and the
+# switch below is off. Steps, restore and cost: docs/RUNBOOK.md, "Photo and
+# video backup".
+name = "verifymzansi-media-backup"
+main = "workers/media-backup.ts"
+compatibility_date = "2026-10-13"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+preview_urls = false
+
+[observability]
+enabled = true
+redact_query_string = true
+
+[observability.traces]
+enabled = true
+head_sampling_rate = 0.1
+
+[vars]
+# "off", "backup" or "restore".
+MEDIA_BACKUP_MODE = "off"
+
+[[r2_buckets]]
+binding = "PUBLIC_MEDIA"
+bucket_name = "verifymzansi-public"
+
+[[r2_buckets]]
+binding = "PRIVATE_MEDIA"
+bucket_name = "verifymzansi-private"
+
+# Its own bucket, outside the website's storage key, in Standard storage:
+# Infrequent Access costs less per GB but at least about US$10 a month in
+# operations, so it only pays past about 1,200 GB.
+[[r2_buckets]]
+binding = "BACKUP"
+bucket_name = "verifymzansi-media-backup"
+
+[triggers]
+# Hourly: one whole walk a day; the first copy of many files takes several runs.
+crons = ["41 * * * *"]
+
+# Optional secret: HEARTBEAT_URL_MEDIA_BACKUP (Healthchecks.io).

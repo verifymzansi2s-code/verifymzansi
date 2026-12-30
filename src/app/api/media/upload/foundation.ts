@@ -11,6 +11,7 @@ import {
   type UploadFile,
 } from "@/lib/foundation/media-upload";
 import { openImagesAllowance } from "@/lib/media/images-allowance";
+import { PARTIAL_FAILURE_HEADER } from "@/lib/monitoring/outcome-counts";
 import { isReencodableImageType } from "@/lib/utils/image-reencode";
 import { MAX_VIDEO_UPLOAD_BYTES } from "@/lib/media/upload-policy";
 import {
@@ -123,6 +124,8 @@ export async function uploadFoundationMediaRequest(request: NextRequest) {
       const objects: FoundationUploadedMedia[] = [];
       const errors: string[] = [];
       let status = 400;
+      let serverFailed = false;
+      let stored: Array<string | null> = [];
       const sharedAllowance = files.some((file) => isReencodableImageType(file.type))
         ? await openImagesAllowance()
         : undefined;
@@ -199,11 +202,17 @@ export async function uploadFoundationMediaRequest(request: NextRequest) {
             objects.push(outcome.object);
           } else {
             status = outcome.status;
+            serverFailed ||= outcome.status >= 500;
             errors.push(outcome.message);
           }
         }
+        stored = files.map((_, index) => {
+          const outcome = outcomes[index];
+          return outcome?.ok ? outcome.object.url : null;
+        });
         if (quotaError) {
           status = quotaStatus ?? 429;
+          serverFailed ||= status >= 500;
           errors.push(quotaError);
         }
       } finally {
@@ -215,9 +224,13 @@ export async function uploadFoundationMediaRequest(request: NextRequest) {
             success: !errors.length,
             urls: objects.map((item) => item.url),
             objects,
-            ...(errors.length ? { errors } : {}),
+            // Which files arrived, in the order they were sent: the phone sends only the others again.
+            ...(errors.length ? { errors, stored } : {}),
           },
-          { status: errors.length ? (objects.length ? 207 : status) : 200 }
+          {
+            status: errors.length ? (objects.length ? 207 : status) : 200,
+            headers: serverFailed ? { [PARTIAL_FAILURE_HEADER]: "server" } : {},
+          }
         )
       );
     } finally {

@@ -1,6 +1,8 @@
 /** @vitest-environment node */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  finishVideoCopies,
+  noteVideoBudget,
   openVideoCopySource,
   storeVideoCopy,
   storeVideoCover,
@@ -9,16 +11,25 @@ import {
   reserveIsolateUploadBytes,
   resetIsolateVideoUploadBudgetForTests,
 } from "@/lib/media/isolate-upload-budget";
-import { GET, PUT } from "./route";
+import { noteVideoMade, noteVideoWorkerSeen } from "@/lib/monitoring/video-readiness";
+import { GET, POST, PUT } from "./route";
 
 vi.mock("@/lib/foundation/service-api", () => ({
   createFoundationServiceApi: () => ({ marker: "service" }),
 }));
 vi.mock("@/lib/foundation/video-copy-jobs", async (original) => ({
   ...(await original<Record<string, unknown>>()),
+  checkVideoCopiesHealth: vi.fn(async () => null),
+  finishVideoCopies: vi.fn(async () => "recorded"),
+  noteVideoBudget: vi.fn(async () => true),
   openVideoCopySource: vi.fn(),
   storeVideoCopy: vi.fn(),
   storeVideoCover: vi.fn(),
+}));
+
+vi.mock("@/lib/monitoring/video-readiness", () => ({
+  noteVideoMade: vi.fn(),
+  noteVideoWorkerSeen: vi.fn(),
 }));
 
 const SECRET = "v".repeat(40);
@@ -46,6 +57,34 @@ beforeEach(() => {
 afterEach(() => {
   resetIsolateVideoUploadBudgetForTests();
   vi.unstubAllEnvs();
+});
+
+describe("/api/internal/video-copies budget report", () => {
+  const report = (body: Record<string, unknown>) =>
+    POST(
+      new Request("https://verifymzansi.com/api/internal/video-copies", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${SECRET}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "budget",
+          usedSeconds: 550_000,
+          budgetSeconds: 555_555,
+          ...body,
+        }),
+      })
+    );
+
+  it("passes on whether the processor stopped, and refuses a report that does not say", async () => {
+    for (const stopped of [false, true]) {
+      expect((await report({ stopped })).status).toBe(200);
+      expect(noteVideoBudget).toHaveBeenLastCalledWith(
+        expect.objectContaining({ usedSeconds: 550_000, budgetSeconds: 555_555, stopped })
+      );
+    }
+    vi.mocked(noteVideoBudget).mockClear();
+    expect((await report({})).status).toBe(400);
+    expect(noteVideoBudget).not.toHaveBeenCalled();
+  });
 });
 
 describe("/api/internal/video-copies claim token header & isolate budget", () => {
@@ -140,5 +179,49 @@ describe("/api/internal/video-copies claim token header & isolate budget", () =>
     } finally {
       release?.();
     }
+  });
+});
+
+describe("/api/internal/video-copies readiness", () => {
+  const post = (body: Record<string, unknown>, secret = SECRET) =>
+    POST(
+      new Request("https://verifymzansi.com/api/internal/video-copies", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${secret}`, "X-Video-Worker-Version": "release" },
+        body: JSON.stringify(body),
+      })
+    );
+  const finish = (end: Record<string, unknown>) =>
+    post({
+      action: "finish",
+      objectId: OBJECT_ID,
+      claimToken: CLAIM_ID,
+      light: true,
+      hd: false,
+      outcome: "done",
+      ...end,
+    });
+
+  it("notes the Worker's version only from the Worker itself", async () => {
+    expect((await post({ action: "health" }, "x".repeat(40))).status).toBe(401);
+    expect(noteVideoWorkerSeen).not.toHaveBeenCalled();
+    expect((await post({ action: "health" })).status).toBe(200);
+    const headers = vi.mocked(noteVideoWorkerSeen).mock.calls[0]![0];
+    expect(headers.get("x-video-worker-version")).toBe("release");
+  });
+
+  it("counts a video as processed only when copies were made and recorded", async () => {
+    await finish({ outcome: "failed", light: false });
+    await finish({ outcome: "busy", light: false, hd: true });
+    await finish({ light: false });
+    vi.mocked(finishVideoCopies).mockResolvedValueOnce("removed");
+    await finish({});
+    expect(noteVideoMade).not.toHaveBeenCalled();
+    await finish({});
+    await finish({ hd: true, light: false });
+    expect(vi.mocked(noteVideoMade).mock.calls.map(([, converted]) => converted)).toEqual([
+      false,
+      true,
+    ]);
   });
 });

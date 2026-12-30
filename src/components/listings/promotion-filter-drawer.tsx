@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { X } from "lucide-react";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, focusSheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { FilterEdgeTab } from "./filter-edge-tab";
 import { Button } from "@/components/ui/button";
 import {
@@ -166,7 +166,7 @@ export function PromotionFilterDrawer({
       <SheetContent
         side="bottom"
         className="max-h-[90dvh] overflow-y-auto rounded-t-2xl pb-[calc(6.5rem+env(safe-area-inset-bottom))]"
-        onOpenAutoFocus={(e) => e.preventDefault()}
+        onOpenAutoFocus={focusSheet}
       >
         <SheetHeader className="flex flex-row items-center justify-between pb-3">
           <SheetTitle>Filters</SheetTitle>

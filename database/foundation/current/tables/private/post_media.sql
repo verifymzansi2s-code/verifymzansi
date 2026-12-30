@@ -22,6 +22,8 @@ alter table private.post_media enable row level security;
 CREATE INDEX post_media_object_idx ON private.post_media USING btree (object_id);
 CREATE UNIQUE INDEX post_media_one_cover_idx ON private.post_media USING btree (post_id) WHERE (purpose = 'cover'::text);
 CREATE UNIQUE INDEX post_media_one_logo_idx ON private.post_media USING btree (post_id) WHERE (purpose = 'logo'::text);
+CREATE INDEX post_media_purpose_position_post_idx ON private.post_media USING btree (purpose, "position", post_id);
 CREATE TRIGGER post_edit_media_frozen BEFORE INSERT OR DELETE OR UPDATE ON private.post_media FOR EACH ROW EXECUTE FUNCTION internal.post_edit_guard();
 CREATE TRIGGER post_media_unlink_clock AFTER DELETE OR UPDATE OF object_id ON private.post_media FOR EACH ROW EXECUTE FUNCTION internal.media_unlink_clock();
+CREATE TRIGGER post_media_video_wait AFTER INSERT OR UPDATE OF object_id ON private.post_media FOR EACH ROW WHEN (new.purpose = 'video'::text) EXECUTE FUNCTION internal.video_copy_wait_starts();
 revoke all on private.post_media from public;

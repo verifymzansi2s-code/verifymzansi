@@ -17,13 +17,12 @@ const log = createLogger("DSARExport");
 const exportSchema = z.object({ requestId: uuidSchema });
 
 /** The fewest datasets a foundation access export holds: the registry entries
- * of internal.frontend_privacy_export_data in production (42 since database
- * update 20261119172135_post_views_and_likes.sql added post_likes and
- * post_likes_summary). Fewer means a partial export and is refused; more is
+ * of internal.frontend_privacy_export_data in production (51 since the
+ * December 2026 updates; 56 once 20261229030000 is applied). Fewer means a partial export and is refused; more is
  * accepted, so an update that adds a dataset needs no website change first.
  * Raise it once such an update is applied. foundation.test.ts checks it is
  * not above the committed registry (database/foundation/current). */
-const FOUNDATION_EXPORT_DATASET_COUNT = 42;
+const FOUNDATION_EXPORT_DATASET_COUNT = 51;
 
 /**
  * POST /api/admin/dsar/export  { requestId }

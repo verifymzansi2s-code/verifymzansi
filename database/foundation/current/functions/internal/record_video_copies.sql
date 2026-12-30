@@ -22,6 +22,10 @@ begin
     update private.media_objects set copy_token = null, copy_lease_until = null where id = obj.id;
     return jsonb_build_object('status', 'removed', 'object_key', obj.object_key);
   end if;
+  -- Too late: the claim is over, so a takedown or another try may have begun.
+  if coalesce(obj.copy_lease_until, '-infinity'::timestamptz) <= statement_timestamp() then
+    raise exception 'copy claim not found' using errcode = 'PT409';
+  end if;
   if p_outcome = 'done' then
     update private.media_objects set
         light_key = case when p_light then obj.object_key || '.light.mp4' end,
@@ -32,7 +36,10 @@ begin
   end if;
   later := p_outcome = 'busy' and obj.copy_given_back < 12;
   update private.media_objects set copy_token = null,
-      copy_lease_until = case when later or copy_attempt >= 3 then null
+      -- Try later: 5 minutes, so other videos get their turn and an outage of
+      -- the copier uses up the 12 returns in an hour, however often it runs.
+      copy_lease_until = case when later then statement_timestamp() + interval '5 minutes'
+        when copy_attempt >= 3 then statement_timestamp()
         else statement_timestamp() + case when copy_attempt >= 2 then interval '2 hours'
           else interval '30 minutes' end end,
       copy_attempt = case when later then greatest(copy_attempt - 1, 0) else copy_attempt end,

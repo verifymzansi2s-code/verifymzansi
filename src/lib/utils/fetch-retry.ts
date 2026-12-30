@@ -25,6 +25,29 @@ function delay(ms: number, signal?: AbortSignal | null): Promise<void> {
   });
 }
 
+/**
+ * While the phone reports no connection, waits for it to return, at most `ms`.
+ * Without this a dropped signal uses up every retry in about two seconds.
+ */
+function connectionReturned(ms: number, signal?: AbortSignal | null): Promise<void> {
+  if (ms <= 0 || typeof window === "undefined" || navigator.onLine !== false) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve, reject) => {
+    const settle = (done: () => void) => () => {
+      clearTimeout(timer);
+      window.removeEventListener("online", onOnline);
+      signal?.removeEventListener("abort", onAbort);
+      done();
+    };
+    const onOnline = settle(resolve);
+    const onAbort = settle(() => reject(signal?.reason));
+    const timer = setTimeout(onOnline, ms);
+    window.addEventListener("online", onOnline);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
 function createTimeoutSignal(ms: number): { signal: AbortSignal; cancel: () => void } {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => {
@@ -116,7 +139,9 @@ export async function fetchWithRetry(
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
   /** Sends one attempt; defaults to fetch (an upload with progress passes xhrFetch). */
   fetcher: (input: RequestInfo | URL, init: RequestInit) => Promise<Response> = (i, r) =>
-    fetch(i, r)
+    fetch(i, r),
+  /** How long a retry may wait for a lost connection to return (uploads). */
+  offlineWaitMs: number = 0
 ): Promise<Response> {
   let lastError: unknown;
   const callerSignal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
@@ -145,6 +170,7 @@ export async function fetchWithRetry(
       nextDelayMs: backoff,
     });
     await delay(backoff, callerSignal);
+    await connectionReturned(offlineWaitMs, callerSignal);
   }
 
   throw lastError;

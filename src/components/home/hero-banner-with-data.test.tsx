@@ -14,6 +14,8 @@ const { mockLoadShowroomItems, showroomCarouselMock } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/showroom/feed", () => ({ loadShowroomItems: mockLoadShowroomItems }));
+const { preloadHeroImage } = vi.hoisted(() => ({ preloadHeroImage: vi.fn() }));
+vi.mock("@/lib/media/preload-hero-image", () => ({ preloadHeroImage }));
 vi.mock("@/components/showrooms/showroom-card-carousel", () => ({
   ShowroomCardCarousel: showroomCarouselMock,
 }));
@@ -37,6 +39,20 @@ describe("HeroBannerWithData", () => {
       expect.objectContaining({ surface: "showroom:home" }),
       undefined
     );
+  });
+
+  it("preloads the front card's cover, never a video file as a picture", async () => {
+    const card = { id: "l1", type: "listing", href: "/listing/l1", title: "Front" };
+    const cases = [
+      [{ mediaKind: "video", mediaUrl: "/v.mp4" }, null],
+      [{ mediaKind: "video", mediaUrl: "/v.mp4", posterUrl: "/cover" }, "/cover"],
+      [{ mediaKind: "image", mediaUrl: "/photo" }, "/photo"],
+    ] as const;
+    for (const [media, preloaded] of cases) {
+      mockLoadShowroomItems.mockResolvedValue([{ ...card, ...media }]);
+      render(await HeroBannerWithData());
+      expect(preloadHeroImage).toHaveBeenLastCalledWith(preloaded, expect.anything());
+    }
   });
 
   it("passes the New tag of a new post to its card", async () => {

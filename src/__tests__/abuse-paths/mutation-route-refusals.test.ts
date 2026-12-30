@@ -116,6 +116,7 @@ const ORIGIN_ONLY: Record<string, string> = {
   "contact/general": "Turnstile",
   "engagement/view": "signed browser identifier",
   "analytics/events": "per-source limit; adds to daily counts only",
+  "analytics/outcome": "per-source limit; adds to counts without any identifier",
 };
 
 type Handler = (request: NextRequest, context: unknown) => Promise<Response>;

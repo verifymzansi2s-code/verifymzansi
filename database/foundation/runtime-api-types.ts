@@ -1213,7 +1213,9 @@ export type FoundationRuntimeServiceDatabase = {
         Returns: Json;
       };
       video_copies_health: { Args: Record<PropertyKey, never>; Returns: Json };
+      video_copies_queue: { Args: Record<PropertyKey, never>; Returns: Json };
       requeue_video_copies: { Args: Record<PropertyKey, never>; Returns: Json };
+      requeue_video_copy: { Args: { p_object_id: string }; Returns: Json };
       claim_withheld_video_moves: { Args: { p_limit: number }; Returns: Json };
       record_video_cover: {
         Args: {
