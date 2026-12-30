@@ -48,6 +48,17 @@ try {
   assert.deepEqual(json(member(owner, totals)), { received: 2, unread: 1 });
   q(`delete from private.post_likes where account_id='${viewer.id}' and post_id='${live}';`);
   assert.deepEqual(json(member(viewer, likes)), []);
+  // LIM-F-list_my_liked_posts-1. Give each like a distinct time.
+  const ordered = json(`with added as (
+    insert into private.post_likes(post_id,account_id,created_at)
+    select vmtest.event('${owner.id}',true),'${viewer.id}',now()-n*interval '1 second'
+    from generate_series(1,101) n returning post_id,created_at)
+    select jsonb_agg(post_id order by created_at desc) from added;`);
+  assert.equal(ordered.length, 101);
+  assert.deepEqual(
+    json(member(viewer, likes)).map((row) => row.id),
+    ordered.slice(0, 100)
+  );
   applySteps(database, steps.slice(index + 1));
   console.log("PASS member activity, isolation, draft visibility, date window and rollback");
 } finally {
