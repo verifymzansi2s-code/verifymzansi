@@ -176,6 +176,12 @@ describe("seller contact actions", () => {
     fireEvent.change(screen.getByLabelText("WhatsApp number (optional)"), {
       target: { value: "0821234567" },
     });
+    const question = screen.getByRole("button", { name: "Availability" });
+    fireEvent.click(question);
+    expect(screen.getByLabelText("Your message")).toHaveValue("Hi, is this still available?");
+    expect(screen.getByLabelText("Your message")).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Collection" })).toBeDisabled();
+    expect(fetchMock).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("Your message"), {
       target: { value: "Is this still available?" },
     });

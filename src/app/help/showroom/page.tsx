@@ -144,7 +144,7 @@ export default function ShowroomHelpPage() {
         </div>
       </main>
 
-      <Footer />
+      <Footer showPostBand={false} />
     </div>
   );
 }

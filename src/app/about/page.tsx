@@ -1,20 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import {
-  ArrowRight,
-  Building2,
-  Handshake,
-  Mail,
-  MapPin,
-  MessageCircle,
-  ShieldCheck,
-  Wallet,
-} from "lucide-react";
+import { ArrowRight, Building2, Handshake, Mail, MapPin } from "lucide-react";
 import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
 import { InfoHero, SectionHeading } from "@/components/safety/info-hero";
-import { TrustPatchArt, type TrustPatchKind } from "@/components/trust/trust-patch";
-import { TRUST_PATCH_COPY } from "@/components/trust/trust-patch-copy";
 import { brandGoldButtonClassName, brandOutlineButtonClassName } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { readVatStatusWording } from "@/lib/foundation/vat-registration";
@@ -28,28 +17,8 @@ export const metadata: Metadata = {
   title: "About VerifyMzansi",
   alternates: { canonical: "/about" },
   description:
-    "Why we built VerifyMzansi in South Africa: a local marketplace and business directory where every seller and business owner has their South African ID reviewed before posting.",
+    "Why we built VerifyMzansi in South Africa: a local marketplace and business directory where we review the ID of everyone who posts.",
 };
-
-const PILLARS = [
-  {
-    icon: ShieldCheck,
-    title: "Real people behind every post",
-    body: "Before anyone can publish a post, we confirm their SA mobile number and review their South African Smart ID card or green ID book alongside a live selfie. Buyers see clearly what we reviewed.",
-  },
-  {
-    icon: MessageCircle,
-    title: "Direct contact, zero commission",
-    body: "Buyers and guests call, WhatsApp, or message businesses straight from the post. We never step between you and your customer, and we never take a cut of a sale or booking.",
-  },
-  {
-    icon: Wallet,
-    title: "Simple, honest once-off pricing",
-    body: "Your first post is free for 7 days once your ID check is accepted. After that, slots are paid once via Ozow — no cards stored, nothing auto-renews, and community events are always free.",
-  },
-] as const;
-
-const BADGES: readonly TrustPatchKind[] = ["id", "cipc", "seen"];
 
 export default async function AboutPage() {
   const trustConfig = getTrustPublicConfig();
@@ -69,7 +38,7 @@ export default async function AboutPage() {
           actions={
             <>
               <Button asChild variant="trust-gold" size="lg" className={brandGoldButtonClassName}>
-                <Link href="/post/create">Post for free</Link>
+                <Link href="/search">Explore VerifyMzansi</Link>
               </Button>
               <Button asChild variant="outline" size="lg" className={brandOutlineButtonClassName}>
                 <Link href="/trust-safety">How our checks work</Link>
@@ -88,7 +57,7 @@ export default async function AboutPage() {
               <SectionHeading
                 id="story-title"
                 title="Why we started VerifyMzansi"
-                lede="Local business should feel personal — not like a gamble."
+                lede="Our story began in KwaZulu-Natal."
               />
               <p className="max-w-prose text-[15px] leading-7 text-foreground">
                 Across South Africa, everyday people buy cars, book guesthouses, hire plumbers,
@@ -131,62 +100,6 @@ export default async function AboutPage() {
                 </Link>
               </div>
             </div>
-          </section>
-
-          {/* ── Three pillars ────────────────────────────────────── */}
-          <section aria-labelledby="pillars-title">
-            <SectionHeading
-              id="pillars-title"
-              title="How VerifyMzansi works"
-              lede="Simple rules for buyers, sellers, and local businesses."
-            />
-            <ul className="mt-6 grid gap-4 md:grid-cols-3">
-              {PILLARS.map(({ icon: Icon, title, body }) => (
-                <li key={title} className="surface-card flex flex-col p-6">
-                  <span className="icon-tile area-market-tile">
-                    <Icon className="h-5 w-5" aria-hidden="true" />
-                  </span>
-                  <h3 className="mt-4 font-body text-base font-semibold text-foreground">
-                    {title}
-                  </h3>
-                  <p className="mt-2 text-sm leading-6 text-muted-foreground">{body}</p>
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          {/* ── The three badges ─────────────────────────────────── */}
-          <section aria-labelledby="about-badges-title">
-            <SectionHeading
-              id="about-badges-title"
-              title="What our badges mean — and what they don't"
-              lede="We are upfront about every check: badges are trust signals, never a guarantee."
-            />
-            <ul className="mt-6 grid gap-4 md:grid-cols-3">
-              {BADGES.map((kind) => (
-                <li key={kind} className="surface-card flex gap-4 p-5 sm:flex-col">
-                  <TrustPatchArt kind={kind} size="md" />
-                  <div>
-                    <h3 className="font-body text-base font-semibold text-foreground">
-                      {TRUST_PATCH_COPY[kind].name}
-                    </h3>
-                    <p className="mt-1 text-sm leading-6 text-muted-foreground">
-                      {TRUST_PATCH_COPY[kind].meaning}
-                    </p>
-                  </div>
-                </li>
-              ))}
-            </ul>
-            <p className="mt-4 text-sm text-muted-foreground">
-              We do not hold buyer money, inspect goods for quality, or guarantee transactions.{" "}
-              <Link
-                href="/trust-safety"
-                className="font-semibold text-link underline underline-offset-4"
-              >
-                Read the full Trust &amp; Safety guide
-              </Link>
-              .
-            </p>
           </section>
 
           {/* ── Company details & contact ────────────────────────── */}
@@ -249,7 +162,7 @@ export default async function AboutPage() {
                   </Link>
                 </Button>
                 <Button asChild variant="outline">
-                  <Link href="/pricing">View pricing</Link>
+                  <Link href="/sponsors">Business Sponsors</Link>
                 </Button>
                 <Button asChild variant="outline">
                   <Link href="/privacy">Privacy Policy</Link>
@@ -260,7 +173,7 @@ export default async function AboutPage() {
         </div>
       </main>
 
-      <Footer />
+      <Footer showPostBand={false} />
     </div>
   );
 }

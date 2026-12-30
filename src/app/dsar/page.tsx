@@ -460,7 +460,7 @@ export default function DsarPage() {
         </div>
       </main>
 
-      <Footer />
+      <Footer showPostBand={false} />
     </div>
   );
 }

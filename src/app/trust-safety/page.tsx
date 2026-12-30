@@ -295,109 +295,119 @@ export default async function TrustSafetyPage() {
           </section>
 
           {/* ── Data, rights & payments ─────────────────────────── */}
-          <section aria-labelledby="data-title">
-            <SectionHeading id="data-title" title="Your data, rights and payments" />
-            <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <InfoCard title="Identity data" icon={FileLock2}>
-                <p>Used only for verification, fraud prevention and the law. Stored encrypted.</p>
-                <p className="flex flex-col gap-1">
-                  <Link href="/privacy" className={textLink}>
-                    Privacy Policy
+          <details className="border-t border-border py-4">
+            <summary className="cursor-pointer py-3 font-semibold">
+              Your data, rights and payments
+            </summary>
+            <section aria-label="Your data, rights and payments">
+              <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <InfoCard title="Identity data" icon={FileLock2}>
+                  <p>Used only for verification, fraud prevention and the law. Stored encrypted.</p>
+                  <p className="flex flex-col gap-1">
+                    <Link href="/privacy" className={textLink}>
+                      Privacy Policy
+                    </Link>
+                    <Link href="/dsar" className={textLink}>
+                      POPIA request form
+                    </Link>
+                  </p>
+                </InfoCard>
+
+                <InfoCard title="PAIA and POPIA" icon={Scale}>
+                  <p>
+                    Request, correct or delete your data. Escalate to the Information Regulator.
+                  </p>
+                  <Link href="/paia" className={`block ${textLink}`}>
+                    PAIA manual
                   </Link>
-                  <Link href="/dsar" className={textLink}>
-                    POPIA request form
-                  </Link>
-                </p>
-              </InfoCard>
+                </InfoCard>
 
-              <InfoCard title="PAIA and POPIA" icon={Scale}>
-                <p>Request, correct or delete your data. Escalate to the Information Regulator.</p>
-                <Link href="/paia" className={`block ${textLink}`}>
-                  PAIA manual
-                </Link>
-              </InfoCard>
+                <InfoCard title="Payments" icon={CreditCard}>
+                  <p>
+                    Secure checkout in rand on Ozow&apos;s hosted page. Expect VerifyMzansi
+                    {trustConfig.ozowMerchantName &&
+                    trustConfig.ozowMerchantName.trim().toLowerCase() !== "verifymzansi"
+                      ? ` or ${trustConfig.ozowMerchantName}`
+                      : ""}{" "}
+                    as the merchant.
+                  </p>
+                  {vatStatus && <p>VAT status: {vatStatus}</p>}
+                </InfoCard>
 
-              <InfoCard title="Payments" icon={CreditCard}>
-                <p>
-                  Secure checkout in rand on Ozow&apos;s hosted page. Expect VerifyMzansi
-                  {trustConfig.ozowMerchantName &&
-                  trustConfig.ozowMerchantName.trim().toLowerCase() !== "verifymzansi"
-                    ? ` or ${trustConfig.ozowMerchantName}`
-                    : ""}{" "}
-                  as the merchant.
-                </p>
-                {vatStatus && <p>VAT status: {vatStatus}</p>}
-              </InfoCard>
-
-              <InfoCard title="Support channels" icon={LifeBuoy}>
-                <div className="grid gap-1">
-                  <a
-                    href={`mailto:${trustConfig.supportEmail}`}
-                    className="inline-flex min-h-10 items-center gap-2 break-all font-medium text-foreground hover:text-link"
-                  >
-                    <Mail className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    {trustConfig.supportEmail}
-                  </a>
-                  <a
-                    href={`mailto:${trustConfig.securityEmail}`}
-                    className="inline-flex min-h-10 items-center gap-2 break-all font-medium text-foreground hover:text-link"
-                  >
-                    <Scale className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    {trustConfig.securityEmail}
-                  </a>
-                </div>
-              </InfoCard>
-            </div>
-          </section>
-
-          {/* ── Company transparency ─────────────────────────────── */}
-          <section aria-labelledby="company-title" className="hero-panel p-5 sm:p-8">
-            <div className="grid gap-8 lg:grid-cols-[minmax(0,0.7fr)_minmax(0,1.3fr)] lg:gap-12">
-              <div>
-                <span className="icon-tile area-market-tile">
-                  <Building2 className="h-5 w-5" aria-hidden="true" />
-                </span>
-                <h2 id="company-title" className="mt-4 section-title">
-                  Who runs VerifyMzansi
-                </h2>
-                <p className="section-lede">Check us on CIPC: {trustConfig.cipcNumber}.</p>
+                <InfoCard title="Support channels" icon={LifeBuoy}>
+                  <div className="grid gap-1">
+                    <a
+                      href={`mailto:${trustConfig.supportEmail}`}
+                      className="inline-flex min-h-10 items-center gap-2 break-all font-medium text-foreground hover:text-link"
+                    >
+                      <Mail className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      {trustConfig.supportEmail}
+                    </a>
+                    <a
+                      href={`mailto:${trustConfig.securityEmail}`}
+                      className="inline-flex min-h-10 items-center gap-2 break-all font-medium text-foreground hover:text-link"
+                    >
+                      <Scale className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      {trustConfig.securityEmail}
+                    </a>
+                  </div>
+                </InfoCard>
               </div>
-
-              <div className="grid gap-6 md:grid-cols-2">
+            </section>
+          </details>
+          <details className="border-t border-border py-4">
+            <summary className="cursor-pointer py-3 font-semibold">
+              Company and contact details
+            </summary>
+            {/* ── Company transparency ─────────────────────────────── */}
+            <section aria-labelledby="company-title" className="hero-panel p-5 sm:p-8">
+              <div className="grid gap-8 lg:grid-cols-[minmax(0,0.7fr)_minmax(0,1.3fr)] lg:gap-12">
                 <div>
-                  <h3 className="text-sm font-semibold text-foreground">Business identity</h3>
-                  <dl className="mt-3 divide-y divide-border/60 rounded-2xl border border-border/60 bg-background/60">
-                    {legalIdentityRows.map((row) => (
-                      <div key={row.label} className="px-4 py-3">
-                        <dt className="text-xs font-medium text-muted-foreground">{row.label}</dt>
-                        <dd className="mt-0.5 break-words text-sm font-medium text-foreground">
-                          {row.value}
-                        </dd>
-                      </div>
-                    ))}
-                  </dl>
+                  <span className="icon-tile area-market-tile">
+                    <Building2 className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <h2 id="company-title" className="mt-4 section-title">
+                    Who runs VerifyMzansi
+                  </h2>
+                  <p className="section-lede">Check us on CIPC: {trustConfig.cipcNumber}.</p>
                 </div>
 
-                <div>
-                  <h3 className="text-sm font-semibold text-foreground">Contact details</h3>
-                  <dl className="mt-3 divide-y divide-border/60 rounded-2xl border border-border/60 bg-background/60">
-                    {contactRows.map((row) => (
-                      <div key={row.label} className="px-4 py-3">
-                        <dt className="text-xs font-medium text-muted-foreground">{row.label}</dt>
-                        <dd className="mt-0.5 break-words text-sm font-medium text-foreground">
-                          {row.value}
-                        </dd>
-                      </div>
-                    ))}
-                  </dl>
+                <div className="grid gap-6 md:grid-cols-2">
+                  <div>
+                    <h3 className="text-sm font-semibold text-foreground">Business identity</h3>
+                    <dl className="mt-3 divide-y divide-border/60 rounded-2xl border border-border/60 bg-background/60">
+                      {legalIdentityRows.map((row) => (
+                        <div key={row.label} className="px-4 py-3">
+                          <dt className="text-xs font-medium text-muted-foreground">{row.label}</dt>
+                          <dd className="mt-0.5 break-words text-sm font-medium text-foreground">
+                            {row.value}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </div>
+
+                  <div>
+                    <h3 className="text-sm font-semibold text-foreground">Contact details</h3>
+                    <dl className="mt-3 divide-y divide-border/60 rounded-2xl border border-border/60 bg-background/60">
+                      {contactRows.map((row) => (
+                        <div key={row.label} className="px-4 py-3">
+                          <dt className="text-xs font-medium text-muted-foreground">{row.label}</dt>
+                          <dd className="mt-0.5 break-words text-sm font-medium text-foreground">
+                            {row.value}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </div>
                 </div>
               </div>
-            </div>
-          </section>
+            </section>
+          </details>
         </div>
       </main>
 
-      <Footer />
+      <Footer showPostBand={false} />
     </div>
   );
 }

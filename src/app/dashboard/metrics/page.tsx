@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Eye, TrendingUp, MessageSquare, Package, BarChart3, Shuffle } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageHeader } from "@/components/layout/page-header";
+import { readEnquiryTotals } from "@/lib/foundation/member-activity";
 import { readFoundationPostPerformance } from "@/lib/foundation/post-performance";
 import { describeTaps, type PostTaps } from "@/lib/dashboard/describe-taps";
 import {
@@ -126,9 +127,10 @@ async function readPostCounts(
 
 async function loadPerformance() {
   const { api, account } = await readFoundationServerSession();
-  const [performance, counts] = await Promise.all([
+  const [performance, counts, enquiries] = await Promise.all([
     readFoundationPostPerformance(api),
     readPostCounts(api, account.account_id),
+    readEnquiryTotals(api).catch(() => null),
   ]);
   const { unique_viewers: views30, ...totals } = performance.last_30_days;
   const { rows, cutShort } = perPostRows(
@@ -165,14 +167,14 @@ async function loadPerformance() {
       eligiblePosts: row.eligible_posts,
     }))
     .sort((a, b) => a.title.localeCompare(b.title) || a.surface.localeCompare(b.surface));
-  return { performance, engagement, fairShare, counts };
+  return { performance, engagement, fairShare, counts, enquiries };
 }
 
 export default async function MetricsPage() {
   const user = await readFoundationServerUser();
   if (!user) redirect("/login");
 
-  const { performance, engagement, fairShare, counts } = await loadPerformance();
+  const { performance, engagement, fairShare, counts, enquiries } = await loadPerformance();
   const leadCount = performance.leads;
   const totalViews = performance.views;
   const engagedViews = performance.engaged_views;
@@ -185,6 +187,9 @@ export default async function MetricsPage() {
   // Counted views sit next to post opens, the figure they are compared with.
   const lastThirtyDays = ENGAGEMENT_METRICS.flatMap(([key, label]) => [
     { key, label, value: engagement.totals.get(key) ?? 0 },
+    ...(key === "phone_click" && enquiries
+      ? [{ key: "enquiries", label: "Enquiries received", value: enquiries.received }]
+      : []),
     ...(key === "detail_view" ? [{ key: "views", label: "Views", value: engagement.views }] : []),
   ]);
 
@@ -266,9 +271,20 @@ export default async function MetricsPage() {
             <BarChart3 aria-hidden="true" className="h-5 w-5 text-muted-foreground" />
             Last 30 days
           </CardTitle>
+          <p className="text-sm text-muted-foreground">
+            A tap on a contact button shows interest. Enquiries count messages received through
+            VerifyMzansi.
+          </p>
+          <Link
+            href="/dashboard/leads"
+            className="inline-flex min-h-11 items-center text-sm font-semibold text-link hover:underline"
+          >
+            {enquiries ? "Open inbox · " + enquiries.unread + " new in this period" : "Open inbox"}{" "}
+            →
+          </Link>
         </CardHeader>
         <CardContent>
-          {engagementTotal === 0 ? (
+          {engagementTotal === 0 && !enquiries?.received ? (
             <div className="rounded-2xl border border-dashed border-border px-5 py-8 text-center">
               <span aria-hidden="true" className="empty-state-icon">
                 <BarChart3 className="h-6 w-6" />
@@ -323,7 +339,7 @@ export default async function MetricsPage() {
                               ["Appearances", post.appearances],
                               ["Views", post.views],
                               ["Opens", post.opens],
-                              ["Contacts", post.contacts],
+                              ["Contact clicks", post.contacts],
                               ["Saves", post.saves],
                               ["Share actions", post.shares],
                             ] as const

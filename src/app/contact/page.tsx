@@ -462,7 +462,7 @@ export default function ContactPage() {
         </div>
       </main>
 
-      <Footer />
+      <Footer showPostBand={false} />
     </div>
   );
 }

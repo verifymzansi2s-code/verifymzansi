@@ -206,7 +206,7 @@ export default function SafetyCentrePage() {
         </div>
       </main>
 
-      <Footer />
+      <Footer showPostBand={false} />
     </div>
   );
 }

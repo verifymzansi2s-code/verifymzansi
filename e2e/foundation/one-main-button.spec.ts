@@ -34,10 +34,9 @@ const FILLED_RGB: ReadonlyArray<readonly [number, number, number]> = [
 
 /** `main`: the page's main button; `mainIn: "footer"` when it is the footer band's. */
 const PAGES: ReadonlyArray<{ path: string; main?: RegExp; mainIn?: "main" | "footer" }> = [
-  // Home: the About section's "Post for free" is outlined; the footer band's gold one is the main one.
-  { path: "/", main: /^Post for free/, mainIn: "footer" },
+  { path: "/", main: /^Create a post/ },
   { path: "/pricing", main: /^Post for free$/ },
-  { path: "/advertise", main: /^Post for free$/ },
+  { path: "/advertise", main: /^Create a post$/ },
   // No marketplace post is seeded, so the empty box's button is the main one.
   { path: "/mzansi-market", main: /Post a listing/ },
   { path: "/mzansi-business" },

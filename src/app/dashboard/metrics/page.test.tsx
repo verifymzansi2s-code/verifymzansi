@@ -1,6 +1,9 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/foundation/member-activity", () => ({
+  readEnquiryTotals: async () => ({ received: 3, unread: 2 }),
+}));
 vi.mock("@/lib/foundation/server-session", () => ({
   readFoundationServerUser: vi.fn(async () => ({ id: "member-1" })),
   readFoundationServerSession: vi.fn(async () => ({
@@ -53,5 +56,10 @@ describe("Performance page", () => {
       within(figures).getByText(label).nextElementSibling?.textContent;
     expect(value("Post opens")).toBe("25");
     expect(value("Views")).toBe("18");
+    expect(value("Enquiries received")).toBe("3");
+    expect(screen.getByRole("link", { name: /Open inbox · 2 new/ })).toHaveAttribute(
+      "href",
+      "/dashboard/leads"
+    );
   });
 });

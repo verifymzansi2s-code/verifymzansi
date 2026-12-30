@@ -109,29 +109,18 @@ describe("HomePage", () => {
 
     const main = screen.getByRole("main");
     const showroom = screen.getByRole("region", { name: "Showroom" });
-    const line = within(main).getByText("Every seller & business ID-reviewed").closest("p");
+    const line = within(main).getByText("We review every poster’s ID").closest("p");
     expect(line).not.toBeNull();
     expect(showroom.nextElementSibling).toContainElement(line);
     expect(within(line!).getByRole("link", { name: "What we check" })).toHaveAttribute(
       "href",
-      "/help/business-verification"
+      "/trust-safety#badges"
     );
     expect(line!.compareDocumentPosition(screen.getByTestId("promotions-showcase"))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING
     );
     // Said once: nothing else on the page repeats the line.
-    expect(within(main).getAllByText("Every seller & business ID-reviewed")).toHaveLength(1);
-  });
-
-  it("links the about band to about and pricing", async () => {
-    const ui = await HomePage();
-    render(ui);
-
-    expect(screen.getByRole("link", { name: /About VerifyMzansi/i })).toHaveAttribute(
-      "href",
-      "/about"
-    );
-    expect(screen.getByRole("link", { name: /Pricing/i })).toHaveAttribute("href", "/pricing");
+    expect(within(main).getAllByText("We review every poster’s ID")).toHaveLength(1);
   });
 
   it("exposes the three public categories in search metadata and structured data", async () => {
@@ -199,34 +188,13 @@ describe("HomePage", () => {
     ]);
   });
 
-  it("links the about band actions to the expected pages", async () => {
-    const ui = await HomePage();
-    render(ui);
-
-    expect(screen.getByRole("link", { name: /About VerifyMzansi/i })).toHaveAttribute(
+  it("offers next steps after all the posts", async () => {
+    render(await HomePage());
+    const section = screen.getByRole("region", { name: "How VerifyMzansi works" });
+    expect(screen.getByRole("main").lastElementChild).toBe(section);
+    expect(within(section).getByRole("link", { name: "Create a post" })).toHaveAttribute(
       "href",
-      "/about"
-    );
-    expect(screen.getByRole("link", { name: /Pricing/i })).toHaveAttribute("href", "/pricing");
-    expect(screen.getByRole("link", { name: /Advertise/i })).toHaveAttribute("href", "/advertise");
-    expect(screen.getByRole("link", { name: /Trust & Safety/i })).toHaveAttribute(
-      "href",
-      "/trust-safety"
-    );
-  });
-
-  it("explains the site and its advantages below the rails", async () => {
-    const ui = await HomePage();
-    render(ui);
-
-    const about = screen.getByRole("region", { name: "Know who you’re dealing with." });
-    expect(screen.getByRole("main").lastElementChild).toBe(about);
-    const stickers = within(about).getByRole("list", { name: "Verification badges" });
-    expect(within(stickers).getAllByRole("listitem")).toHaveLength(3);
-    expect(within(about).getByRole("heading", { name: "CIPC registered" })).toBeInTheDocument();
-    expect(within(about).getByRole("link", { name: "How we check businesses" })).toHaveAttribute(
-      "href",
-      "/help/business-verification"
+      "/post/create"
     );
   });
 });

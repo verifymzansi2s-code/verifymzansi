@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, MapPin, Users } from "lucide-react";
+import { BarChart3, ArrowRight, MapPin, Users } from "lucide-react";
 import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
 import { InfoHero } from "@/components/safety/info-hero";
@@ -52,7 +52,7 @@ export default async function SponsorsPage() {
                 size="lg"
                 className={cn("h-12 rounded-full", brandOutlineButtonClassName)}
               >
-                <Link href="/advertise#programmes">Become a Business Sponsor</Link>
+                <Link href="/contact?topic=organisation_proposal">Become a Business Sponsor</Link>
               </Button>
             </>
           }
@@ -134,7 +134,47 @@ export default async function SponsorsPage() {
           />
         </section>
 
-        <section aria-labelledby="sponsors-cta" className="container-page pb-14 sm:pb-20">
+        <section aria-labelledby="advertise-report-title">
+          <div className="container-page py-12 sm:py-16">
+            <h2 id="advertise-report-title" className="section-title">
+              What a sponsor report looks like
+            </h2>
+            <figure className="mt-7 max-w-3xl rounded-2xl border border-border/70 bg-card p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="flex items-center gap-2 font-semibold">
+                  <BarChart3 aria-hidden="true" className="h-5 w-5 text-link" />
+                  Report of totals
+                </p>
+                <span className="rounded-full bg-muted px-2.5 py-1 text-[13px] font-bold text-foreground">
+                  Example — not real results
+                </span>
+              </div>
+              <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {[
+                  ["Businesses activated", "21 of 25"],
+                  ["Live profiles", "19"],
+                  ["Profile views", "1,240"],
+                  ["Unique contact clicks", "86"],
+                ].map(([label, value]) => (
+                  <div key={label} className="rounded-xl bg-muted/60 p-3">
+                    <dt className="text-xs text-muted-foreground">{label}</dt>
+                    <dd className="font-display text-xl font-bold tabular-nums">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+              <figcaption className="mt-4 text-xs leading-5 text-muted-foreground">
+                Known limitations: views and clicks are counted on VerifyMzansi only. A click on
+                &ldquo;Call&rdquo; or &ldquo;WhatsApp&rdquo; is not a confirmed enquiry or sale, and
+                visitors who block tracking are not counted.
+              </figcaption>
+            </figure>
+          </div>
+        </section>
+        <section
+          id="programmes"
+          aria-labelledby="sponsors-cta"
+          className="container-page pb-14 sm:pb-20"
+        >
           <div className="flex flex-col gap-5 rounded-3xl bg-muted/70 p-6 sm:p-8 md:flex-row md:items-center md:justify-between">
             <div className="max-w-2xl">
               <h2
@@ -144,13 +184,15 @@ export default async function SponsorsPage() {
                 Run a programme or a membership body?
               </h2>
               <p className="mt-2 text-sm leading-6 text-muted-foreground sm:text-base">
-                Pay R150 per place per 30 days to give the businesses you choose a live post.
-                Chambers and associations list their members for free.
+                Pay R150 per place per 30 days to give the businesses you choose a live post. Choose
+                90 or 180 days, starting at 10 places. Chambers and associations can list members
+                for free when members pay for their own posts. Sponsorship is separate from ID
+                review and does not guarantee sales or recognition.
               </p>
             </div>
             <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
               <Button asChild variant="outline" className="h-11 rounded-full px-5">
-                <Link href="/advertise#programmes">Become a Business Sponsor</Link>
+                <Link href="/contact?topic=organisation_proposal">Become a Business Sponsor</Link>
               </Button>
               <Button asChild variant="outline" className="h-11 rounded-full px-5">
                 <Link href="/organisations/register">Register your institution</Link>
@@ -159,7 +201,7 @@ export default async function SponsorsPage() {
           </div>
         </section>
       </main>
-      <Footer />
+      <Footer showPostBand={false} />
     </div>
   );
 }

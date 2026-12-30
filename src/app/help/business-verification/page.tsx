@@ -80,7 +80,7 @@ export default function BusinessVerificationHelpPage() {
       <main id="main-content" className="flex-1">
         <InfoHero
           title="Business verification"
-          description="Three badges that show buyers what we've reviewed."
+          description="Apply as a director or authorised representative, or book a viewing for your business or item."
           breadcrumbs={[
             { label: "Help", href: "/help/verification" },
             { label: "Business verification" },
@@ -94,23 +94,30 @@ export default function BusinessVerificationHelpPage() {
 
         <div className="container-page py-10 sm:py-14">
           <div className="max-w-4xl space-y-14">
-            <section aria-labelledby="patches-title">
-              <SectionHeading
-                id="patches-title"
-                title="What the badges mean"
-                lede="Each one is reviewed before it shows."
-              />
-              <ul className="mt-6 grid gap-3 sm:grid-cols-3">
-                {PATCHES.map((s) => (
-                  <li key={s.name} className="surface-card space-y-2 p-5">
-                    <TrustPatchArt kind={s.kind} size="lg" />
-                    <h3 className="font-body text-base font-semibold">{s.name}</h3>
-                    <p className="text-sm leading-6 text-muted-foreground">{s.means}</p>
-                    <p className="text-[13px] text-muted-foreground">{s.not}</p>
-                  </li>
-                ))}
-              </ul>
-            </section>
+            <div>
+              <Link
+                className="font-semibold text-link underline underline-offset-4"
+                href="/trust-safety#badges"
+              >
+                What the badges mean
+              </Link>
+              <details className="mt-4">
+                <summary className="cursor-pointer py-2 font-semibold">
+                  Which checks can I request?
+                </summary>
+
+                <ul className="mt-6 grid gap-3 sm:grid-cols-3">
+                  {PATCHES.map((s) => (
+                    <li key={s.name} className="surface-card space-y-2 p-5">
+                      <TrustPatchArt kind={s.kind} size="lg" />
+                      <h3 className="font-body text-base font-semibold">{s.name}</h3>
+                      <p className="text-sm leading-6 text-muted-foreground">{s.means}</p>
+                      <p className="text-[13px] text-muted-foreground">{s.not}</p>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            </div>
 
             <section aria-labelledby="documents-title" id="documents">
               <SectionHeading
@@ -221,7 +228,7 @@ export default function BusinessVerificationHelpPage() {
           </div>
         </div>
       </main>
-      <Footer />
+      <Footer showPostBand={false} />
     </div>
   );
 }

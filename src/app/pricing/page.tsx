@@ -73,11 +73,12 @@ export default async function PricingPage() {
                 id="pricing-title"
                 className="mt-4 font-display text-[2.2rem] font-extrabold leading-[1.05] tracking-[-0.03em] text-white sm:text-5xl"
               >
-                Start free.{" "}
-                <span className="gold-shine text-brand-gold-300">Then one simple price.</span>
+                How many posts do you need{" "}
+                <span className="gold-shine text-brand-gold-300">live at once?</span>
               </h1>
               <p className="mt-4 max-w-xl text-base leading-7 text-white/75 sm:text-lg sm:leading-8">
-                Your first post is free. After that, the same price in every section.
+                One slot holds one live post. Choose Individual for 1 to 4 slots or Multi-listing
+                for 5 or more.
               </p>
               <ul className="mt-6 flex flex-wrap gap-x-6 gap-y-3 text-sm font-medium text-white/90">
                 {HERO_POINTS.map(({ icon: Icon, label }) => (
@@ -101,8 +102,12 @@ export default async function PricingPage() {
         >
           <div className="mx-auto mb-7 max-w-2xl text-center">
             <h2 id="plans-title" className="section-title">
-              Plans
+              Compare plans
             </h2>
+            <p className="mt-3 text-muted-foreground">
+              Each slot lets you publish up to four posts in 30 days, one at a time. Multi-listing
+              also includes tools for managing stock.
+            </p>
           </div>
           <Reveal>
             <PricingOffers offers={catalog.retail} onSale={catalog.onSale} />

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect, type ReactNode } from "react";
+import { useRef, useState, useCallback, useEffect, type ReactNode } from "react";
 import { Loader2, CheckCircle, MessageSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,6 +21,25 @@ import { withCsrfHeaders } from "@/lib/utils/csrf-client";
 import { cn } from "@/lib/utils";
 import { useDialogReturnFocus } from "@/hooks/use-dialog-return-focus";
 import type { ContactActionConfig } from "./contact-action-types";
+
+const QUESTIONS = {
+  listing: [
+    ["Availability", "Hi, is this still available?"],
+    ["Collection", "Hi, where and when could I collect this?"],
+  ],
+  promotion: [
+    ["Tickets", "Hi, are tickets still available?"],
+    ["Times", "Hi, what time does the event start?"],
+  ],
+  business: [
+    ["Availability", "Hi, when are you available?"],
+    ["Quote", "Hi, could you send me a quote?"],
+  ],
+  tourism: [
+    ["Dates", "Hi, are you available this weekend?"],
+    ["Rates", "Hi, what is the rate for two people?"],
+  ],
+} as const;
 
 /** Private enquiries go to the existing recipient inbox; nothing is published on the post. */
 export function ContentEnquiryAction({
@@ -68,6 +87,11 @@ export function ContentEnquiryAction({
       cancelled = true;
     };
   }, [messageOpen]);
+  const messageField = useRef<HTMLTextAreaElement>(null);
+  const questions =
+    config.reportTargetType === "business" && config.sharePath.startsWith("/tourism-events/")
+      ? QUESTIONS.tourism
+      : QUESTIONS[config.reportTargetType];
   const [message, setMessage] = useState("");
   const [messageTurnstile, setMessageTurnstile] = useState("");
   const [messageSending, setMessageSending] = useState(false);
@@ -239,7 +263,29 @@ export function ContentEnquiryAction({
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="contact-message">Your message</Label>
+                <div
+                  className="flex flex-wrap gap-2"
+                  role="group"
+                  aria-label="Start with a question"
+                >
+                  {questions.map(([label, text]) => (
+                    <button
+                      key={label}
+                      type="button"
+                      disabled={message.length > 0}
+                      className="disabled:opacity-50 disabled:no-underline min-h-11 rounded-full border border-border bg-muted px-4 text-sm font-semibold text-link hover:underline"
+                      onClick={() => {
+                        setMessage(text);
+                        setMessageError("");
+                        messageField.current?.focus();
+                      }}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
                 <Textarea
+                  ref={messageField}
                   id="contact-message"
                   placeholder={config.messagePlaceholder}
                   rows={3}

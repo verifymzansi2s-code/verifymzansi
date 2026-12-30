@@ -7,6 +7,7 @@ import { useState, useEffect, useCallback, useRef, useSyncExternalStore } from "
 import {
   Menu,
   X,
+  Heart,
   LayoutDashboard,
   Settings,
   LogOut,
@@ -537,6 +538,15 @@ function HeaderInner({
                 >
                   <LayoutDashboard className="h-4 w-4" />
                   Dashboard
+                </Link>
+                <Link
+                  href="/dashboard/liked"
+                  prefetch={false}
+                  className="flex min-h-11 items-center gap-2 py-2 text-sm font-medium"
+                  onClick={() => setMobileOpen(false)}
+                >
+                  <Heart className="h-4 w-4" />
+                  Liked posts
                 </Link>
                 <a
                   href="/verification"

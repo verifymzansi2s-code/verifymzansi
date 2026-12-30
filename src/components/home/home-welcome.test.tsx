@@ -10,7 +10,7 @@ describe("HomeWelcome", () => {
     expect(screen.getByText("with confidence.")).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Find local businesses, items for sale, services, stays, and events across South Africa — where every seller and owner has had their ID reviewed."
+        "Find local businesses, items for sale, services, stays, and events across South Africa — we review the ID of everyone who posts."
       )
     ).toBeInTheDocument();
   });
@@ -31,7 +31,7 @@ describe("HomeWelcome", () => {
     );
     expect(screen.getByRole("link", { name: /What we check/ })).toHaveAttribute(
       "href",
-      "/help/business-verification"
+      "/trust-safety#badges"
     );
   });
 

@@ -60,17 +60,27 @@ describe("Footer", () => {
     ).toHaveAttribute("href", "https://www.facebook.com/verifymzansi");
   });
 
-  it("draws the band's Post for free in gold, and hides the band where the page asks", () => {
+  it("draws the band's Create a post in gold, and hides the band where the page asks", () => {
     const { unmount } = render(<Footer />);
-    const post = screen.getByRole("link", { name: /Post for free/ });
+    const post = screen.getByRole("link", { name: /Create a post/ });
     expect(post.className).toMatch(/bg-brand-gold-300/);
     expect(post.className).not.toMatch(/bg-brand-green/);
     unmount();
 
     render(<Footer showPostBand={false} />);
     expect(screen.queryByText(/Got something to sell/)).toBeNull();
-    expect(screen.queryByRole("link", { name: /Post for free/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /Create a post/ })).toBeNull();
     expect(screen.getByRole("link", { name: "Pricing" })).toBeInTheDocument();
+  });
+
+  it("keeps support links outside the phone directory", () => {
+    render(<Footer />);
+    const directory = screen.getByText("More links").closest("details")!;
+    expect(directory.open).toBe(false);
+    expect(directory).toHaveAttribute("class", expect.stringContaining("md:hidden"));
+    expect(document.getElementById("footer-directory")).not.toContainElement(
+      screen.getByText("Contact")
+    );
   });
 
   it("exposes public trust and safety routes", () => {

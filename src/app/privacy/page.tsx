@@ -339,7 +339,7 @@ export default function PrivacyPolicyPage() {
         />
       </main>
 
-      <Footer />
+      <Footer showPostBand={false} />
     </div>
   );
 }
