@@ -314,7 +314,8 @@ export async function submitBusiness(
 ) {
   return page.evaluate(
     async ({ name, slug, terms }) => {
-      const token = document.cookie.match(/(?:^|; )vm_csrf=([a-f0-9]{64})/)?.[1] ?? "";
+      const token =
+        document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") ?? "";
       const ticked =
         terms ??
         (await fetch("/api/foundation/posting-terms", { cache: "no-store" }).then((response) =>

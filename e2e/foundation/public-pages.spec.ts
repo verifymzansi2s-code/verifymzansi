@@ -227,8 +227,8 @@ test.describe("public pages", () => {
 
     await page.goto("/login", { waitUntil: "domcontentloaded" });
     await page.waitForLoadState("networkidle").catch(() => {});
+    await page.context().clearCookies({ name: "vm_csrf" });
     const clearedState = await page.evaluate(() => {
-      document.cookie = "vm_csrf=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/";
       document.querySelector('meta[name="csrf-token"]')?.remove();
       return {
         cookie: document.cookie.includes("vm_csrf="),
@@ -236,6 +236,9 @@ test.describe("public pages", () => {
       };
     });
     expect(clearedState).toEqual({ cookie: false, meta: false });
+    expect((await page.context().cookies()).some((cookie) => cookie.name === "vm_csrf")).toBe(
+      false
+    );
 
     const googleButton = page.getByRole("button", { name: /continue with google/i });
     await expect(googleButton).toBeEnabled();
@@ -245,6 +248,11 @@ test.describe("public pages", () => {
       .toBe(1);
     const oauthRequests = await getCapturedOauthRequests(page);
     expect(oauthRequests[0]?.headers["x-csrf-token"]).toMatch(/^[a-f0-9]{64}$/i);
+    const bootstrappedCookie = (await page.context().cookies()).find(
+      (cookie) => cookie.name === "vm_csrf"
+    );
+    expect(bootstrappedCookie?.httpOnly).toBe(true);
+    expect(bootstrappedCookie?.value).toBe(oauthRequests[0]?.headers["x-csrf-token"]);
     await expect
       .poll(() =>
         page.evaluate(

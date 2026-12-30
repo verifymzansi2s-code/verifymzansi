@@ -66,17 +66,18 @@ export function getCsrfTokenFromDocumentCookie(cookieSource?: string): string | 
   if (typeof document === "undefined") return null;
 
   const meta = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]');
+  const metaToken = meta?.content ?? null;
+  if (isValidCsrfToken(metaToken)) {
+    return metaToken;
+  }
+
   const cookieToken = parseCsrfCookieHeader(document.cookie, CSRF_COOKIE_NAME);
   if (isValidCsrfToken(cookieToken)) {
-    // The cookie is the authoritative token for the server-side comparison.
-    // If the layout's meta tag is stale after a client-side navigation or a
-    // regenerated cookie, repair it so future reads stay in sync.
     ensureCsrfMetaTag(cookieToken);
     return cookieToken;
   }
 
-  const metaToken = meta?.content ?? null;
-  return isValidCsrfToken(metaToken) ? metaToken : null;
+  return null;
 }
 
 export async function ensureCsrfTokenReady(): Promise<string | null> {
@@ -107,8 +108,9 @@ export async function ensureCsrfTokenReady(): Promise<string | null> {
 
         const payload = (await response.json().catch(() => null)) as { token?: unknown } | null;
         const responseToken = typeof payload?.token === "string" ? payload.token : null;
-        const currentToken = getCsrfTokenFromDocumentCookie();
-        const token = currentToken ?? (isValidCsrfToken(responseToken) ? responseToken : null);
+        const token = isValidCsrfToken(responseToken)
+          ? responseToken
+          : getCsrfTokenFromDocumentCookie();
 
         if (token) {
           ensureCsrfMetaTag(token);

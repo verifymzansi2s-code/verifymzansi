@@ -375,7 +375,8 @@ test.describe("verification wizard with the camera", () => {
     // Any member page gives the browser the CSRF cookie the page would use.
     await page.goto("/dashboard");
     const answer = await page.evaluate(async (path) => {
-      const token = document.cookie.match(/(?:^|; )vm_csrf=([a-f0-9]{64})/)?.[1] ?? "";
+      const token =
+        document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") ?? "";
       const response = await fetch(path, {
         method: "POST",
         credentials: "same-origin",

@@ -20,5 +20,6 @@ describe("GET /api/csrf", () => {
     );
     expect(response.headers.get("set-cookie")).toContain(`vm_csrf=${token}`);
     expect(response.headers.get("set-cookie")).toContain("Path=/");
+    expect(response.headers.get("set-cookie")).toMatch(/HttpOnly/i);
   });
 });
