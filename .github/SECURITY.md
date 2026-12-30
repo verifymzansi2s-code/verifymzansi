@@ -4,7 +4,7 @@
 
 Please report security problems privately through GitHub: **Security** tab >
 **Report a vulnerability**
-(https://github.com/verifymzansi-VM/verifymzansi-VM/security/advisories/new).
+(https://github.com/verifymzansi2s-code/verifymzansi/security/advisories/new).
 
 Do not open a public issue, and do not include real people's personal data in a
 report. Tell us what you found, how to reproduce it, and what an attacker could

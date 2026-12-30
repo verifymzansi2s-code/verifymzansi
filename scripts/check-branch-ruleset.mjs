@@ -10,7 +10,7 @@ import {
   validateRuleset,
 } from "./lib/branch-ruleset.mjs";
 
-const REPOSITORY = "verifymzansi-VM/verifymzansi-VM";
+const REPOSITORY = "verifymzansi2s-code/verifymzansi";
 const expected = loadRuleset();
 const problems = validateRuleset(expected, availablePullRequestChecks());
 if (problems.length > 0) {
