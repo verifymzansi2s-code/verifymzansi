@@ -99,7 +99,7 @@ preflight then reports the database ahead, and a forward fix is preferred.
 
 ## Fuller access export; staff search log kept 2 years, 29 December 2026
 
-`20261229030000_privacy_export_and_lookup_retention.sql` is pending. It changes
+`20261229030000_privacy_export_and_lookup_retention.sql` is applied. It changes
 two functions; no table, argument or grant.
 
 - **Privacy export:** `internal.frontend_privacy_export_data` (full body) adds
@@ -122,7 +122,7 @@ two functions; no table, argument or grant.
 
 ## Video queue: held videos first, 28 December 2026
 
-`20261228015000_video_queue_order.sql` is pending (see the
+`20261228015000_video_queue_order.sql` is applied (see the
 [applied register](#applied-register)). Four replaced bodies
 (`internal.claim_video_copy_jobs(integer)`,
 `internal.record_video_copies(uuid,uuid,boolean,boolean,text)`,
@@ -11342,10 +11342,22 @@ Dates and times must be real (CI rejects, for example, `2026-02-30`).
   `update not applied`, after: `already applied`, all counts 0; production
   fingerprint read at 19:51 UTC (fingerprint.sql, read-only) matched the full
   replay (except the known schema grant difference)
-- `20261228015000_video_queue_order.sql`: pending; apply-first (before the pull
-  request merges)
-- `20261228020000_owner_reads_set_based_slots.sql`: pending
-- `20261228021000_public_browse_and_showroom_scaling.sql`: pending
-- `20261229030000_privacy_export_and_lookup_retention.sql`: pending
+- `20261228015000_video_queue_order.sql`: applied 2026-12-30 11:47 UTC;
+  apply-first, owner-approved, before the pull request merged; whole file run
+  unchanged through the Supabase Management API; read-only preflight before:
+  `update not applied`, after: `already applied`
+- `20261228020000_owner_reads_set_based_slots.sql`: applied 2026-12-30 11:47
+  UTC; the same way; read-only preflight before: `update not applied`, after:
+  `already applied`
+- `20261228021000_public_browse_and_showroom_scaling.sql`: applied 2026-12-30
+  12:06 UTC; the same way; a first run at 11:48 UTC was refused (the owner role
+  may set a `pg_trgm` limit only once the extension is loaded) and rolled back
+  whole, then the file was corrected; read-only preflight before:
+  `update not applied`, after: `already applied`; nine public searches gave the
+  same results before and after
+- `20261229030000_privacy_export_and_lookup_retention.sql`: applied 2026-12-30
+  12:06 UTC; the same way; read-only preflight before: `update not applied`,
+  after: `already applied`; production then matched the full replay (except the
+  known schema grant difference)
 
 <!-- applied-register:end -->
