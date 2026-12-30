@@ -50,7 +50,11 @@ function stop(message) {
 /** The workflow is the one place that names the project and the schemas. */
 const workflow = readFileSync(path.join(root, ".github/workflows/database-backup.yml"), "utf8");
 function setting(name) {
-  const value = new RegExp(`^\\s+${name}: (\\S+)`, "m").exec(workflow)?.[1];
+  const line = workflow.split("\n").find((text) => text.trim().startsWith(`${name}: `));
+  const value = line
+    ?.trim()
+    .slice(name.length + 2)
+    .split(/\s/)[0];
   if (!value) stop(`${name} is not in database-backup.yml`);
   return value;
 }
