@@ -1,4 +1,5 @@
 "use client";
+import { BookmarkButton } from "@/components/bookmarks/bookmarks";
 
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
@@ -368,6 +369,13 @@ export function ActionRail({
           initialLiked={slide.engagement.viewerHasLiked}
         />
 
+        <BookmarkButton
+          href={slide.href}
+          title={slide.title}
+          className={RAIL_ITEM}
+          iconClass={VM_CIRCLE}
+          labelClass={RAIL_TEXT}
+        />
         {contacts.map((item) => {
           if (item.kind === "enquiry")
             return (

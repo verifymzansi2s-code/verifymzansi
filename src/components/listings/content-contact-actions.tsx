@@ -1,4 +1,5 @@
 "use client";
+import { BookmarkButton } from "@/components/bookmarks/bookmarks";
 
 import { Fragment, type ReactNode, useState, useCallback, useEffect, useRef } from "react";
 import type { MainAction } from "@/lib/business/main-action";
@@ -347,7 +348,16 @@ function ContactActionsForTarget({
       </div>
 
       {showShare || showReport ? (
-        <div className={showShare ? "flex items-center justify-between" : "flex justify-end"}>
+        <div
+          className={showShare ? "flex flex-wrap items-center justify-between" : "flex justify-end"}
+        >
+          {showShare && (
+            <BookmarkButton
+              href={config.sharePath}
+              title={config.shareTitle}
+              className="px-2 sm:text-xs"
+            />
+          )}
           {showShare ? (
             <Button
               variant="ghost"

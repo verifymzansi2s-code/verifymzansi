@@ -34,7 +34,7 @@
       "triggers": "87c71168281cb8f668cd1ac9f540bd37"
     },
     "pendingApplication": [
-      "20261230183001_member_likes_and_enquiry_totals.sql"
+      "20261230183001_member_enquiry_totals.sql"
     ]
   },
   "knownDifferences": [
@@ -42,7 +42,7 @@
     "schema_grants: production has 8 items (d397fed9c8bd9d4fc50ebdd777899d93) and the replay 7 (categories below). The extra production item is `internal supabase_auth_admin:USAGE`, which Supabase grants when the Auth \"Before user created\" hook is switched on; no repository file creates it (see replay/hosted-auth-hook-grants.sql)."
   ],
   "updateCount": 191,
-  "lastUpdate": "20261230183001_member_likes_and_enquiry_totals.sql",
+  "lastUpdate": "20261230183001_member_enquiry_totals.sql",
   "categories": {
     "column_grants": {
       "items": 10,
@@ -61,16 +61,16 @@
       "fingerprint": "821f7d069c595c075754fad9309136ac"
     },
     "function_bodies": {
-      "items": 1377,
-      "fingerprint": "6ea8ce631294d12eab5f94e9ff0117f2"
+      "items": 1375,
+      "fingerprint": "e32a13b5bb355779d9c125a74eea9dc5"
     },
     "function_grants": {
-      "items": 988,
-      "fingerprint": "289b59c32a9d7c9b730e8172eefd4a18"
+      "items": 986,
+      "fingerprint": "06ed1b4057b55c9d5a1b3bae3ee35300"
     },
     "function_metadata": {
-      "items": 1377,
-      "fingerprint": "cf87866e45f2efba8647372d12b935dd"
+      "items": 1375,
+      "fingerprint": "e7961cfd904d3d4c0828b4ab8ecfb6c9"
     },
     "indexes": {
       "items": 694,

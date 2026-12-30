@@ -7,7 +7,7 @@ import { useState, useEffect, useCallback, useRef, useSyncExternalStore } from "
 import {
   Menu,
   X,
-  Heart,
+  Bookmark,
   LayoutDashboard,
   Settings,
   LogOut,
@@ -436,6 +436,15 @@ function HeaderInner({
             </>
           ) : (
             <>
+              <Link
+                href="/bookmarks"
+                prefetch={false}
+                title="Bookmarks"
+                aria-label="Bookmarks"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-full hover:bg-muted focus-visible:ring-2"
+              >
+                <Bookmark className="h-5 w-5" aria-hidden="true" />
+              </Link>
               {renderVerifyLink("hidden 2xl:inline-flex")}
               <Button
                 asChild
@@ -539,15 +548,7 @@ function HeaderInner({
                   <LayoutDashboard className="h-4 w-4" />
                   Dashboard
                 </Link>
-                <Link
-                  href="/dashboard/liked"
-                  prefetch={false}
-                  className="flex min-h-11 items-center gap-2 py-2 text-sm font-medium"
-                  onClick={() => setMobileOpen(false)}
-                >
-                  <Heart className="h-4 w-4" />
-                  Liked posts
-                </Link>
+
                 <a
                   href="/verification"
                   className="flex min-h-11 items-center gap-2 py-2 text-sm font-medium"
@@ -623,6 +624,15 @@ function HeaderInner({
             )}
           </div>
           <div className="flex flex-col border-t border-border/60 pt-2">
+            <Link
+              href="/bookmarks"
+              prefetch={false}
+              className="flex min-h-11 items-center gap-2 py-2 text-sm font-medium"
+              onClick={() => setMobileOpen(false)}
+            >
+              <Bookmark className="h-4 w-4" />
+              Bookmarks
+            </Link>
             <Link
               href="/safety"
               prefetch={false}

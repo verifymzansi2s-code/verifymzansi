@@ -1,4 +1,5 @@
 "use client";
+import { BookmarkButton } from "@/components/bookmarks/bookmarks";
 
 import { Check, Eye, Flag, Loader2, MapPin, MessageSquare, Phone, Share2 } from "lucide-react";
 import { WhatsAppIcon } from "@/components/icons/social-icons";
@@ -220,6 +221,13 @@ export function ImmersiveActionRail({
           Share
         </span>
       </button>
+      <BookmarkButton
+        href={slide.href}
+        title={slide.title}
+        className={RAIL_LINK}
+        iconClass={CIRCLE + " " + RING}
+        labelClass="viewer-action-label"
+      />
       <ReportDialog
         targetId={slide.id}
         targetType={slide.targetType}

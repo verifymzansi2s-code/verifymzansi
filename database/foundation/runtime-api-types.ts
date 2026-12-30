@@ -777,7 +777,6 @@ export type FoundationRuntimeAuthenticatedDatabase = {
         Args: { p_case: string };
         Returns: Json;
       };
-      list_my_liked_posts: { Args: Record<never, never>; Returns: Json };
       get_my_enquiry_totals: { Args: Record<never, never>; Returns: Json };
       get_my_post_performance: { Args: Record<never, never>; Returns: Json };
       copy_my_post: { Args: { p_post: string; p_request: string }; Returns: Json };

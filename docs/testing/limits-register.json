@@ -2,25 +2,6 @@
   "about": "Every limit the system enforces, where it is enforced and the test that proves it. Checked by scripts/check-limits-register.mjs (CI job foundation-replay); see docs/testing/limits-register.md.",
   "limits": [
     {
-      "id": "LIM-F-list_my_liked_posts-1",
-      "title": "internal.list_my_liked_posts: latest 100 visible likes",
-      "value": "limit 100",
-      "category": "batch",
-      "enforcedAt": [
-        {
-          "file": "database/foundation/current/functions/internal/list_my_liked_posts.sql",
-          "symbol": "internal.list_my_liked_posts",
-          "contains": "limit 100"
-        }
-      ],
-      "tests": [
-        {
-          "kind": "behaviour",
-          "file": "scripts/test-foundation-member-activity.mjs"
-        }
-      ]
-    },
-    {
       "id": "LIM-APP-admin-social-sharing",
       "title": "Request body cap for /api/admin/social-sharing",
       "value": 1024,
