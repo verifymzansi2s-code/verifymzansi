@@ -853,9 +853,8 @@ describe("backup and alert scripts, run for real on sample inputs", () => {
     const prints = (rules: string[]) =>
       `columns\t4\tabc\nconstraints\t${rules.length}\t${md5(rules)}\n`;
     // The one rule Postgres prints differently, in both reviewed forms.
-    const [harmlessBefore, harmlessAfter] = ["before", "after"].map(
-      (side) => new RegExp(`^printed_${side}=.+\\n.+\\n(.+)$`, "m").exec(source)![1]!
-    ) as [string, string];
+    const harmlessBefore = /^printed_before=.+\n.+\n(.+)$/m.exec(source)![1]!;
+    const harmlessAfter = /^printed_after=.+\n.+\n(.+)$/m.exec(source)![1]!;
     const check = "posts:posts_price:CHECK ((price >= 0))";
     const key = "posts:posts_owner:FOREIGN KEY (owner) REFERENCES private.profiles(id)";
     const saved = [harmlessBefore, key, check];
