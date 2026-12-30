@@ -509,19 +509,25 @@ export async function moveWithheldVideos(service: FoundationServiceApi, environm
       : [privateBucket(environment), publicBucket(environment)];
     let done = false;
     try {
-      for (const key of keys)
-        await moveFile(key, from, to, withhold ? "private, no-store" : MEDIA_CACHE_CONTROL);
-      if (withhold) {
-        const unrecorded = job.light ? [] : [lightCopyKey(job.object_key)];
-        if (job.held) {
-          if ((await getR2ObjectSize(to, job.object_key)) === null)
-            await moveFile(job.object_key, from, to, "private, no-store");
-          else unrecorded.push(job.object_key);
+      try {
+        for (const key of keys)
+          await moveFile(key, from, to, withhold ? "private, no-store" : MEDIA_CACHE_CONTROL);
+        if (withhold) {
+          const unrecorded = job.light ? [] : [lightCopyKey(job.object_key)];
+          if (job.held) {
+            if ((await getR2ObjectSize(to, job.object_key)) === null)
+              await moveFile(job.object_key, from, to, "private, no-store");
+            else unrecorded.push(job.object_key);
+          }
+          if (unrecorded.length > 0 && (await deleteManyFromR2(from, unrecorded)).length > 0)
+            throw new Error("A public copy could not be deleted");
         }
-        if (unrecorded.length > 0 && (await deleteManyFromR2(from, unrecorded)).length > 0)
-          throw new Error("A public copy could not be deleted");
-        await purgeKeys([job.object_key, lightCopyKey(job.object_key)], environment, "takedown");
-      } else if (keys.length > 0) await purgeKeys(keys, environment, true);
+      } finally {
+        // Also after a failed step: a file already gone must not stay in the edge cache.
+        if (withhold)
+          await purgeKeys([job.object_key, lightCopyKey(job.object_key)], environment, "takedown");
+      }
+      if (!withhold && keys.length > 0) await purgeKeys(keys, environment, true);
       done = true;
     } catch {
       log.warn("Withheld video not moved; the next run tries again", { move: job.move });
