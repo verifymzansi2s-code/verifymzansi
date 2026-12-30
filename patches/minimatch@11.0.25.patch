@@ -8,11 +8,11 @@ index 0000000000000000000000000000000000000000..86d967e5ff25be2d8b40b08624786d47
 +export { minimatch as default } from "./index.js";
 diff --git a/dist/commonjs/compat.js b/dist/commonjs/compat.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..2140de7842308dde1ca0c8f0b687c502d2732d4b
+index 0000000000000000000000000000000000000000..9ddebd7e3ef743c0a05fb7b9e380b7702ac27ed8
 --- /dev/null
 +++ b/dist/commonjs/compat.js
 @@ -0,0 +1,2 @@
-+const core = require("./index.js");
++const core = require("./index.min.js");
 +module.exports = Object.assign(core.minimatch, core);
 diff --git a/dist/esm/compat.d.ts b/dist/esm/compat.d.ts
 new file mode 100644
@@ -24,36 +24,44 @@ index 0000000000000000000000000000000000000000..86d967e5ff25be2d8b40b08624786d47
 +export { minimatch as default } from "./index.js";
 diff --git a/dist/esm/compat.js b/dist/esm/compat.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..86d967e5ff25be2d8b40b08624786d4763c7d50b
+index 0000000000000000000000000000000000000000..6d4c9a3abe1a7280e8cabae4ceaff91aab39598c
 --- /dev/null
 +++ b/dist/esm/compat.js
 @@ -0,0 +1,2 @@
-+export * from "./index.js";
-+export { minimatch as default } from "./index.js";
++export * from "./index.min.js";
++export { minimatch as default } from "./index.min.js";
 diff --git a/package.json b/package.json
-index f3061da0eacbad8e5035dad55b2644c37ccdfd45..573d30a074323f1e48b673007d04a1b0dbeb37fc 100644
+index 46681efbf098105702642e8c8770cba0091d3867..429039ddec6726f8bf45d239549dc5c0417f6acd 100644
 --- a/package.json
 +++ b/package.json
-@@ -7,18 +7,18 @@
+@@ -7,8 +7,8 @@
      "type": "git",
      "url": "git+ssh://git@github.com/isaacs/minimatch.git"
    },
--  "main": "./dist/commonjs/index.js",
+-  "main": "./dist/commonjs/index.min.js",
 -  "types": "./dist/commonjs/index.d.ts",
 +  "main": "./dist/commonjs/compat.js",
 +  "types": "./dist/commonjs/compat.d.ts",
    "exports": {
      "./package.json": "./package.json",
+     "./raw": {
+@@ -26,17 +26,13 @@
+       }
+     },
      ".": {
+-      "module-sync": {
+-        "types": "./dist/esm/index.d.ts",
+-        "default": "./dist/esm/index.min.js"
+-      },
        "import": {
 -        "types": "./dist/esm/index.d.ts",
--        "default": "./dist/esm/index.js"
+-        "default": "./dist/esm/index.min.js"
 +        "types": "./dist/esm/compat.d.ts",
 +        "default": "./dist/esm/compat.js"
        },
        "require": {
 -        "types": "./dist/commonjs/index.d.ts",
--        "default": "./dist/commonjs/index.js"
+-        "default": "./dist/commonjs/index.min.js"
 +        "types": "./dist/commonjs/compat.d.ts",
 +        "default": "./dist/commonjs/compat.js"
        }
