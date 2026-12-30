@@ -62,7 +62,7 @@ test.describe("phone size", () => {
     );
     await expectKeyboardPanel(
       page,
-      page.getByRole("button", { name: /^Filters/ }),
+      page.getByRole("button", { name: /^Province and filters/ }),
       page.getByRole("dialog")
     );
   });
