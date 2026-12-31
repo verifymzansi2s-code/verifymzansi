@@ -11,15 +11,30 @@ const { mockUsePathname, auth } = vi.hoisted(() => ({
 
 vi.mock("next/navigation", () => ({ usePathname: mockUsePathname }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => auth }));
+vi.mock("@/components/immersive/immersive-viewer", () => ({
+  ImmersiveViewer: () => <p>Desktop viewer</p>,
+}));
 
 import { PrelaunchBanner } from "./prelaunch-banner";
+import { ImmersiveDetailGate } from "@/components/immersive/immersive-detail-gate";
 import { VIEWER_CHECK_EVENT } from "@/lib/engagement";
+import type { FeedSlide } from "@/lib/feed/types";
 import { OFFICIAL_SOCIAL_LINK_DEFAULTS } from "@/lib/official-social-links";
 
 /** Runs past the pop-up's opening delay (300 ms) without waiting in real time. */
 function passPopUpDelay() {
   act(() => {
     vi.advanceTimersByTime(1_000);
+  });
+}
+
+function pageIsLocked() {
+  return document.documentElement.style.overflow === "hidden";
+}
+
+function robotCheck(pending: boolean) {
+  act(() => {
+    window.dispatchEvent(new CustomEvent(VIEWER_CHECK_EVENT, { detail: { pending } }));
   });
 }
 
@@ -122,6 +137,79 @@ describe("PrelaunchBanner", () => {
     });
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
   });
+
+  it("holds the page still only while the pop-up is on screen", async () => {
+    const { unmount } = render(<PrelaunchBanner />);
+    expect(pageIsLocked()).toBe(false);
+    fireEvent.keyDown(await screen.findByRole("dialog"), { key: "Escape" });
+    expect(pageIsLocked()).toBe(false);
+
+    unmount();
+    window.sessionStorage.clear();
+    const second = render(<PrelaunchBanner />);
+    await screen.findByRole("dialog");
+    expect(pageIsLocked()).toBe(true);
+    robotCheck(true);
+    expect(pageIsLocked()).toBe(false);
+    robotCheck(false);
+    await screen.findByRole("dialog");
+    expect(pageIsLocked()).toBe(true);
+    second.unmount();
+    expect(pageIsLocked()).toBe(false);
+  });
+
+  it("lets the page scroll when the visitor signs in while the pop-up is open", async () => {
+    const { rerender } = render(<PrelaunchBanner />);
+    await screen.findByRole("dialog");
+    auth.isAuthenticated = true;
+    rerender(<PrelaunchBanner />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(pageIsLocked()).toBe(false);
+  });
+
+  it("lets the page scroll when the visitor moves to a page without the pop-up", async () => {
+    const { rerender } = render(<PrelaunchBanner />);
+    await screen.findByRole("dialog");
+    mockUsePathname.mockReturnValue("/login");
+    rerender(<PrelaunchBanner />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(pageIsLocked()).toBe(false);
+  });
+
+  it.each(["pop-up", "viewer"])(
+    "keeps the page behind the full-screen viewer still until both are gone (%s first)",
+    async (closesFirst) => {
+      const matchMedia = vi
+        .spyOn(window, "matchMedia")
+        .mockImplementation(
+          (media) =>
+            ({ matches: true, media, addEventListener() {}, removeEventListener() {} }) as never
+        );
+      try {
+        const slide = { id: "one", href: "/listing/one", title: "One" } as FeedSlide;
+        const page = (viewer: boolean) => (
+          <>
+            {viewer ? (
+              <ImmersiveDetailGate initialSlide={slide}>Classic</ImmersiveDetailGate>
+            ) : null}
+            <PrelaunchBanner />
+          </>
+        );
+        const { rerender } = render(page(true));
+        const dialog = await screen.findByRole("dialog");
+        const closePopUp = () => fireEvent.keyDown(dialog, { key: "Escape" });
+        const leaveViewer = () => rerender(page(false));
+        const [first, second] =
+          closesFirst === "pop-up" ? [closePopUp, leaveViewer] : [leaveViewer, closePopUp];
+        first();
+        expect(pageIsLocked()).toBe(true);
+        second();
+        expect(pageIsLocked()).toBe(false);
+      } finally {
+        matchMedia.mockRestore();
+      }
+    }
+  );
 
   it("invites visitors to follow the four official accounts, between Explore and Close", async () => {
     render(<PrelaunchBanner />);
