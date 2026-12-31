@@ -18487,7 +18487,7 @@
   "notLimits": [
     {
       "file": "database/foundation/current/functions/internal/claim_media_cleanup.sql",
-      "contains": "order by coalesce(m.cleanup_lease_until + least(m.cleanup_attempt, 24) * interval '1 hour', m.created_at),",
+      "contains": "order by coalesce(m.cleanup_lease_until + least(m.cleanup_attempt, 24) * interval '1 hour',",
       "reason": "the media clean-up's turn for files tried before (an hour later for every try, at most 24); the order of a service job, not a limit on members, and scripts/test-foundation-media-cleanup-retry-order.mjs checks it"
     },
     {

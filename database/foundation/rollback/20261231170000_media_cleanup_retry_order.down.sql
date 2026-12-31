@@ -2,20 +2,27 @@
 -- Not part of the replay. Run it only if that update must be undone, after the
 -- owner has decided so; prefer a forward fix. First go back to a website
 -- version that does not keep files in the queue when a cache clear fails:
--- without the update such files would be taken first on every run.
--- It refuses (55000) unless the function has the update's body, and restores
--- the earlier body byte for byte. No data changes.
+-- without the update such files would be taken first on every run. That earlier
+-- website also records waiting files as deleted when a clear fails, so first
+-- let the queue drain, or clear the whole media cache by hand.
+-- It refuses (55000) unless both functions have the update's bodies, and
+-- restores the earlier bodies byte for byte. No data changes.
 begin;
 set local lock_timeout='5s';
 
 do $$
-declare body text;
+declare r record; body text;
 begin
-  body:=(select md5(replace(p.prosrc,E'\r\n',E'\n')) from pg_proc p where p.oid=to_regprocedure('internal.claim_media_cleanup(integer)'));
-  if body is null or not body=any(array['726bd3440a33ac834466fce64b38fea1']) then
-    raise exception 'media cleanup retry order rollback precondition: internal.claim_media_cleanup(integer) is not the update''s body (%)',coalesce(body,'absent')
-      using errcode='55000';
-  end if;
+  for r in select * from (values
+      ('internal.claim_media_cleanup(integer)',array['af3d55b6b5aa55af12cdb9a616232567']),
+      ('internal.mark_media_deleted(uuid,uuid)',array['e0f02147f14d0abb23a1c5fc18ba5ea1'])
+    ) as e(signature,allowed) loop
+    body:=(select md5(replace(p.prosrc,E'\r\n',E'\n')) from pg_proc p where p.oid=to_regprocedure(r.signature));
+    if body is null or not body=any(r.allowed) then
+      raise exception 'media cleanup retry order rollback precondition: % is not the update''s body (%)',r.signature,coalesce(body,'absent')
+        using errcode='55000';
+    end if;
+  end loop;
 end$$;
 
 create or replace function internal.claim_media_cleanup(p_limit integer) returns jsonb
@@ -48,5 +55,20 @@ end;
 $function$;
 revoke all on function internal.claim_media_cleanup(integer) from public;
 grant execute on function internal.claim_media_cleanup(integer) to service_role;
+
+create or replace function internal.mark_media_deleted(p_object_id uuid, p_claim_token uuid) returns boolean
+language plpgsql security definer set search_path = pg_catalog as $function$
+begin
+  if p_claim_token is null then raise exception 'cleanup claim token required' using errcode='22023'; end if;
+  if exists(select 1 from private.media_objects where id=p_object_id and state='deleted' and cleanup_token=p_claim_token) then return true; end if;
+  update private.media_objects set state = 'deleted', deleted_at = statement_timestamp()
+  where id = p_object_id and state = 'cleanup_required' and cleanup_token=p_claim_token
+    and cleanup_lease_until>statement_timestamp();
+  if not found then raise exception 'object is not awaiting deletion' using errcode = '22023'; end if;
+  return true;
+end;
+$function$;
+revoke all on function internal.mark_media_deleted(uuid,uuid) from public;
+grant execute on function internal.mark_media_deleted(uuid,uuid) to service_role;
 
 commit;

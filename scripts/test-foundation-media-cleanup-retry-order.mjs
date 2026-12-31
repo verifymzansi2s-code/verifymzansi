@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Behaviour checks for 20261231170000_media_cleanup_retry_order.sql: a removed
 // file that keeps failing goes behind the others in the media clean-up, but is
-// never dropped.
+// never dropped, and a video removed while it is copied stays queued until the
+// copy's claim is over.
 //
 // Replays database/foundation (prelude, candidate.sql, every update before this
 // one) into the throwaway, network-less Postgres 17 container of the SQL lint
@@ -23,8 +24,15 @@ import {
 
 const UPDATE = "20261231170000_media_cleanup_retry_order.sql";
 const CLAIM = "internal.claim_media_cleanup(integer)";
-const REVIEWED = "dd45ba4c07c79461448f6663a5a16b1b";
-const UPDATED = "726bd3440a33ac834466fce64b38fea1";
+const MARK = "internal.mark_media_deleted(uuid,uuid)";
+const REVIEWED = {
+  [CLAIM]: "dd45ba4c07c79461448f6663a5a16b1b",
+  [MARK]: "c34a29cb6652b4242891a07056ed574c",
+};
+const UPDATED = {
+  [CLAIM]: "af3d55b6b5aa55af12cdb9a616232567",
+  [MARK]: "e0f02147f14d0abb23a1c5fc18ba5ea1",
+};
 const LABEL = "media cleanup retry order";
 const COUNTS = "removals waiting: \\d+; tried more than once: \\d+$";
 const NOT_APPLIED = new RegExp(`^${LABEL}: update not applied; ${COUNTS}`);
@@ -37,14 +45,14 @@ await runTwoAdminUpdateCheck(SETUP, async (run) => {
   const seller = world.verified("mcr-seller", admin);
 
   /**
-   * A removed file uploaded `age` ago. `tries` and `free` (how long ago its last
+   * A file removed `age` ago (uploaded `uploaded` ago). `tries` and `free` (how long ago its last
    * lease ended) describe one the clean-up took before and could not finish.
    */
-  const removed = (age, { tries = 0, free } = {}) =>
+  const removed = (age, { tries = 0, free, uploaded = age, kind = "image" } = {}) =>
     q(`insert into private.media_objects(owner_id,kind,object_key,declared_bytes,size_bytes,sha256,mime,
-        width,height,state,created_at,cleanup_attempt,cleanup_lease_until)
-      select '${seller.id}','image','media/'||gen_random_uuid(),2048,2048,repeat('a',64),'image/jpeg',800,600,
-        'cleanup_required',now()-interval '${age}',${tries},${free ? `now()-interval '${free}'` : "null"}
+        width,height,state,created_at,state_changed_at,cleanup_attempt,cleanup_lease_until)
+      select '${seller.id}','${kind}','media/'||gen_random_uuid(),2048,2048,repeat('a',64),'image/jpeg',800,600,
+        'cleanup_required',now()-interval '${uploaded}',now()-interval '${age}',${tries},${free ? `now()-interval '${free}'` : "null"}
       returning id;`)
       .split("\n")[0]
       .trim();
@@ -59,7 +67,8 @@ await runTwoAdminUpdateCheck(SETUP, async (run) => {
   };
 
   await check("before the update: files that keep failing are taken first again", () => {
-    assert.equal(functionBodyMd5(kit, CLAIM), REVIEWED);
+    for (const [signature, md5] of Object.entries(REVIEWED))
+      assert.equal(functionBodyMd5(kit, signature), md5, signature);
     clear();
     const stuck = [1, 2].map(() => removed("30 days", { tries: 5, free: "55 minutes" }));
     removed("2 days");
@@ -68,7 +77,7 @@ await runTwoAdminUpdateCheck(SETUP, async (run) => {
   });
   await checkPreflightBeforeApply(kit, database, check, {
     label: LABEL,
-    signatures: [CLAIM],
+    signatures: [CLAIM, MARK],
     notApplied: NOT_APPLIED,
     rows: 2,
   });
@@ -78,17 +87,26 @@ await runTwoAdminUpdateCheck(SETUP, async (run) => {
     notApplied: NOT_APPLIED,
   });
 
-  await check("the claim has the update's body and keeps its grants", () => {
-    assert.equal(functionBodyMd5(kit, CLAIM), UPDATED);
-    for (const role of ["anon", "authenticated"])
-      assert.equal(q(`select has_function_privilege('${role}','${CLAIM}','execute');`), "f", role);
-    assert.equal(q(`select has_function_privilege('service_role','${CLAIM}','execute');`), "t");
+  await check("both functions have the update's bodies and keep their grants", () => {
+    for (const [signature, md5] of Object.entries(UPDATED)) {
+      assert.equal(functionBodyMd5(kit, signature), md5, signature);
+      for (const role of ["anon", "authenticated"])
+        assert.equal(
+          q(`select has_function_privilege('${role}','${signature}','execute');`),
+          "f",
+          role
+        );
+      assert.equal(
+        q(`select has_function_privilege('service_role','${signature}','execute');`),
+        "t"
+      );
+    }
   });
 
-  await check("files never tried go first, the oldest upload first", () => {
+  await check("files go by the time they were removed, whatever their upload date", () => {
     clear();
     const stuck = removed("30 days", { tries: 1, free: "55 minutes" });
-    const newer = removed("1 hour");
+    const newer = removed("1 hour", { uploaded: "300 days" });
     const older = removed("2 days");
     assert.deepEqual(claimed(1), [older]);
     assert.deepEqual(claimed(1), [newer]);
@@ -119,9 +137,33 @@ await runTwoAdminUpdateCheck(SETUP, async (run) => {
   await check("a steady stream of new files cannot keep a tried one waiting for ever", () => {
     clear();
     const stuck = removed("30 days", { tries: 24, free: "25 hours" });
-    removed("30 minutes");
+    // Also when the new removals are of posts uploaded long ago.
+    for (let i = 0; i < 5; i++) removed("30 minutes", { uploaded: "300 days" });
     assert.deepEqual(claimed(1), [stuck]);
     clear();
+  });
+
+  await check("a video removed while it is copied stays queued until the copy's claim ends", () => {
+    clear();
+    const id = removed("1 minute", { kind: "video" });
+    const mark = (item) =>
+      q(service(`select api.mark_media_deleted('${id}','${item.claim_token}');`));
+    q(`update private.media_objects set copy_token=gen_random_uuid(),
+      copy_lease_until=now()+interval '20 minutes' where id='${id}';`);
+    const [first] = claim(5);
+    assert.equal(first.object_id, id);
+    assert.equal(mark(first), "f");
+    assert.equal(
+      q(`select state from private.media_objects where id='${id}';`),
+      "cleanup_required"
+    );
+    // The copier ended (or its 30 minutes are over): the next run finishes it.
+    q(`update private.media_objects set copy_lease_until=now()-interval '1 second',
+      cleanup_lease_until=now()-interval '1 second' where id='${id}';`);
+    const [second] = claim(5);
+    assert.equal(second.object_id, id);
+    assert.equal(mark(second), "t");
+    assert.equal(q(`select state from private.media_objects where id='${id}';`), "deleted");
   });
 
   await check("a running lease still keeps a file from being taken twice; tries count up", () => {

@@ -310,51 +310,29 @@ describe("finishVideoCopies", () => {
     expect(storage.deleteManyFromR2).not.toHaveBeenCalled();
   });
 
-  it("removed: deletes and purges the copies under the database's key", async () => {
-    expect(await finish("removed", "done").result).toBe("removed");
-    const copies = [`${key}.light.mp4`];
-    expect(storage.deleteManyFromR2).toHaveBeenCalledWith("verifymzansi-public", copies);
-    expect(edge.purge).toHaveBeenCalledWith(copies, expect.any(AbortSignal));
-  });
-
-  it.each(["done", "failed", "busy"] as const)(
-    "removed during a conversion job (%s): deletes the file at the video's address too",
-    async (outcome) => {
-      // The converted file may have been stored there even when a later step
-      // failed (its purge, say); the original is private.
-      expect(await finish("removed", outcome, { light: false, hd: true }).result).toBe("removed");
+  // `hd` is false for a kept upload, whose cleaned copy also goes to the
+  // video's own address; and a job that failed may have stored a file first.
+  it.each([
+    ["done", false],
+    ["done", true],
+    ["failed", true],
+    ["busy", false],
+  ] as const)(
+    "removed (%s, conversion: %s): deletes and purges the copies and the video's own address",
+    async (outcome, hd) => {
+      expect(await finish("removed", outcome, { light: false, hd }).result).toBe("removed");
       const keys = [`${key}.light.mp4`, key];
       expect(storage.deleteManyFromR2).toHaveBeenCalledWith("verifymzansi-public", keys);
       expect(edge.purge).toHaveBeenCalledWith(keys, expect.any(AbortSignal));
     }
   );
 
-  it("removed: sends a failed purge again, and raises an alert when all three fail", async () => {
-    vi.useFakeTimers();
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    const alerts = () =>
-      error.mock.calls.filter(([line]) => String(line).includes("ALERT a removed video"));
-    try {
-      edge.purge.mockClear();
-      edge.purge.mockRejectedValueOnce(new Error("refused"));
-      const second = finish("removed").result;
-      await vi.runAllTimersAsync();
-      expect(await second).toBe("removed");
-      expect(edge.purge).toHaveBeenCalledTimes(2);
-      expect(alerts()).toHaveLength(0);
-
-      edge.purge.mockClear();
-      for (let i = 0; i < 3; i++) edge.purge.mockRejectedValueOnce(new Error("refused"));
-      const none = finish("removed").result;
-      await vi.runAllTimersAsync();
-      expect(await none).toBe("removed");
-      expect(edge.purge).toHaveBeenCalledTimes(3);
-      expect(alerts()).toHaveLength(1);
-      expect(String(alerts()[0]![0])).toContain(key);
-    } finally {
-      error.mockClear();
-      vi.useRealTimers();
-    }
+  it("removed: still purges and ends when storage or the purge fails (media clean-up follows)", async () => {
+    storage.deleteManyFromR2.mockRejectedValueOnce(new Error("busy"));
+    edge.purge.mockClear();
+    edge.purge.mockRejectedValueOnce(new Error("refused"));
+    expect(await finish("removed").result).toBe("removed");
+    expect(edge.purge).toHaveBeenCalledOnce();
   });
 
   it.each(["failed", "gave_up"])(

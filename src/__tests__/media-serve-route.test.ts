@@ -549,6 +549,20 @@ describe("GET /api/media/serve/[...key]", () => {
       it("deletes the entry when another file took its place", async () => {
         expect(await readThenCheck(id, [file('"a"')], [{ ETag: '"b"' }])).toBe(0);
       });
+      it("deletes the entry when the answer named no version to compare", async () => {
+        const { ETag: _none, ...unnamed } = file("");
+        const store = new Map<string, Response>();
+        const cache = {
+          match: vi.fn(async () => undefined),
+          put: vi.fn(async (req: Request, res: Response) => void store.set(req.url, res)),
+          delete: vi.fn(async (req: Request) => store.delete(req.url)),
+        };
+        vi.stubGlobal("caches", { default: cache });
+        mockSend.mockResolvedValueOnce(unnamed);
+        await GET(createRequest(), { params: Promise.resolve({ key: ["media", id] }) });
+        await vi.waitFor(() => expect(cache.delete).toHaveBeenCalledOnce());
+        expect(store.size).toBe(0);
+      });
       it("deletes the entry when storage does not answer the check", async () => {
         expect(await readThenCheck(id, [file('"a"')], [new Error("timeout")])).toBe(0);
       });

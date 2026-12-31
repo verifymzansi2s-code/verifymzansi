@@ -152,7 +152,7 @@ const PURGE_OBJECT_LIMIT = Math.floor(PURGE_PREFIX_LIMIT / 4);
  * the claim). After that many failures, or one setup error, nothing of the
  * round is acknowledged: its rows stay in the queue and a later run clears
  * them, however long the fault lasts. They cannot hold up other removals: the
- * claim takes a row that was tried before after the ones that were not
+ * claim puts a row an hour later for every try
  * (20261231170000_media_cleanup_retry_order.sql).
  */
 const PURGE_ATTEMPTS = 3;
@@ -163,21 +163,22 @@ const PURGE_ATTEMPT_TIMEOUT_MS = 5_000;
 /** Time kept after the last purge request for the round's acknowledgements. */
 const PURGE_ACK_MARGIN_MS = 5_000;
 
-/** A refused purge request; `status` is null when no reply came. */
+/** A refused purge request, or one that cannot be sent ("not set up"). */
 class EdgePurgeError extends Error {
   override name = "EdgePurgeError";
-  constructor(readonly status: number | null) {
-    super(`Edge cache purge refused (HTTP ${status ?? "none"})`);
+  constructor(readonly status: number | "not set up") {
+    super(`Edge cache purge refused (HTTP ${status})`);
   }
 }
+type PurgeStatus = number | "not set up" | null;
 /** HTTP status of a failed purge; null for a network error or timeout. */
-function purgeStatus(error: unknown): number | null {
+function purgeStatus(error: unknown): PurgeStatus {
   const status = (error as { status?: unknown } | null)?.status;
-  return typeof status === "number" ? status : null;
+  return typeof status === "number" || status === "not set up" ? status : null;
 }
-/** The token or zone is wrong or revoked: retrying cannot help. */
-function purgeSetupError(status: number | null) {
-  return status === 400 || status === 401 || status === 403;
+/** The token or zone is missing, wrong or revoked: retrying cannot help. */
+function purgeSetupError(status: PurgeStatus) {
+  return status === "not set up" || status === 400 || status === 401 || status === 403;
 }
 
 function pause(ms: number, signal: AbortSignal) {
@@ -196,8 +197,8 @@ function pause(ms: number, signal: AbortSignal) {
  * The edge purge for the media host, or null until the owner has set the
  * Worker secret MEDIA_CACHE_PURGE_TOKEN (an API token with only Zone > Cache
  * Purge > Purge on verifymzansi.com) beside MEDIA_CACHE_ZONE_ID. Without it
- * the cleanup deletes and acknowledges as before and its run line says
- * `edgePurge: "off"`.
+ * the cleanup deletes and acknowledges without a purge and its run line says
+ * `edgePurge: "off"`, except on the live site (requiredEdgePurge).
  */
 export function cloudflareEdgePurge(env = process.env): EdgePurge | null {
   const token = env.MEDIA_CACHE_PURGE_TOKEN;
@@ -233,6 +234,21 @@ export function cloudflareEdgePurge(env = process.env): EdgePurge | null {
       );
       const body = (await response.json().catch(() => null)) as { success?: unknown } | null;
       if (!response.ok || body?.success !== true) throw new EdgePurgeError(response.status);
+    },
+  };
+}
+
+/**
+ * The clean-up's purge. The live site always has a media cache, so there a
+ * missing or wrong setting is a setup error like a refused token: the files
+ * stay queued and every run raises the alert until it is set again.
+ */
+function requiredEdgePurge(env = process.env): EdgePurge | null {
+  const purge = cloudflareEdgePurge(env);
+  if (purge || env.ENVIRONMENT !== "production") return purge;
+  return {
+    async purge() {
+      throw new EdgePurgeError("not set up");
     },
   };
 }
@@ -319,7 +335,7 @@ export async function runFoundationRetention(
     limits,
     budget,
     signal,
-    edgePurge: options.edgePurge === undefined ? cloudflareEdgePurge() : options.edgePurge,
+    edgePurge: options.edgePurge === undefined ? requiredEdgePurge() : options.edgePurge,
     leaseUsable: (leaseUntil) => Date.parse(leaseUntil) - now() >= limits.leaseMarginMs,
     elapsed: () => now() - started,
     pause: options.pause ?? pause,
@@ -543,7 +559,7 @@ async function cleanMedia({
     purged: 0,
     purgeFailed: false,
     /** HTTP status of the last failed purge; null when no reply came. */
-    purgeStatus: null as number | null,
+    purgeStatus: null as PurgeStatus,
     /** Deleted from storage but kept in the queue because the purge failed. */
     unpurged: 0,
   };
@@ -689,6 +705,8 @@ async function cleanMedia({
       if (purged) result.purged += deleted.length;
       else {
         result.purgeFailed = true;
+        // These rows are still waiting, however few were claimed.
+        result.drained = false;
         if (setupError || attempts === PURGE_ATTEMPTS)
           log.error(
             `ALERT edge purge failing (HTTP ${result.purgeStatus ?? "none"}); removed media waits in the queue until a purge succeeds`,

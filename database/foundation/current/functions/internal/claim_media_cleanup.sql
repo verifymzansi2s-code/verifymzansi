@@ -18,11 +18,11 @@ begin
              < statement_timestamp() - interval '24 hours'
            and not internal.media_object_in_use(m.id))
        or (m.state = 'cleanup_required' and coalesce(m.cleanup_lease_until,'-infinity'::timestamptz) <= statement_timestamp())
-    -- A removal never tried goes by its upload time. One tried before goes an hour
-    -- later for every try (at most 24), so files that keep failing cannot hold
-    -- up the others, and their turn still comes.
-    order by coalesce(m.cleanup_lease_until + least(m.cleanup_attempt, 24) * interval '1 hour', m.created_at),
-      m.created_at limit p_limit
+    -- By the time a file was let go. One tried before goes an hour after its last
+    -- claim for every try (at most 24), so files that keep failing cannot hold up
+    -- the others, and later removals cannot hold up its next turn.
+    order by coalesce(m.cleanup_lease_until + least(m.cleanup_attempt, 24) * interval '1 hour',
+        greatest(m.state_changed_at, m.unlinked_at)), m.created_at limit p_limit
     for update skip locked
   loop
     -- A separate statement sees links committed before this object lock was acquired.

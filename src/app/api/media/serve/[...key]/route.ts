@@ -698,6 +698,9 @@ function buildEdgeCacheRequest(request: NextRequest, key: string): Request {
   return new Request(`${origin}/api/media/serve/${key}`, { method: "GET" });
 }
 
+/** Longest wait for the check after a cache write, so time is left to delete the entry. */
+const RECHECK_TIMEOUT_MS = 5_000;
+
 /** The stored object's ETag ("" when storage names none), or null when it is not there. */
 async function storedEtag(key: string): Promise<string | null> {
   const r2 = await getR2Binding();
@@ -707,7 +710,8 @@ async function storedEtag(key: string): Promise<string | null> {
       new HeadObjectCommand({
         Bucket: process.env.R2_PUBLIC_BUCKET || "verifymzansi-public",
         Key: key,
-      })
+      }),
+      { abortSignal: AbortSignal.timeout(RECHECK_TIMEOUT_MS) }
     );
     return head.ETag ?? "";
   } catch (error) {
@@ -724,6 +728,8 @@ async function storedEtag(key: string): Promise<string | null> {
  * photo served in its place.
  */
 async function stillStored(key: string, servedEtag: string): Promise<boolean> {
+  // Nothing to compare with: not kept.
+  if (!servedEtag) return false;
   const current = await storedEtag(key);
   if (current !== null) return current === servedEtag;
   const original = originalKeyForVariant(key);

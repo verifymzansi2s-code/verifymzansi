@@ -49,9 +49,6 @@ const LIGHT_SHORT_SIDE = 540;
 /** A copy must last at least this share of its video (a size cap can cut one short). */
 const MIN_LENGTH_SHARE = 0.95;
 const PURGE_TIMEOUT_MS = 15_000;
-/** A removed video's purge: one request, and the waits before the next ones. */
-const REMOVED_PURGE_TIMEOUT_MS = 5_000;
-const REMOVED_PURGE_WAITS_MS = [1_000, 3_000];
 
 const claimedJob = z.strictObject({
   object_id: z.uuid(),
@@ -344,31 +341,22 @@ export async function storeVideoCover(
 }
 
 /**
- * A video removed while it was copied: deletes its copies and, for an `hd`
- * job, the file at its own address too (this job may have stored the
- * converted or cleaned file there); purges them (media
- * clean-up deletes the rest with the video). The claim is over by now, so no
- * later run comes back to this purge: a failed one is sent again here, and an
- * ALERT names the video when all three fail.
+ * A video removed while it was copied: deletes and purges its copies and the
+ * file at its own address (the job may have stored the converted or cleaned
+ * file there after media clean-up deleted it). This is the quick pass; it may
+ * fail. The database keeps the video in the clean-up queue until this claim
+ * is over (20261231170000_media_cleanup_retry_order.sql), so a later run
+ * deletes and purges whatever is left.
  */
-async function removeCopies(objectKey: string, converted: boolean, environment: NodeJS.ProcessEnv) {
-  const keys = [...videoCopyKeys(objectKey), ...(converted ? [objectKey] : [])];
-  await deleteManyFromR2(publicBucket(environment), keys);
-  const purge = cloudflareEdgePurge(environment);
-  if (!purge) return;
-  for (const wait of [0, ...REMOVED_PURGE_WAITS_MS]) {
-    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
-    try {
-      await purge.purge(keys, AbortSignal.timeout(REMOVED_PURGE_TIMEOUT_MS));
-      return;
-    } catch {
-      log.warn("Removed video's edge purge failed", { keys: keys.length });
-    }
+async function removeCopies(objectKey: string, environment: NodeJS.ProcessEnv) {
+  const keys = [...videoCopyKeys(objectKey), objectKey];
+  try {
+    const left = await deleteManyFromR2(publicBucket(environment), keys);
+    if (left.length > 0) throw new Error("Storage kept a file");
+  } catch {
+    log.warn("Removed video's files not all deleted; media clean-up deletes them");
   }
-  log.error("ALERT a removed video's cached copies were not cleared; see RUNBOOK", {
-    alert: "removed_video_not_purged",
-    objectKey,
-  });
+  await purgeKeys(keys, environment);
 }
 
 /**
@@ -379,7 +367,7 @@ async function removeCopies(objectKey: string, converted: boolean, environment: 
  * a kept upload, without the phone's metadata), so the database records no
  * separate converted file, and once recorded a held original is deleted from
  * the private bucket. When the video was removed
- * meanwhile, its copies (and, for a conversion, the file at its own address)
+ * meanwhile, its copies and the file at its own address
  * are deleted and purged by the key the database answers. A failed attempt
  * deletes nothing: a later one replaces what it stored, and media clean-up
  * deletes it with the video; recorded copies (of an earlier run) keep
@@ -421,7 +409,7 @@ export async function finishVideoCopies(
       log.warn("Converted video's original not deleted; media clean-up deletes it with the video");
     }
   }
-  if (result.status === "removed") await removeCopies(result.object_key, job.hd, environment);
+  if (result.status === "removed") await removeCopies(result.object_key, environment);
   return result.status;
 }
 

@@ -405,9 +405,9 @@ async function coverNeeded(env: Env, job: Job): Promise<boolean> {
  * whatever happened: done, busy (try later: the attempt is given back) or
  * failed (the video is tried again on a later run, at most 3 times; a later
  * attempt replaces what this one stored, and media clean-up deletes it with
- * the video). `hd` tells the app the job may have stored a file at the
- * video's own address, so a video removed meanwhile also loses that file,
- * even when a later step failed.
+ * the video). `hd` tells the app this was a conversion, whose private
+ * original goes once it is recorded. A video removed meanwhile always loses
+ * the file at its own address too.
  * The app logs the alert when a video gives up.
  */
 async function copyVideo(env: Env, copier: CopierStub, job: Job) {

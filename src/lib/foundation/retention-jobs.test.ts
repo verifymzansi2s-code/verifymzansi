@@ -790,6 +790,7 @@ describe("edge cache purge of removed media", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     delete process.env.MEDIA_CACHE_PURGE_TOKEN;
+    delete process.env.ENVIRONMENT;
     delete process.env.MEDIA_CACHE_ZONE_ID;
     delete process.env.NEXT_PUBLIC_MEDIA_URL;
   });
@@ -886,6 +887,22 @@ describe("edge cache purge of removed media", () => {
       world.objects.flatMap((o) => purged(o.key)),
       expect.any(AbortSignal)
     );
+  });
+
+  it.each([
+    ["the token is missing", {}],
+    ["the zone id is wrong", { MEDIA_CACHE_PURGE_TOKEN: "fixture", MEDIA_CACHE_ZONE_ID: "bad" }],
+  ])("on the live site keeps the deletions queued and alerts when %s", async (_what, env) => {
+    Object.assign(process.env, { ENVIRONMENT: "production", ...env });
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const world = createWorld({ media: 2 });
+    await expect(world.run()).rejects.toThrow("incomplete");
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(world.stored.size).toBe(0);
+    expect(world.objects.every((o) => o.state === "cleanup_required")).toBe(true);
+    expect(alerts()).toEqual([expect.stringContaining("edge purge failing (HTTP not set up)")]);
+    expect(logLine().line).toContain('"backlog":"remaining"');
   });
 
   it("one file storage cannot delete does not hold up the healthy ones", async () => {
