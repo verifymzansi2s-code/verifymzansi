@@ -212,7 +212,7 @@ jobs:
             exit 1
           fi
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           cache: "pnpm"
@@ -268,6 +268,14 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.STAGING_CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: pnpm exec wrangler deploy --config wrangler.offload.toml --env staging --tag "$DEPLOY_TARGET_SHA"
+      # Before the website: its RATE_LIMITER service binding names this Worker,
+      # and Cloudflare refuses a website whose bound Worker does not exist yet.
+      - name: Deploy staging Rate Limiter Worker
+        id: staging-limiter
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.STAGING_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm exec wrangler deploy --config wrangler.rate-limiter.toml --env staging --tag "$DEPLOY_TARGET_SHA" --secrets-file "$RUNNER_TEMP/staging-limiter-secrets.json"
       - name: Deploy staging website
         id: staging-website
         env:
@@ -277,12 +285,6 @@ jobs:
           pnpm exec opennextjs-cloudflare deploy --env staging
           --secrets-file "$RUNNER_TEMP/staging-worker-secrets.json"
           --tag "$DEPLOY_TARGET_SHA" --message verified-main-staging
-      - name: Deploy staging Rate Limiter Worker
-        id: staging-limiter
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.STAGING_CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: pnpm exec wrangler deploy --config wrangler.rate-limiter.toml --env staging --tag "$DEPLOY_TARGET_SHA" --secrets-file "$RUNNER_TEMP/staging-limiter-secrets.json"
       - name: Confirm the staging Worker serves this commit
         id: staging-version
         env:
@@ -384,6 +386,9 @@ jobs:
     # keys (ID evidence encryption, ID fingerprint, IP hashing) are not read
     # here at all; they live on the Worker in Cloudflare.
     environment: production
+    outputs:
+      # Empty when the check did not run (no healthy release).
+      video-readiness: ${{ steps.video-readiness.outcome }}
     env:
       NODE_ENV: production
       DEPLOY_TARGET_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
@@ -413,7 +418,7 @@ jobs:
             exit 1
           fi
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           cache: "pnpm"
@@ -627,7 +632,8 @@ jobs:
         run: >-
           pnpm exec opennextjs-cloudflare deploy --env production
           --secrets-file "$RUNNER_TEMP/cloudflare-candidate-secrets.json"
-          --tag "$DEPLOY_TARGET_SHA" --message verified-main-deployment
+          --tag "$DEPLOY_TARGET_SHA" --var "RELEASE:$DEPLOY_TARGET_SHA"
+          --message verified-main-deployment
 
       - name: Deploy Rate Limiter Worker
         id: deploy-limiter
@@ -804,7 +810,20 @@ jobs:
           secrets="$RUNNER_TEMP/cloudflare-video-copies-secrets.json"
           trap 'rm -f -- "$secrets"' EXIT
           node -e 'const k = process.env.VIDEO_COPIES_SECRET; require("node:fs").writeFileSync(process.argv[1], JSON.stringify({ VIDEO_COPIES_SECRET: k }), { mode: 0o600, flag: "wx" })' "$secrets"
-          pnpm exec wrangler deploy --config wrangler.video-copies.toml --tag "$DEPLOY_TARGET_SHA" --secrets-file "$secrets"
+          pnpm exec wrangler deploy --config wrangler.video-copies.toml --tag "$DEPLOY_TARGET_SHA" --var "RELEASE:$DEPLOY_TARGET_SHA" --secrets-file "$secrets"
+
+      # Video processing's own result, apart from the release's: the "Video
+      # readiness" job below fails on it. It is a step here because only this
+      # job may read the Cloudflare credentials.
+      - name: Check the video copies Worker's running version
+        id: video-readiness
+        if: ${{ !cancelled() && steps.health-check.outcome == 'success' }}
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          VIDEO_DEPLOY_OUTCOME: ${{ steps.deploy-video-copies.outcome }}
+        run: node scripts/check-video-readiness.mjs
 
       - name: Annotate video copies deploy failure
         if: ${{ !cancelled() && steps.deploy-video-copies.outcome == 'failure' }}
@@ -819,3 +838,25 @@ jobs:
           name: deploy-safety-gate-${{ github.run_id }}-${{ github.run_attempt }}
           path: tmp/safety-gate/**
           if-no-files-found: ignore
+
+  # The website's release and video processing are two results. This job turns
+  # the run red (and so raises the failure alert) when the release is live but
+  # its video copies Worker is not; it changes and rolls back nothing, and the
+  # "Main deployed" check reads the deploy job only.
+  video-readiness:
+    name: Video readiness
+    needs: deploy
+    if: ${{ !cancelled() && needs.deploy.outputs.video-readiness != '' && needs.deploy.outputs.video-readiness != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require this release's video copies Worker
+        env:
+          VIDEO_READINESS: ${{ needs.deploy.outputs.video-readiness }}
+        run: |
+          if [ "$VIDEO_READINESS" != "success" ]; then
+            echo "::error title=Video processing not ready::The website release is live, but the video copies Worker does not run this release. Do not start or widen a video pilot. See docs/RUNBOOK.md, Is video processing ready?"
+            exit 1
+          fi
+          echo "The video copies Worker runs this release. A pilot also needs one real video converted: docs/RUNBOOK.md, Is video processing ready?" | tee -a "$GITHUB_STEP_SUMMARY"

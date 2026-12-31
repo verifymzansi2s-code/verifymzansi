@@ -39,9 +39,15 @@ const SHOWROOM_LIMITS: Record<ShowroomSurface, number> = {
  * (or that reading it failed) for a minute per showroom and area, so the
  * database sees at most one fair-order read per showroom and area a minute.
  * So a logo or chosen frame the owner removes can still show for up to about
- * 75 s (a minute's memory of an answer that can take up to the 15 s read
- * timeout to come); accepted for a showroom. */
+ * 66 s (a minute's memory of an answer that can take up to FAIR_READ_MS to
+ * come); accepted for a showroom. */
 const CACHE_MS = 60_000;
+/** Longest waits for the fair order and then for the newest posts. A database
+ * that does not answer leaves the page's loading cards up for at most both
+ * together, not twice the 15 s every other read may take. Each allows many
+ * times a normal answer. */
+const FAIR_READ_MS = 6_000;
+const NEWEST_READ_MS = 4_000;
 /** At most this many remembered orders (4 showrooms x areas); the oldest goes first. */
 const CACHE_ENTRIES = 400;
 type CachedShowroomCard =
@@ -160,7 +166,7 @@ async function fairCards(
     `showroom:${key}`,
     async () => {
       try {
-        const api = foundationServerPublicApi();
+        const api = foundationServerPublicApi({ timeoutMs: FAIR_READ_MS });
         try {
           return await loadFoundationPresentedShowroom(api, request);
         } catch (error) {
@@ -204,7 +210,7 @@ export function resetShowroomCachesForTests() {
  * plain cards (preview pictures alone) stand in for that page. A failed
  * database read is not repeated. */
 async function newestFirst(surface: ShowroomSurface): Promise<CarouselItem[]> {
-  const api = foundationServerPublicApi();
+  const api = foundationServerPublicApi({ timeoutMs: NEWEST_READ_MS });
   const input = {
     limit: SHOWROOM_LIMITS[surface],
     ...(surface === "home" ? {} : { area: surface === "tourism" ? "tourism_events" : surface }),

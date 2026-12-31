@@ -1095,7 +1095,8 @@ release now records the exact versions first and restores all of them:
 update only adds pieces (AGENTS.md, "Database changes"), so the earlier code
 works with the database the failed release left behind ("database ahead"). The
 video copies Worker deploys after the health check and never fails a release, so
-it is not part of the automatic rollback; roll it back by hand if needed.
+it is not part of the automatic rollback; see
+[Rolling back the video copies job](#rolling-back-the-video-copies-job).
 
 After a rollback: revert the bad pull request on GitHub, and re-run Deploy only
 after the revert's CI on `main` is green. A run that timed out or lost its
@@ -1164,13 +1165,162 @@ commands in Git Bash, or use the PowerShell equivalents noted).
    | payment clean-up         | `pnpm exec wrangler deployments list --config wrangler.payment-cleanup.toml`   | `pnpm exec wrangler rollback <version-id> --config wrangler.payment-cleanup.toml --message "Manual rollback to <sha>"`   |
    | operations jobs          | `pnpm exec wrangler deployments list --config wrangler.ops-jobs.toml`          | `pnpm exec wrangler rollback <version-id> --config wrangler.ops-jobs.toml --message "Manual rollback to <sha>"`          |
    | offload                  | `pnpm exec wrangler deployments list --config wrangler.offload.toml --env=""`  | `pnpm exec wrangler rollback <version-id> --config wrangler.offload.toml --env="" --message "Manual rollback to <sha>"`  |
-   | video copies             | `pnpm exec wrangler deployments list --config wrangler.video-copies.toml`      | `pnpm exec wrangler rollback <version-id> --config wrangler.video-copies.toml --message "Manual rollback to <sha>"`      |
+
+   **The video copies Worker is not in this table's pattern:**
+   `wrangler rollback` returns only its code, not its schedule and not the
+   container's image. Use
+   [Rolling back the video copies job](#rolling-back-the-video-copies-job).
 
 6. **Confirm and clean up.** `deployments list` shows every target version;
    `/api/health` answers `ok`; the site monitor is green. Revert the bad pull
    request on GitHub. When the revert's CI on `main` is green, re-enable the
    Deploy workflow and run it by hand (Actions → Deploy → Run workflow) so
    production matches `main` again.
+
+### Is video processing ready?
+
+A release has **two results**. The website can be live and healthy while the
+video copies Worker's own deploy failed; that never rolls the website back. The
+second result shows in three places:
+
+- **The release**: the Deploy run's job "Video readiness" is red, and the
+  failure alert says "The website release is live and healthy, but video
+  processing is not ready". It checks that the Worker's deploy succeeded and
+  that this exact commit takes all its traffic
+  (`scripts/check-video-readiness.mjs`).
+- **The admin home**, card "Video processing" (needs no GitHub). The Worker
+  names its release every 5 minutes and with each finished video:
+
+  | It says       | Meaning                                                                                  |
+  | ------------- | ---------------------------------------------------------------------------------------- |
+  | Not running   | No call for 30 minutes: not deployed, no schedule, or a wrong secret                     |
+  | Not ready     | It runs another release, or another container program answered since the last conversion |
+  | Not tested    | The right release, but no video processed with it yet                                    |
+  | Partly tested | A video was processed, but none that had to be converted                                 |
+  | Working       | This release's Worker and container converted a real video, checked and recorded         |
+  | Not connected | The website cannot read its own release (a deploy without `--var RELEASE:`)              |
+
+- **One staff email a day for each problem** while it is "Not running" or "Not
+  ready", from an hour after the website's release (operations job). Another
+  container program within that hour is the earlier one finishing: the card says
+  so, without an email, until a video is converted.
+
+**Before a pilot, and after each release during one:**
+
+1. The Deploy run is green, "Video readiness" included.
+2. The card says "Not tested" or better within 10 minutes.
+3. Post one disposable video that must be converted (an iPhone MOV) from a test
+   account. The card says "Working" within about 15 minutes; play the video on a
+   phone, approve it, then remove the post.
+4. No video waits or failed (below), and backups are recent.
+
+Only then invite people. "Working" is about video processing; it does not
+approve the pilot. If any step fails, do not start or widen the pilot: new posts
+whose video must be converted would wait. To repair it, fix the cause named in
+the "Deploy Video Copies Worker" step's log and run Deploy again, or deploy only
+the Worker (step 2 under "Rolling back the video copies job"). The website stays
+as it is.
+
+### Videos waiting or failed
+
+The queue is checked every 5 minutes. A staff email (once a day), the log line
+`ALERT posted videos without copies` and, when set up, the outside "Video queue"
+check (Healthchecks.io) say that posted videos wait too long or gave up. The
+email tells apart: waiting; being processed; delayed (Cloudflare could not run
+the processor; tried again after 5 minutes); failed and waiting for another try
+(30 minutes, then 2 hours); given up after 3 tries. "Too long" is 15 minutes for
+a video its post waits for and an hour for any other, counted from when the
+video joined a post, so the first sign normally comes within about 20 minutes. A
+video whose processing broke off without an answer counts as "being processed"
+until its 30 minutes are over, so then it can take about 35.
+
+1. **Find the cause first.** Look in the `verifymzansi-video-copies` Worker logs
+   for `Video copy failed` and `ALERT video copies budget reached`. A used-up
+   budget needs no retry: the videos go on next month, or when the owner raises
+   it.
+2. **List the failed ones** (Supabase SQL editor; reads only, and needs the
+   owner's yes like any production SQL):
+
+   ```sql
+   select m.id, m.created_at, m.size_bytes, m.copy_given_back,
+     internal.video_is_held(m) as post_waits_for_it
+   from private.media_objects m
+   where m.kind = 'video' and m.state = 'ready' and m.copied_at is null
+     and m.copy_attempt >= 3 and m.withheld_at is null
+     and coalesce(m.copy_lease_until, '-infinity') <= now()
+     and exists (select 1 from private.post_media pm where pm.object_id = m.id)
+   order by m.created_at;
+   ```
+
+3. **Try one again:** `select api.requeue_video_copy('<id>');`. It answers
+   `{"requeued": true}` once; anything that did not fail, is withheld or is in
+   no post stays as it is. Check that the video plays, then do the next.
+4. `select api.requeue_video_copies();` retries every failed video at once and
+   makes older converted videos again. Use it only when the cause was general
+   and is fixed: it can use up much of the month's budget.
+
+**A taken-down video that stays public.** `ALERT edge purge is not set up` in
+the website's log means the secret `MEDIA_CACHE_PURGE_TOKEN` is missing: the
+file is gone from the public bucket, but Cloudflare's cache may still show it,
+so the takedown is not recorded as done and is tried again until the secret is
+back.
+
+### Rolling back the video copies job
+
+The job has four parts: the website (`verifymzansi`), the Worker
+`verifymzansi-video-copies` (code and schedule), its container image, and the
+database functions of the queue. Neither the automatic rollback nor
+`wrangler rollback` returns all of them, so deploy the Worker again from the
+last good commit: that brings back its code, schedule and image together. Do the
+steps in this order; stop after the first one that solves the problem.
+
+1. **Only pause it?** Cloudflare dashboard > Workers >
+   `verifymzansi-video-copies` > Settings > Trigger events: remove the schedule.
+   Uploads go on; videos that must be converted wait, and their posts cannot be
+   approved meanwhile. The outside checks report it, which is right.
+2. **Worker and container.** In a clean checkout of the last good commit, with
+   Docker Desktop running (`wrangler` builds the image) and `pnpm install` done:
+
+   ```bash
+   pnpm exec wrangler deploy --dry-run --config wrangler.video-copies.toml
+   pnpm exec wrangler deploy --config wrangler.video-copies.toml --containers-rollout=immediate --tag "$(git rev-parse HEAD)"
+   ```
+
+   The tag is the release the Worker names. The admin home says "Not ready"
+   while it differs from the website's: right after going back alone, and gone
+   with the next release.
+
+   The Worker's secrets stay. Then check `pnpm exec wrangler containers list`,
+   and under Trigger events that the schedule is that commit's.
+
+3. **Website**, when it must go back too: "Manual rollback" above. Either Worker
+   works with either website, so the order of steps 2 and 3 does not matter. An
+   earlier website does not know the queue check, so the "Video queue" outside
+   check reports a problem until the website is new again: pause that check.
+4. **Database: normally leave it.** Every earlier version works with the newer
+   functions. Undo `20261228015000_video_queue_order.sql` only when its
+   functions are the cause, with the owner's yes, using
+   `database/foundation/rollback/20261228015000_video_queue_order.down.sql`, and
+   **only after step 2** put back a Worker with the 5-minute schedule: with a
+   run every minute and the earlier functions, an outage uses up a video's 12
+   returns in 12 minutes. The website must be the earlier one by then as well;
+   the newer one cannot read the queue without the update.
+5. **Check.** One new video gets its copies within 10 minutes (Worker logs), and
+   no video is stuck (the query under "Videos waiting or failed").
+
+**A video in progress is safe at every step.** Replacing the Worker or the image
+stops its conversion. Nothing half-made is recorded: the claim ends by itself
+(at most 30 minutes; it uses one of the 3 tries), the video is taken again, and
+a late answer from the stopped run is refused. A claim made before a database
+step can be finished after it, in both directions. The month's counted container
+time is kept. A stopped conversion leaves its whole reservation counted (up to
+17 minutes, about $0.04), so the $20 budget errs on the safe side; never reset
+it.
+
+Rehearsed on 29 December 2026 without Cloudflare: both Worker versions on one
+shared count, each Worker with the other website's answers, the database steps
+with videos in progress (`scripts/test-foundation-video-queue-order.mjs`), and
+the trial build of both. Not rehearsed: a real Cloudflare deployment.
 
 ### Live sign-in settings check
 
@@ -1343,6 +1493,8 @@ Each encrypted archive holds:
   after the snapshot is not a false alarm.
 - `FINGERPRINT.tsv`: `database/foundation/fingerprint.sql` run read-only on
   production, comparable with `fingerprint.json` `productionCheck`.
+- `CONSTRAINTS.tsv`: every table rule (check, key, reference) in words, the
+  lines behind the fingerprint's `constraints` row.
 - `MANIFEST.txt`: dump start and end times, CLI and psql versions, the commit,
   any part that could not be captured (`problem:` lines) and the sha256 of every
   file. The queries are in `.github/backup/backup-manifest.sql`; the job log
@@ -1351,7 +1503,11 @@ Each encrypted archive holds:
 If the platform schemas, row counts or fingerprint cannot be captured (each is
 capped by a timeout: 5 minutes per platform dump, 7 minutes for the counts), or
 the plaintext cannot be shredded, the run still stores the main backup and then
-fails, so the failure alert fires.
+fails, so the failure alert fires. A backup with a missing part is stored under
+`incomplete/` instead of `database/`. Use one only when no complete backup is
+recent enough: `--accept-problems` (below) helps when every file is there and
+only a check failed; `restore.sh` refuses an archive that misses a file, and
+getting the rows out of that one needs an engineer.
 
 - **Credentials** (GitHub environment `backup`, deployment branch `main`):
   - `SUPABASE_BACKUP_DB_PASSWORD`: the database password (Supabase > Project
@@ -1374,16 +1530,38 @@ fails, so the failure alert fires.
 - **Failure alerts:** GitHub emails the owner when a scheduled run fails, and
   the Failure alert workflow opens an issue.
   `.github/workflows/backup-freshness.yml` runs every 6 hours and fails (opening
-  the same issue) when the newest object under `database/` in the bucket is 27
-  hours old or older (two runs in a row stored nothing; one missed run leaves at
-  most about 26.5 hours) or dated more than 5 minutes in the future, or when the
-  latest commit is 45 days old or older. It lists the bucket with the backup
+  the same issue) when the newest complete backup (`database/` in the bucket) is
+  27 hours old or older (two runs in a row stored nothing; one missed run leaves
+  at most about 26.5 hours) or dated more than 5 minutes in the future, or when
+  the latest commit is 45 days old or older. It lists the bucket with the backup
   job's credentials (above). GitHub pauses schedules in public repositories
   after 60 days without commits, the freshness check included; merge a change
   before then, or re-enable the workflows if that happens. A paused run sends no
   email, so the optional `HEARTBEAT_URL_DATABASE_BACKUP` heartbeat (see
   [Monitoring and Alerts](#monitoring-and-alerts)) is what catches backups that
   silently stop once schedules are paused.
+
+### Backup from a computer
+
+GitHub Actions makes the backups, checks that they are fresh and sends the
+failure alerts, so when GitHub is unavailable all three stop at once and only
+the optional heartbeat (see below) would say so. R2 deletes stored copies after
+35 days. Until GitHub works again, make the backup from a computer with Docker
+Desktop and Git, every day while members are posting:
+
+```bash
+node scripts/backup-database-from-computer.mjs <folder>
+```
+
+It asks for the database password (Supabase > Project Settings > Database), only
+reads the database, and runs the same dump commands, checks and row counts as
+the workflow. The rows are never written to disk unencrypted: the folder
+receives one `.tar.gz.gpg` file for the same private key. Copy each file to a
+second place, such as a USB stick kept elsewhere. It holds the same files as the
+workflow's archive, `restore.sh` included. **Delete every copy, the second place
+included, 35 days after it was made**: R2 does this by itself, a folder or USB
+stick does not, and the privacy page promises it. If the login is refused, see
+the next section. Restore it as below.
 
 ### Database login addresses
 
@@ -1408,46 +1586,233 @@ Owner steps:
    Supabase > Project Settings > Database > Network Restrictions shows only
    `192.0.2.1/32` and `2001:db8::1/128`.
 
+`pnpm database:access:check` says at any time whether the list is closed,
+limited or open to every address (read-only, `SUPABASE_ACCESS_TOKEN` in
+`.env.local`). Run it once a month and whenever the backup job is switched off:
+a job that does not run leaves the list as it was. To close the list without the
+job: Supabase > Project Settings > Database > Network Restrictions, only
+`192.0.2.1/32` and `2001:db8::1/128`. The website keeps working; a direct login
+(the backup from a computer) then needs that computer's address added first.
+
 Each run replaces the whole list. To sign in from a computer, add its address
 there for the time it is needed. When the token expires, runs fail until it is
 replaced; to go back to accepting every address, delete the secret and choose
 "Allow all access" in the same place.
 
+### Photo and video backup
+
+**Prepared, not running.** Supabase backs up the database; nobody backs up the
+photos and videos in R2. R2 keeps several copies against broken disks, but a
+file deleted by mistake, by a fault or with a stolen key is gone. The Worker
+`workers/media-backup.ts` (`wrangler.media-backup.toml`) keeps a second copy in
+a bucket the website cannot reach. No release deploys it, its bucket does not
+exist and `MEDIA_BACKUP_MODE` is `off`, until the owner decides to pay for the
+storage.
+
+What it does once on (every hour, one whole walk a day):
+
+- New and changed files from `media/` in both buckets are copied; a change is
+  seen by the file's content, not its date. ID photos and business documents
+  (`evidence/`) never are.
+- A file the website deleted moves to `removed/<day>/` and is deleted from the
+  backup 30 days later, so a mistake can be undone for 30 days.
+- A file whose content changed under the same name is copied again. The version
+  it replaces stays 30 days in `replaced/<day>/`. No restore brings it back by
+  itself, because it may be an upload from before its place was removed.
+- A run handles about 1,500 files (at most 2,500) or 10 minutes, then the next
+  one carries on: 30,000 files need about a day the first time.
+
+**Cost** (Cloudflare prices of December 2026, R2 Standard at US$0.0185 per GB a
+month; the 10 free GB are shared with the website's own files):
+
+| Photos and videos on the website | Extra a month for the backup |
+| -------------------------------- | ---------------------------- |
+| 5 GB                             | nothing (10 GB in total)     |
+| 50 GB                            | about US$1                   |
+| 100 GB                           | about US$2                   |
+| 500 GB                           | about US$9                   |
+
+Operations stay inside the free million writes a month up to about 900,000 new
+files. Files deleted in the last 30 days count as well.
+
+**Turning it on** (about 10 minutes; the owner's yes first, it is a paid use):
+
+1. `pnpm test:cloudflare:media-backup` passes.
+2. `pnpm exec wrangler r2 bucket create verifymzansi-media-backup --location weur`.
+   Do not connect a domain to it or allow its public address, and do not add it
+   to the website's R2 key. Then let Cloudflare itself delete what is over, so
+   the 35 days hold even while the Worker is off, restoring or broken:
+
+   ```bash
+   pnpm exec wrangler r2 bucket lifecycle add verifymzansi-media-backup removed removed/ --expire-days 32
+   pnpm exec wrangler r2 bucket lifecycle add verifymzansi-media-backup replaced replaced/ --expire-days 32
+   ```
+
+3. In `wrangler.media-backup.toml` set `MEDIA_BACKUP_MODE = "backup"`; in
+   `wrangler.toml` add `verifymzansi-media-backup` to `STORAGE_WATCH_BUCKETS`
+   (its size counts towards the 10 free GB and the storage emails). Add
+   `wrangler.media-backup.toml` to the deploy and rollback lists
+   (`.github/workflows/deploy.yml`, `scripts/release-rollback.mjs`) and the
+   Worker to `scripts/check-backend-alignment.ts`.
+4. The privacy page says how long database backups are kept; the same sentence
+   must then cover photos and videos ("up to 35 days"). Change it in the same
+   release.
+5. `pnpm exec wrangler deploy --config wrangler.media-backup.toml`, then create
+   a monitor (period 1 hour, grace 1 hour) and set `HEARTBEAT_URL_MEDIA_BACKUP`
+   with `wrangler secret put --config wrangler.media-backup.toml`. The first
+   ping comes when the first walk is complete.
+6. The next day: `state/progress.json` in the bucket shows a `complete` walk.
+   Then rehearse a restore with one test post that has a photo and a video:
+   delete its files from the website's bucket by hand, restore, open the post.
+
+The deletion clock starts when a walk finds a file gone, normally within a day.
+If the heartbeat email says the backup stands still, repair it within 3 days or
+empty the bucket (below): until a walk runs, deleted files stay in it.
+
+**Restoring.** This writes to the live buckets: the owner's yes first.
+
+1. Stop what deletes and moves files, so that nothing changes between the list
+   and the restore: Cloudflare dashboard > Workers > Settings > Trigger events,
+   remove the schedule of `verifymzansi-retention-cleanup` (deletions) and of
+   `verifymzansi-video-copies` (conversions and takedowns), then wait 15 minutes
+   for a run under way. If the database was lost too, restore that first.
+2. **Make the list of files that may come back.** The backup is up to a day
+   behind and cannot know what was deleted or taken down since; the database
+   can. Run this read-only query (the owner's yes, as for any SQL) with "No
+   limit" chosen, download the result as CSV and store it in the backup bucket
+   as `state/allowed.txt`:
+
+   ```sql
+   with on_hold as (
+     select hm.object_id from private.frontend_content_hold_media hm
+     join private.frontend_content_holds h on h.id = hm.hold_id
+     where h.released_at is null
+     union
+     select pm.object_id from private.frontend_content_holds h
+     join private.posts p on p.id = h.post_id or p.edit_of = h.post_id
+     join private.post_media pm on pm.post_id = p.id
+     where h.released_at is null
+   ), files as (
+     select case when m.withheld_at is not null or internal.video_is_held(m)
+       or (m.kind = 'video' and m.id in (select object_id from on_hold)
+         and not exists (select 1 from private.post_media pm
+           join private.public_eligible_posts e on e.id = pm.post_id
+           where pm.object_id = m.id))
+       then 'private ' else 'public ' end || m.object_key as line
+     from private.media_objects m
+     where m.state = 'ready'
+   )
+   select 'total ' || count(*) as line from files
+   union all
+   select line from files;
+   ```
+
+   Nothing outside the list comes back, and each file only into the bucket named
+   there: a taken-down video, also one whose takedown had not run yet, never
+   becomes public. The smaller and converted copies follow their original.
+   Without the list, or with one that was cut short, the restore refuses to
+   start. A new list starts it again, which is harmless.
+
+3. Set `MEDIA_BACKUP_MODE = "restore"` and deploy with
+   `pnpm exec wrangler deploy --config wrangler.media-backup.toml` from the
+   computer; do not commit it (the tests refuse it). While it restores, nothing
+   is copied or removed in the backup, except by hand. Do not leave it like this
+   for more than 3 days: what people delete meanwhile stays in the backup, and
+   the privacy page promises 35 days.
+4. It copies back every listed file the website no longer has, and never
+   replaces or deletes one. Files that a walk had already moved to `removed/`
+   come back only with `MEDIA_RESTORE_REMOVED_SINCE = "YYYY-MM-DD"`, the day of
+   the accident; of several versions the newest. A file replaced by a wrong one:
+   delete the wrong one from the website's bucket and copy the right one from
+   `replaced/` by hand.
+5. Ready when `state/restore.json` has a `finishedAt`. `restored` files came
+   back; `leftOut` files were missing but not on the list, which is right for
+   everything people deleted.
+6. Open a few posts, delete `state/restore.json` and `state/allowed.txt`, set
+   the mode back to `backup`, deploy, and put both schedules back.
+
+**Turning it off**: mode `off` and deploy, and in the same hour have the bucket
+emptied. This is not only about cost: with the Worker off, nothing takes out
+what people delete or what a deleted account leaves, and the privacy page
+promises 35 days.
+`pnpm exec wrangler r2 bucket lifecycle add verifymzansi-media-backup empty --expire-days 1`
+empties it within about two days. Then delete the bucket and move its name to
+`STORAGE_RETIRED_BUCKETS`.
+
 ### Restoring
 
-1. Download the newest `.tar.gz.gpg` from the R2 bucket (Cloudflare dashboard >
-   R2 > `verifymzansi-backups`).
-2. Import the private key once, then decrypt and unpack:
+Archives made since 29 December 2026 carry everything `restore.sh` needs. Run
+the reviewed `.github/backup/restore.sh` of this repository (a clean checkout of
+`main`), not the copy inside the archive: the archive cannot vouch for itself.
+Use the copy inside only when the repository is not reachable. It refuses an
+archive with a missing, altered or extra file and a project that already holds
+anything (a table, function, rule, account or migration), restores, and then
+proves the result.
+
+1. Take the newest `.tar.gz.gpg` from the R2 bucket (Cloudflare dashboard > R2 >
+   `verifymzansi-backups`) or from the folder or USB stick of a computer backup.
+2. Import the private key once, then decrypt, unpack and check it:
 
    ```bash
    gpg --import verifymzansi-database-backup-PRIVATE-key.asc
    gpg --output backup.tar.gz --decrypt verifymzansi-db-<timestamp>.tar.gz.gpg
-   tar -xzf backup.tar.gz
-   sha256sum -c MANIFEST.txt --ignore-missing
+   mkdir backup && tar -xzf backup.tar.gz -C backup
+   bash .github/backup/restore.sh backup --check
    ```
 
-3. Restore into an empty Supabase project, never on top of live data:
+3. Create a new, empty Supabase project in the same region with Postgres 17, and
+   leave the option for automatic row level security off: it adds a function to
+   `public`, and the backup brings its own. When it has finished starting,
+   restore into it, never on top of live data:
 
    ```bash
-   psql --single-transaction --variable ON_ERROR_STOP=1 \
-     --file roles.sql --file schema.sql \
-     --command 'SET session_replication_role = replica' \
-     --file data.sql --dbname "$TARGET_DB_URL"
+   read -rs PGPASSWORD && export PGPASSWORD
+   bash .github/backup/restore.sh backup "host=<db host> user=<db user> dbname=postgres sslmode=require"
    ```
 
-   The new project already has its own `realtime` and `supabase_migrations`
-   tables, so do not replay `platform-schema.sql` whole: run only its
-   `CREATE POLICY "owner_inbox_receive" ON "realtime"."messages"` statement
-   (after the foundation functions exist), and load `platform-data.sql` only if
-   the migration history should be carried over.
+   It needs bash and `psql` 17. On Windows without them, use Docker Desktop:
+   `docker run --rm -it -e PGPASSWORD -v "<folder>:/backup" -v "<repository>/.github/backup:/tools:ro" --entrypoint bash ghcr.io/supabase/postgres:17.11.0.004 /tools/restore.sh /backup "<connection>"`.
 
-4. Prove completeness: `select count(*)` on each table should equal the
-   `dump_rows` column of `ROW-COUNTS.tsv`, and
-   `database/foundation/fingerprint.sql`, run after
-   `set search_path to "$user", public;`, should return the rows in
-   `FINGERPRINT.tsv`.
+   The structure comes from `app-schema.sql` (the application's own schemas): a
+   project already has Supabase's Auth tables, which nobody else may change, so
+   replaying the whole `schema.sql` is refused there. `restore-after.sql` then
+   puts back what those dumps leave out: the sign-up triggers on `auth.users`
+   and `auth.mfa_factors`, the event trigger that refuses tables without row
+   level security, the owner inbox rule on `realtime.messages`, the closed
+   default rights of new tables and functions, and the migration history.
 
-5. Point the app at the restored project only after checking accounts, posts and
+4. Read the last line. `Restored and proven: <n> tables, <n> rows` means equal
+   row counts for every table in the dump, an equal structure fingerprint and
+   every rule above in force. It does not compare the contents of rows: step 6
+   does that by looking. After `STOPPED: the restore is not proven` do not use
+   the project; make another new one for the next try. The note about
+   `payment_refund_requests_send_state` is expected: Postgres prints that one
+   table rule with fewer brackets after a restore. Every other table rule must
+   be word for word the same as in the backup (`CONSTRAINTS.tsv`); one that is
+   not is printed and stops it. If a later update adds a rule that Postgres also
+   prints differently, add its two exact texts to `restore.sh` after reading
+   them. A backup job that recorded a problem is refused; `--accept-problems` as
+   a third argument restores what there is.
+
+5. Set what is not in a database, in the new project's dashboard: API > Exposed
+   schemas `api` only; Authentication: the before-user-created hook
+   (`internal.acceptance_signup_guard`), email sending, URLs and limits, then
+   `pnpm auth:settings:check` (`supabase/auth-settings.expected.json`). Then
+   change the app's Supabase address and keys. Everybody signs in again.
+
+Rehearsed on 29 December 2026 with local test data, between two complete local
+Supabase stacks: 214 tables with equal rows; a member signed in with the old
+password, read their own data and opened only their own live inbox; a new
+account got its profile; a visitor was refused. Not rehearsed: a hosted project,
+real data, and Supabase's own daily backup.
+
+**An older archive** has no `restore.sh` and no `app-schema.sql`. Its rows are
+complete, but its `schema.sql` restores only into a plain Postgres as superuser
+(rehearsed), not into a Supabase project, which refuses it. Using one for a new
+project needs an engineer, so make a new backup as soon as this version is in
+use.
+
+6. Point the app at the restored project only after checking accounts, posts and
    payments. Uploaded media and ID documents live in R2 and are not part of this
    backup.
 
@@ -1499,8 +1864,8 @@ here alerts anyone until the owner does those steps.
   delayed or paused, so this is a backstop rather than the main alert.
 - **Timed Workers** (`verifymzansi-ops-jobs` every 5 minutes,
   `verifymzansi-payment-cleanup` every 10 minutes,
-  `verifymzansi-retention-cleanup` hourly, `verifymzansi-video-copies` every 5
-  minutes): when the app cannot finish a run, the scheduled handler fails, so
+  `verifymzansi-retention-cleanup` hourly, `verifymzansi-video-copies` every
+  minute): when the app cannot finish a run, the scheduled handler fails, so
   Cloudflare records the run as failed in the Worker's logs instead of logging
   an error and reporting success. After a successful scheduled run each Worker
   pings its own optional heartbeat URL. Authenticated manual runs do not ping,
@@ -1508,19 +1873,24 @@ here alerts anyone until the owner does those steps.
   proves only that its schedule fires and the app answers its claim and finish
   calls. A run fails only when the app cannot claim or finish a video; a copier
   outage (the container does not start, FFmpeg is broken, the app cannot store a
-  copy) still ends the claim and still pings. Videos left waiting show only in
-  the hourly app log line `ALERT posted videos without copies`
-  (`alert: video_copies_behind`), which emails nobody: check the app Worker's
-  logs for it. The video copies Worker also keeps a monthly container budget
-  (about $20: each job's running time plus the 2 minutes the instance stays up,
-  at $0.000036 a second, counted in the copier's own storage). Once it is
-  reached no video is claimed until the next UTC month (uploads still work;
-  videos wait un-copied and converted ones wait in review) and the Worker's log
-  shows one `ALERT video copies budget reached` (`alert: video_copies_budget`)
-  that month. The budget is a constant in `workers/video-copies.ts`;
-  Cloudflare's own usage notification (Billing, Notifications) is the backstop.
-  A tooling test (`scripts/worker-heartbeat-guard.test.mjs`) fails when a
-  `wrangler*.toml` with cron triggers has a Worker that sends no heartbeat.
+  copy) still ends the claim and still pings. Videos left waiting (a held one
+  over 15 minutes, any other over an hour) or failed show in the app log line
+  `ALERT posted videos without copies` (`alert: video_copies_behind`, checked
+  every 5 minutes) and in one staff email a day; see
+  [Videos waiting or failed](#videos-waiting-or-failed). The video copies Worker
+  also keeps a monthly container budget (about $20: each conversion plus the 2
+  minutes the instance stays up after it, at $0.000036 a second, minutes shared
+  by two conversions counted once, kept in the copier's own storage). The
+  longest possible run (17 minutes) is counted before the container starts and
+  the unused part given back at the end, so a run cut off counts too much, never
+  too little. Once a whole video no longer fits, no video is claimed until the
+  next UTC month (uploads still work; videos wait un-copied and converted ones
+  wait in review) and the Worker's log shows one
+  `ALERT video copies budget reached` (`alert: video_copies_budget`) that month.
+  The budget is a constant in `workers/video-copies.ts`; Cloudflare's own usage
+  notification (Billing, Notifications) is the backstop. A tooling test
+  (`scripts/worker-heartbeat-guard.test.mjs`) fails when a `wrangler*.toml` with
+  cron triggers has a Worker that sends no heartbeat.
 - **Database backup** pings its optional heartbeat URL only after the encrypted
   backup is uploaded and its size checked.
 - A heartbeat is a plain HTTPS GET with no credentials and a short timeout. An
@@ -1711,10 +2081,26 @@ update `20261112080000_payment_problem_alerts.sql`; see
 `src/lib/monitoring/cost-alerts.ts` (owner decision Q6). One email to the
 support address, one `ALERT` log line and one Sentry warning:
 
+Every message names its own day or month (UTC). One that could not be delivered
+before that day or month ended is never sent afterwards as if it were current:
+it is marked `expired unsent` in KV (log line
+`ALERT cost alert email expired unsent`), and staff get one "late notice" that
+says which day or month it was about, unless the new day or month already raised
+the same warning.
+
 - **80 emails sent today** (Resend free plan: 100 a day). The count is the
   `x-resend-daily-quota` header Resend returns with every send on the free plan,
   so it is seen on the site's next send. No token is needed. On a paid Resend
-  plan the header is not sent and this alert stays silent.
+  plan the header is not sent and this alert stays silent. Account emails
+  (sign-up, new link, password) are not in this count: Supabase sends them
+  through Cloudflare.
+- **160 account emails sent today** (Cloudflare Email Sending: 200 a day,
+  `ACCOUNT_EMAILS_DAILY_LIMIT`), from Cloudflare's own count, checked once an
+  hour (`cost-alert/account-emails/YYYY-MM-DD`). Past 200 nobody new can confirm
+  an account until the next day (UTC): ask Cloudflare for a higher limit in
+  time, before a campaign.
+- **Many failures** (`cost-alert/failures/YYYY-MM-DD`): see "Failures people
+  meet" below.
 - **4,000 photo transformations this month** (5,000 are included, then US$0.50
   per 1,000), and once more at **20,000** (80% of the site's own monthly number,
   25,000: `IMAGES_MONTHLY_BUDGET` in `src/lib/monitoring/free-plan-limits.ts`).
@@ -1726,14 +2112,49 @@ support address, one `ALERT` log line and one Sentry warning:
   minutes. One alert a day (`cost-alert/sign-in-emails/YYYY-MM-DD`). Raise the
   number only within what the email provider allows in a day.
 
-Each alert fires once per day or month: remembered per server copy, in KV
-(`cost-alert/emails/YYYY-MM-DD`, `cost-alert/photos/YYYY-MM`,
-`cost-alert/photos-budget/YYYY-MM`, 40 days) and as the email's idempotency key.
-When one arrives: emails past 100 fail until the allowance resets (sign-in links
-and receipts included), so hold any bulk sending and consider the Resend Pro
-plan. At 25,000 photo transformations the small phone copies stop until the 1st
-(UTC): new photos still upload, load slower on phones, and each is still billed.
-Raise `IMAGES_MONTHLY_BUDGET` to go further.
+- **File storage passed 5, 7 or 9 GB** (Cloudflare R2: 10 GB are free, then
+  about US$0.0185 per GB a month from 15 March 2027, US$0.015 before). Measured
+  once a day by the operations job (`src/lib/monitoring/storage-watch.ts`) with
+  the analytics token of owner step 6, added up over every bucket of the
+  account. A total counts only when it is complete: a size of the last 30 hours
+  for the site's own two buckets, for those named in `STORAGE_WATCH_BUCKETS`
+  (`wrangler.toml`: the database backups) and for every other bucket ever seen.
+  A bucket that is really empty reports 0 and is complete; one that is missing
+  is not, however long it is missing. To retire one on purpose, add its name to
+  `STORAGE_RETIRED_BUCKETS` (`wrangler.toml`, separated by commas) and take it
+  out of `STORAGE_WATCH_BUCKETS`. Otherwise the last complete total stays, the
+  partial one is kept out of the forecast, and it asks again every hour; a part
+  that already passes a limit still sends that warning ("at least"). The email
+  carries a forecast from the last 30 days (`storage-watch/history` in KV) once
+  there are 7. If there is no complete total for 3 days, one email says so and
+  names the bucket. The admin home shows the last complete total and its day,
+  and says "Not up to date", since when and which bucket is missing. The size
+  says nothing about how new the backups are: that is checked apart from it
+  (`backup-freshness.yml` every 6 hours on GitHub, and outside GitHub the
+  "Database backup" heartbeat, owner step 2). Without the token nothing is
+  measured and it says "Not connected".
+- **80% of the month's video processing time was used**, and once more when no
+  new video starts any more (`cost-alert/video-budget-80/YYYY-MM`,
+  `cost-alert/video-budget-used/YYYY-MM`). The video copies Worker says so
+  itself, hourly: it stops when a whole new video no longer fits (from 553,515
+  of 555,555 seconds). Until then, 99% used is still open, and time only set
+  aside for a video being processed never sends the second email.
+
+Each alert is delivered once per day or month, and counts as sent only when the
+email provider accepted it: then it is remembered per server copy and in KV
+(`cost-alert/emails/YYYY-MM-DD` and so on, 40 days). Until then the exact email
+waits in KV (`cost-alert-pending/...`, 2 days) and the operations job, which
+runs every 5 minutes, sends it again after 5, 15 and 30 minutes, then 1, 2, 4, 6
+and 8 hours: 9 tries in about 22 hours, so a used-up daily allowance is
+outlasted. The email's idempotency key and unchanged text make the provider
+deliver it once even when several server copies send it or an answer was lost.
+The log line `ALERT cost alert email given up` means all 9 tries failed. When
+the Resend one arrives: receipts, notices and enquiry emails past 100 fail until
+the allowance resets (sign-up and password emails go through Cloudflare and
+still arrive), so hold any bulk sending and consider the Resend Pro plan. At
+25,000 photo transformations the small phone copies stop until the 1st (UTC):
+new photos still upload, load slower on phones, and each is still billed. Raise
+`IMAGES_MONTHLY_BUDGET` to go further.
 
 Photo uploads fail with `images_allowance_exhausted` only if Cloudflare refuses
 more transformations (error 9422), which happens past 5,000 when the Images plan
@@ -1741,6 +2162,40 @@ is not a paid one. ID photos and selfies of the site's own identity check use
 one transformation each and stop too: members are told that photos are paused
 (429, never sent again by the page). Then switch on Cloudflare Images Paid
 (https://developers.cloudflare.com/images/pricing/).
+
+### Failures people meet
+
+The admin home card of that name shows, for the last 24 hours and 7 days, how
+many uploads, enquiries, videos and account emails failed, of how many (emails:
+today, UTC, as Cloudflare counts them). For each kind, staff get one email a day
+when at least 5, and one in five or more, failed (`FAILURE_ALERT` in
+`src/lib/monitoring/free-plan-limits.ts`).
+
+- Uploads and enquiries: counted from the server's own answers (5xx is a
+  failure; a refusal, such as a wrong file or an old session, is counted apart
+  and never alerts). A busy server's "try again" is not counted, because the
+  phone does. A group of photos counts as failed when the server was the reason
+  for one of them. "No answer" comes from the phone: every try failed on the way
+  or met a busy server; without a connection it is sent once that returns.
+- Videos: counted in the browser from the moment one is asked to play
+  (`src/lib/media/video-start-watch.ts`): started within 3 seconds, later, not
+  after 15, or failed (also while still loading); and once if it stopped to load
+  again (only one that really started). A missing light copy is not a failure:
+  the video plays in HD.
+- Account emails: Cloudflare's own delivery record.
+- Files that could not be deleted are on the staff operations page (Deletions).
+
+Where: Cloudflare Workers Analytics Engine, dataset `verifymzansi_outcomes`
+(binding `OUTCOMES` in `wrangler.toml`; created by the first count, kept 3
+months; 10 million counts a month are included). A count is a name and a number,
+with nothing about the person, post, page or address. A browser can send wrong
+numbers, so use them to notice trouble, never to decide about somebody. Read
+with `CF_ANALYTICS_API_TOKEN`; without it the card says "Not connected".
+
+What to do: uploads or enquiries failing: Workers Logs, filter `5xx` on
+`/api/media/upload` or `/api/contact`. Videos: open the newest video posts on a
+phone, then "Is video processing ready?". Emails: Cloudflare dashboard, Email
+Sending, Activity log.
 
 ### Owner steps (not done in code)
 
@@ -1767,8 +2222,12 @@ one transformation each and stop too: members are told that photos are paused
    | Operations jobs   | `HEARTBEAT_URL_OPS_JOBS`          | Worker secret, `--config wrangler.ops-jobs.toml`          | 5 minutes   | 10 minutes |
    | Payment check     | `HEARTBEAT_URL_PAYMENT_CLEANUP`   | Worker secret, `--config wrangler.payment-cleanup.toml`   | 10 minutes  | 30 minutes |
    | Retention cleanup | `HEARTBEAT_URL_RETENTION_CLEANUP` | Worker secret, `--config wrangler.retention-cleanup.toml` | 1 hour      | 30 minutes |
-   | Video copies      | `HEARTBEAT_URL_VIDEO_COPIES`      | Worker secret, `--config wrangler.video-copies.toml`      | 5 minutes   | 20 minutes |
+   | Video copies      | `HEARTBEAT_URL_VIDEO_COPIES`      | Worker secret, `--config wrangler.video-copies.toml`      | 1 minute    | 20 minutes |
+   | Video queue       | `HEARTBEAT_URL_VIDEO_QUEUE`       | Worker secret, `--config wrangler.video-copies.toml`      | 5 minutes   | 15 minutes |
    | Database backup   | `HEARTBEAT_URL_DATABASE_BACKUP`   | GitHub repository secret                                  | twice a day | 6 hours    |
+
+   While GitHub does not run the workflows, neither the backup nor its freshness
+   check runs. Only the heartbeat then reports it, and only once it is set up.
 
    Set a Worker secret in the Cloudflare dashboard (Workers & Pages, the Worker,
    Settings, Variables and Secrets, type Secret) or with
@@ -1778,6 +2237,14 @@ one transformation each and stop too: members are told that photos are paused
    that are not in the deploy's secrets file. The Worker code that reads these
    must already be deployed; until a URL is set no heartbeat is sent, and a
    check that has never been pinged stays "new" and never alerts.
+
+   **Video copies and Video queue answer different questions.** The first says
+   the job runs; it stays healthy while every video fails. The second is sent
+   only after a check that found the queue healthy: no video late and none given
+   up in the last 24 hours. Healthchecks.io sends its own email, so it also
+   arrives when the site's email provider is down or its daily allowance is used
+   up. After one video gives up, this check reports "down" once and "up" a day
+   later.
 
 3. **Two alert contacts.** Add the second person's email to both services
    (Healthchecks.io: an Email integration with "down" and "up" ticked, which
@@ -1838,6 +2305,9 @@ replies to the other ("I have it") so the work is not done twice.
   means the cron trigger stopped: check the Worker's Triggers tab. For the
   backup, open the failed Database Backup run in GitHub Actions. The "up" email
   says when pings came back.
+- **Video queue missing (Healthchecks.io):** videos wait too long or gave up, or
+  the queue could not be read. Follow
+  [Videos waiting or failed](#videos-waiting-or-failed).
 - **Lost-email alert:** check the email provider's status page and sending
   limits, then the stuck emails on the staff operations page (or the read-only
   query under "Where lost emails stay"). Those emails are not retried

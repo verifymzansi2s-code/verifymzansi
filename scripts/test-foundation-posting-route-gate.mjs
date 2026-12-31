@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Behaviour checks for 20261227211500_posting_route_gate.sql: sending,
+// Behaviour checks for 20261231002500_posting_route_gate.sql: sending,
 // editing, approving and putting back a post, and the readiness answer, accept
 // an accepted ID review exactly as before, or a running approval on an open
 // posting route that covers the post.
@@ -27,7 +27,7 @@ import {
   runTwoAdminUpdateCheck,
 } from "./lib/foundation-staff-payment-world.mjs";
 
-const UPDATE = "20261227211500_posting_route_gate.sql";
+const UPDATE = "20261231002500_posting_route_gate.sql";
 const BASE = "20261226024500_posting_route_base.sql";
 const LABEL = "posting route gate";
 const KEY = "internal.posting_permission_key(uuid,uuid)";

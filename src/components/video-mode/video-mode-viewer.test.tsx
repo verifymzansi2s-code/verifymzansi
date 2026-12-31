@@ -29,8 +29,11 @@ beforeEach(() => {
   vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (this: Playable) {
     if (!this.__playing) {
       this.__playing = true;
-      // Browsers fire "play" after the call returns.
-      queueMicrotask(() => this.dispatchEvent(new Event("play")));
+      // Browsers fire "play" after the call returns, and "playing" once the picture moves.
+      queueMicrotask(() => {
+        this.dispatchEvent(new Event("play"));
+        this.dispatchEvent(new Event("playing"));
+      });
     }
     return Promise.resolve();
   });

@@ -206,6 +206,7 @@ const NO_BODY = new Set([
   "engagement/view",
   // The Performance page beacon: answers 204 to anything, the same way.
   "analytics/events",
+  "analytics/outcome",
 ]);
 /** Also checked with a body just past their small limit, at the end of this file. */
 const RECOVERY = ["auth/forgot-password", "foundation/auth/recovery/request"];

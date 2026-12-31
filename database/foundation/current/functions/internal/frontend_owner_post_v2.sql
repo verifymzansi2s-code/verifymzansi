@@ -8,7 +8,7 @@ CREATE OR REPLACE FUNCTION internal.frontend_owner_post_v2(p_post uuid, p_actor 
  SET search_path TO 'pg_catalog'
 AS $function$
   select internal.frontend_owner_post(p.id,p_actor)||jsonb_build_object('deletes_at',p.deletes_at)
-  from private.posts p where p.id=p_post and p.owner_id=p_actor;
+  from (select id,owner_id,deletes_at from private.posts where id=p_post offset 0) p where p.owner_id=p_actor;
 $function$;
 alter function internal.frontend_owner_post_v2(uuid,uuid) owner to postgres;
 revoke all on function internal.frontend_owner_post_v2(uuid,uuid) from public;

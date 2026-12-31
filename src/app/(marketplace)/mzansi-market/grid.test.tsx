@@ -71,6 +71,24 @@ describe("MzansiMarketGrid", () => {
     warnSpy.mockRestore();
   });
 
+  it("shows the first answer when a filter is chosen and taken back while it loads", async () => {
+    const base = useMarketplaceStoreMock();
+    const withCity = (city?: string) => ({ ...base, filters: { ...base.filters, city } });
+    let answer = (_: unknown) => {};
+    fetchMock.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const view = render(<MzansiMarketGrid />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+
+    useMarketplaceStoreMock.mockReturnValue(withCity("Durban"));
+    view.rerender(<MzansiMarketGrid />);
+    useMarketplaceStoreMock.mockReturnValue(withCity());
+    view.rerender(<MzansiMarketGrid />);
+    answer({ ok: true, status: 200, json: async () => ({ listings: [], sellers: [], total: 0 }) });
+
+    expect(await screen.findByText("No listings yet")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps the normal empty state when query succeeds with no rows", async () => {
     fetchMock.mockResolvedValue({
       ok: true,

@@ -234,6 +234,7 @@ describe("withSecurityHeaders", () => {
 
     expect(response.headers.get("Content-Security-Policy")).toContain("default-src 'self'");
     expect(response.headers.get("set-cookie")).toContain("vm_csrf=");
+    expect(response.headers.get("set-cookie")).toMatch(/HttpOnly/i);
   });
 
   it("applies security policy to redirects without CSRF bootstrap", () => {

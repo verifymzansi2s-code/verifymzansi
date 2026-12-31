@@ -97,9 +97,9 @@ preflight then reports the database ahead, and a forward fix is preferred.
   fails) and `pnpm db:foundation:lint` (plpgsql_check; no new errors, no more
   warnings than `../lint-baseline.json`). CI runs all four.
 
-## Posting routes: the posting check, 27 December 2026
+## Posting routes: the posting check, 31 December 2026
 
-`20261227211500_posting_route_gate.sql` is pending: it has NOT been applied to
+`20261231002500_posting_route_gate.sql` is pending: it has NOT been applied to
 staging or production (see the [applied register](#applied-register)). Every
 check that asks "may this account post?" now also accepts a running approval on
 an open posting route. Both routes stay off, so nobody's right to post changes.
@@ -125,17 +125,126 @@ changes.
 
 **Order:** after `20261226024500_posting_route_base.sql`; apply first, then
 merge. The website in use works with it unchanged. Read-only preflight:
-`../preflight/20261227211500_posting_route_gate.check.sql` ("update not applied"
+`../preflight/20261231002500_posting_route_gate.check.sql` ("update not applied"
 before, "already applied" after). The update refuses unless its four functions,
 `internal.current_verified_identity(uuid)` and
 `internal.posting_route_mode(text)` have the reviewed bodies, settings and
 grants; it may be run again, but never over a later body. It holds the four
 functions while it runs, so a change to one of them at the same moment stops one
 of the two with an error instead of being lost. Rollback:
-`../rollback/20261227211500_posting_route_gate.down.sql`, which refuses once an
+`../rollback/20261231002500_posting_route_gate.down.sql`, which refuses once an
 approval, a history entry or a setting other than `off` exists, or a later body
 is present. While this update is applied, the rollback of the base update
 refuses. Behaviour test: `scripts/test-foundation-posting-route-gate.mjs`.
+
+## Fuller access export; staff search log kept 2 years, 29 December 2026
+
+`20261229030000_privacy_export_and_lookup_retention.sql` is applied. It changes
+two functions; no table, argument or grant.
+
+- **Privacy export:** `internal.frontend_privacy_export_data` (full body) adds
+  `identity_checks`, `identity_submissions` (the names given, the consent and
+  whether the ID number is still kept, never the number), `business_checks`,
+  `business_check_messages` and `verified_companies`. Staff ids and phone
+  numbers, file keys, the partner's session, an automatic check's internal
+  reasons and visit or callback notes are never included. This closes the
+  follow-up left open by the identity check retention update.
+- **Retention:** `internal.retention_staff_records` deletes staff account
+  searches (`private.staff_account_lookups`) after 2 years, like the other staff
+  access logs, and reports them as `account_lookups`.
+- ORDER: any; the website accepts 42 or more datasets.
+- Preflight
+  `../preflight/20261229030000_privacy_export_and_lookup_retention.check.sql`,
+  rollback
+  `../rollback/20261229030000_privacy_export_and_lookup_retention.down.sql`,
+  checks
+  `node --import tsx scripts/test-foundation-privacy-export-complete.mjs`.
+
+## Video queue: held videos first, 28 December 2026
+
+`20261228015000_video_queue_order.sql` is applied (see the
+[applied register](#applied-register)). Four replaced bodies
+(`internal.claim_video_copy_jobs(integer)`,
+`internal.record_video_copies(uuid,uuid,boolean,boolean,text)`,
+`internal.video_copies_health()` and `internal.requeue_video_copies()`), three
+columns on `private.media_objects`, one index, two triggers and two new service
+commands (`api.video_copies_queue()`, `api.requeue_video_copy(uuid)`); no
+argument, result or grant of an existing command changes.
+
+- **Order.** Held videos first (their post cannot be approved until the video is
+  converted), then the others, the longest waiting first in each group. Until
+  now the newest went first, so an earlier video could wait as long as new ones
+  kept arriving.
+- **Turns.** While another video has waited an hour, it gets the turn after
+  three held ones in a row. Turns are counted when a video is taken
+  (`copy_claimed_at`, `copy_held_run`), so held videos that keep failing or
+  being given back use their turns too.
+- **Waiting time** starts when a video first joins a post, is queued again or
+  its post is restored (`copy_waiting_since`), not when its file was uploaded.
+  Earlier videos have no value and count from their upload.
+- **States.** `api.video_copies_queue()` tells waiting, active, delayed (the
+  copier could not run it), failed (waits for another try) and exhausted videos
+  apart, and counts the late ones: a held video after 15 minutes, any other
+  after an hour. A video that gives up keeps the moment it did.
+- **Busy copier.** A video given back waits 5 minutes before its next try. The
+  Worker of the same change runs every minute instead of every five; without the
+  wait an outage of the copier would use up a video's 12 returns in 12 minutes.
+- **Late answers.** An answer that arrives after a try's 30 minutes changes
+  nothing; only "the video is gone" is still told, so its files are deleted.
+
+Read-only preflight: `../preflight/20261228015000_video_queue_order.check.sql`
+("update not applied" before, "already applied" after). Rollback:
+`../rollback/20261228015000_video_queue_order.down.sql`, in the order of
+docs/RUNBOOK.md, "Rolling back the video copies job". Behaviour test:
+`scripts/test-foundation-video-queue-order.mjs`.
+
+## Public browse, text search, and showroom scaling, 28 December 2026
+
+- `20261228021000_public_browse_and_showroom_scaling.sql`: scales public search,
+  text search, and showroom reads at 12-month volume without denormalization or
+  staleness. Enforces payment-owner consistency at the database level
+  (`payments_id_owner_key` + `entitlements_payment_owner_fkey` with covering
+  index `entitlements_payment_owner_idx`), adds four narrow indexes
+  (`private.payments_not_complete_id_idx`,
+  `private.media_objects_ready_video_idx`,
+  `private.posts_live_non_event_elig_idx`, and
+  `private.post_media_purpose_position_post_idx`), adds
+  `private.browse_eligible_posts` (the posts of `private.public_eligible_posts`,
+  written for lists: three mutually exclusive `UNION ALL` branches with InitPlan
+  anti-filters and exact media-allowance pre-filtering; the original view stays
+  for the functions that ask about one post, and the suite compares the two),
+  adds private helper `internal.search_text_candidates(text[], text)` for GIN
+  document and trigram resolution in `internal.search_posts(jsonb)` while
+  narrowing its materialized `matches` CTE to avoid temp disk spills, and
+  switches `internal.showroom_feed(jsonb)` internal ordering to
+  `double precision` with single-queue top-N streaming for home and bounded
+  per-queue top-N sorting for area showrooms. Stops with a clear message if a
+  paid grant belongs to another account than its payment. It loads `pg_trgm`
+  first, because the hosted owner role may set that extension's limit on a
+  function only then (`.github/backup/restore.sh` does the same). Expand/replace
+  only; no API argument, result field, or execute grant changes. Apply-first;
+  the live website works unchanged before and after application. Building the
+  constraints and indexes briefly blocks writes to payments, grants, posts and
+  media: apply it at a quiet time. Read-only preflight:
+  `../preflight/20261228021000_public_browse_and_showroom_scaling.check.sql`.
+  Rollback:
+  `../rollback/20261228021000_public_browse_and_showroom_scaling.down.sql`.
+
+## Owner reads set-based slot resolution, 28 December 2026
+
+- `20261228020000_owner_reads_set_based_slots.sql`: speeds up owner dashboard
+  and post list reads (`internal.restored_owner_dashboard()`,
+  `internal.list_my_frontend_posts_v2`, `internal.list_my_frontend_posts`,
+  `internal.frontend_owner_post`, `internal.frontend_owner_post_v2`) by adding
+  `internal.owner_posts_shown_until(uuid, uuid[])` to resolve active slot
+  chains, B4 package renewals, and package takeovers once per owner request
+  instead of per row, rewriting `paid_plans` to avoid full active entitlement
+  scans, and tightening per-post media and presentation lookups. Expand/replace
+  only; no table, argument, result field, or grant changes. Apply-first; the
+  live website works unchanged before and after application. Read-only
+  preflight:
+  `../preflight/20261228020000_owner_reads_set_based_slots.check.sql`. Rollback:
+  `../rollback/20261228020000_owner_reads_set_based_slots.down.sql`.
 
 ## Posting routes: settings and records, switched off, 26 December 2026
 
@@ -11274,6 +11383,23 @@ Dates and times must be real (CI rejects, for example, `2026-02-30`).
   `update not applied`, after: `already applied`, all counts 0; production
   fingerprint read at 19:51 UTC (fingerprint.sql, read-only) matched the full
   replay (except the known schema grant difference)
-- `20261227211500_posting_route_gate.sql`: pending
+- `20261228015000_video_queue_order.sql`: applied 2026-12-30 11:47 UTC;
+  apply-first, owner-approved, before the pull request merged; whole file run
+  unchanged through the Supabase Management API; read-only preflight before:
+  `update not applied`, after: `already applied`
+- `20261228020000_owner_reads_set_based_slots.sql`: applied 2026-12-30 11:47
+  UTC; the same way; read-only preflight before: `update not applied`, after:
+  `already applied`
+- `20261228021000_public_browse_and_showroom_scaling.sql`: applied 2026-12-30
+  12:06 UTC; the same way; a first run at 11:48 UTC was refused (the owner role
+  may set a `pg_trgm` limit only once the extension is loaded) and rolled back
+  whole, then the file was corrected; read-only preflight before:
+  `update not applied`, after: `already applied`; nine public searches gave the
+  same results before and after
+- `20261229030000_privacy_export_and_lookup_retention.sql`: applied 2026-12-30
+  12:06 UTC; the same way; read-only preflight before: `update not applied`,
+  after: `already applied`; production then matched the full replay (except the
+  known schema grant difference)
+- `20261231002500_posting_route_gate.sql`: pending
 
 <!-- applied-register:end -->

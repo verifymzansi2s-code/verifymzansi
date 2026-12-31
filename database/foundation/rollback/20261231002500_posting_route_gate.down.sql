@@ -1,4 +1,4 @@
--- Reviewed rollback for updates/20261227211500_posting_route_gate.sql.
+-- Reviewed rollback for updates/20261231002500_posting_route_gate.sql.
 -- Not part of the replay. Run it only if that update must be undone, after the
 -- owner has decided so; prefer a forward fix. The website needs no change. It
 -- puts back the four earlier bodies, so only an accepted ID review allows

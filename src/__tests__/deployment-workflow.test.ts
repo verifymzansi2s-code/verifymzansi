@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { parse } from "yaml";
 import { parse as parseToml } from "smol-toml";
 import {
@@ -12,6 +12,7 @@ import {
   STAGING_WORKER_SECRETS,
 } from "../../scripts/prepare-staging-worker-secrets.mjs";
 import { deployedVersionProblem } from "../../scripts/check-staging-deployed-version.mjs";
+import { videoReadinessProblem } from "../../scripts/check-video-readiness.mjs";
 import { WORKERS } from "../../scripts/release-rollback.mjs";
 import {
   withPendingSecretBindings,
@@ -128,7 +129,12 @@ describe("production deployment wiring", () => {
   });
 
   it("records every production Worker before the first change and rolls all back on failure", () => {
-    expect(Object.keys(workflow.jobs)).toEqual(["staging-config", "deploy-staging", "deploy"]);
+    expect(Object.keys(workflow.jobs)).toEqual([
+      "staging-config",
+      "deploy-staging",
+      "deploy",
+      "video-readiness",
+    ]);
     const steps = workflow.jobs.deploy.steps as RollbackStep[];
     const at = (id: string) => steps.findIndex((step) => step.id === id);
     const record = at("record-versions");
@@ -160,7 +166,8 @@ describe("production deployment wiring", () => {
     expect(steps[videoCopies].if).toBe(
       "${{ !cancelled() && steps.health-check.outcome == 'success' }}"
     );
-    expect(steps[videoCopies + 1].if).toBe(
+    expect(steps[videoCopies + 1].id).toBe("video-readiness");
+    expect(steps[videoCopies + 2].if).toBe(
       "${{ !cancelled() && steps.deploy-video-copies.outcome == 'failure' }}"
     );
     steps.forEach((step, index) => {
@@ -176,6 +183,91 @@ describe("production deployment wiring", () => {
     // Adding a Worker without rollback cover (or dropping one) fails here.
     expect(deployedWorkers(steps.slice(0, health))).toEqual(listed("production"));
     expect(WORKERS.production).toHaveLength(7);
+  });
+
+  describe("video processing's own result", () => {
+    const sha = "a".repeat(40);
+    /** Cloudflare's answers: the live versions, each with its tag. */
+    const cloudflare = (...tags: string[]) =>
+      vi.fn(async ([what, , id]: string[]) =>
+        what === "deployments"
+          ? [
+              {
+                created_on: "2026-12-29T10:00:00Z",
+                versions: tags.map((_, at) => ({
+                  version_id: String(at),
+                  percentage: 100 / tags.length,
+                })),
+              },
+            ]
+          : { annotations: { "workers/tag": tags[Number(id)] } }
+      );
+    const problem = (deployed: string, ...tags: string[]) =>
+      videoReadinessProblem({ sha, deployed }, cloudflare(...tags));
+
+    it("is ready only when the deploy succeeded and this commit takes all traffic", async () => {
+      expect(await problem("success", sha)).toBeNull();
+      expect(await problem("failure", sha)).toContain("did not succeed (failure)");
+      expect(await problem("skipped", sha)).toContain("did not succeed (skipped)");
+      expect(await problem("success", "b".repeat(40))).toContain("b".repeat(40));
+      expect(await problem("success", sha, "b".repeat(40))).toContain("2 versions");
+      const secret = vi.fn().mockRejectedValue(new Error("synthetic-token"));
+      const unread = await videoReadinessProblem({ sha, deployed: "success" }, secret);
+      expect(unread).toContain("could not be read");
+      expect(unread).not.toContain("synthetic-token");
+      expect(await videoReadinessProblem({ sha: "main", deployed: "success" }, secret)).toContain(
+        "commit SHA"
+      );
+    });
+
+    it("fails the run after a good website release whose video Worker failed, and undoes nothing", () => {
+      const steps = workflow.jobs.deploy.steps as RollbackStep[];
+      const at = (id: string) => steps.findIndex((step) => step.id === id);
+      const check = steps[at("video-readiness")];
+      // The website's own job stays green, so nothing is rolled back.
+      expect(check["continue-on-error"]).toBe(true);
+      expect(check.run).toBe("node scripts/check-video-readiness.mjs");
+      expect((check as { env?: object }).env).toMatchObject({
+        VIDEO_DEPLOY_OUTCOME: "${{ steps.deploy-video-copies.outcome }}",
+      });
+      expect(at("video-readiness")).toBeGreaterThan(at("rollback"));
+      expect(workflow.jobs.deploy.outputs).toEqual({
+        "video-readiness": "${{ steps.video-readiness.outcome }}",
+      });
+      const job = workflow.jobs["video-readiness"];
+      expect(job.needs).toBe("deploy");
+      expect(job.if).toContain("!cancelled()");
+      expect(job.permissions).toEqual({});
+      expect(JSON.stringify(job)).not.toContain("secrets.");
+      const [gate] = job.steps;
+      expect(job.steps).toHaveLength(1);
+      const exits = (VIDEO_READINESS: string) =>
+        spawnSync("bash", ["-e", "-c", gate.run], {
+          env: { ...process.env, VIDEO_READINESS, GITHUB_STEP_SUMMARY: "/dev/null" },
+          encoding: "utf8",
+        });
+      for (const outcome of ["failure", "cancelled", ""]) expect(exits(outcome).status).toBe(1);
+      expect(exits("failure").stdout).toContain("Do not start or widen a video pilot");
+      expect(exits("success").status).toBe(0);
+      // The failure alert says which of the two failed.
+      const alert = readFileSync(".github/workflows/failure-alert.yml", "utf8");
+      expect(alert).toContain(`"${gate.name}"`);
+    });
+
+    it("both Workers can name the release they were deployed with", () => {
+      const binding = { binding: "VERSION" };
+      const website = parseToml(readFileSync("wrangler.toml", "utf8")) as {
+        env: { production: Record<string, unknown> };
+      };
+      const video = parseToml(readFileSync("wrangler.video-copies.toml", "utf8"));
+      expect(website.env.production.version_metadata).toEqual(binding);
+      expect(video.version_metadata).toEqual(binding);
+      const deploys = (workflow.jobs.deploy.steps as RollbackStep[]).filter((step) =>
+        ["deploy-website", "deploy-video-copies"].includes(step.id ?? "")
+      );
+      expect(deploys).toHaveLength(2);
+      for (const step of deploys) expect(step.run).toContain('--tag "$DEPLOY_TARGET_SHA"');
+    });
   });
 
   it("gives staging the same cover, and the one rehearsal fails only a manual staging run", () => {
@@ -219,12 +311,22 @@ describe("production deployment wiring", () => {
     expect(automatic).toContain("has not been run yet");
     const manual = runbook.slice(runbook.indexOf("### Manual rollback (all Workers)"));
     expect(manual).toContain("gh workflow disable deploy.yml");
-    for (const config of [
-      ...WORKERS.production.filter((worker) => worker.config !== "wrangler.toml"),
-      { config: "wrangler.video-copies.toml" },
-    ].map((worker) => worker.config))
+    for (const { config } of WORKERS.production.filter(
+      (worker) => worker.config !== "wrangler.toml"
+    ))
       expect(manual).toContain(`wrangler rollback <version-id> --config ${config}`);
     expect(manual).toContain("wrangler rollback <version-id> --env production");
+    // `wrangler rollback` returns neither the video copier's schedule nor its
+    // container image, so it has its own procedure: deployed again from the good
+    // commit, and the database only after that.
+    expect(manual).not.toContain(
+      "wrangler rollback <version-id> --config wrangler.video-copies.toml"
+    );
+    expect(manual).toContain("(#rolling-back-the-video-copies-job)");
+    const copies = manual.slice(manual.indexOf("### Rolling back the video copies job"));
+    const deploy = copies.indexOf("wrangler deploy --config wrangler.video-copies.toml");
+    expect(deploy).toBeGreaterThan(0);
+    expect(copies.indexOf("20261228015000_video_queue_order.down.sql")).toBeGreaterThan(deploy);
   });
   it("rechecks the live sign-in settings after the rollback step, read-only, with its own token", () => {
     type Step = { id?: string; name?: string; if?: string; run?: string; env?: object };
@@ -370,7 +472,13 @@ describe("manual deploys need green CI on main for the exact commit", () => {
 
 describe("staging before production (M0.15b)", () => {
   const workflow = parse(readFileSync(".github/workflows/deploy.yml", "utf8"));
-  type Step = { name?: string; run?: string; if?: string; env?: Record<string, string> };
+  type Step = {
+    id?: string;
+    name?: string;
+    run?: string;
+    if?: string;
+    env?: Record<string, string>;
+  };
   type Job = {
     if?: string;
     needs?: string[] | string;
@@ -412,6 +520,23 @@ describe("staging before production (M0.15b)", () => {
       expect(jobs["staging-config"].if).toContain(condition);
     expect(jobs["deploy-staging"].needs).toBe("staging-config");
     expect(jobs["deploy-staging"].if).toBe("needs.staging-config.outputs.configured == 'true'");
+  });
+
+  it("deploys every Worker the staging website binds to before the website", () => {
+    // Cloudflare refuses a service binding to a Worker that does not exist yet,
+    // so a first staging release fails in any other order.
+    const bound = (
+      parseToml(readFileSync("wrangler.toml", "utf8")) as unknown as {
+        env: { staging: { name: string; services: Array<{ service: string }> } };
+      }
+    ).env.staging;
+    const order = WORKERS.staging.map((worker) => worker.name);
+    const others = bound.services.map((item) => item.service).filter((name) => name !== bound.name);
+    expect(others.length).toBeGreaterThan(0);
+    for (const name of others) expect(order.slice(0, order.indexOf(bound.name))).toContain(name);
+    const ids = jobs["deploy-staging"].steps!.map((step) => step.id);
+    expect(ids.indexOf("staging-limiter")).toBeGreaterThan(ids.indexOf("staging-offload"));
+    expect(ids.indexOf("staging-website")).toBeGreaterThan(ids.indexOf("staging-limiter"));
   });
 
   it("skips, bypasses or fails staging on purpose, and probes the project first", () => {

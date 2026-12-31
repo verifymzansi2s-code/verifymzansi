@@ -164,6 +164,17 @@ id = "247144b6d9b1406093351378a57c62fa"
 binding = "IMAGES"
 
 # ────────────────────────────────────────────────────────────────────────────
+# Counts of uploads, enquiries and videos that work or fail
+# (src/lib/monitoring/outcome-counts.ts): a name and a number, nobody's data.
+# Created by the first count; kept 3 months. Included in Workers Paid: 10
+# million counts a month (then US$0.25 a million). Bindings are not inherited:
+# keep [[env.production.analytics_engine_datasets]] below in step. Staging has its own.
+# ────────────────────────────────────────────────────────────────────────────
+[[analytics_engine_datasets]]
+binding = "OUTCOMES"
+dataset = "verifymzansi_outcomes"
+
+# ────────────────────────────────────────────────────────────────────────────
 # Offload Worker (M9.9): CIPC PDF reading and link-preview cards run in
 # verifymzansi-offload (wrangler.offload.toml) so pdf.js and @vercel/og stay
 # out of this Worker (src/lib/offload/client.ts). Without it, PDF uploads and
@@ -302,6 +313,15 @@ id = "247144b6d9b1406093351378a57c62fa"
 [env.production.images]
 binding = "IMAGES"
 
+[[env.production.analytics_engine_datasets]]
+binding = "OUTCOMES"
+dataset = "verifymzansi_outcomes"
+
+# This release's commit (--tag), to compare with the video copies Worker's
+# (src/lib/monitoring/video-readiness.ts).
+[env.production.version_metadata]
+binding = "VERSION"
+
 [[env.production.services]]
 binding = "OFFLOAD"
 service = "verifymzansi-offload"
@@ -318,6 +338,11 @@ NEXT_PUBLIC_MEDIA_URL = "https://media.verifymzansi.com"
 R2_PUBLIC_URL = "https://media.verifymzansi.com"
 R2_PUBLIC_BUCKET = "verifymzansi-public"
 R2_PRIVATE_BUCKET = "verifymzansi-private"
+# Every other bucket this Cloudflare account pays for, separated by commas: the
+# storage total on the admin home counts only when each one has a recent size.
+# Retired on purpose? Take it out here and add it to STORAGE_RETIRED_BUCKETS
+# (docs/RUNBOOK.md, Free-plan cost alerts).
+STORAGE_WATCH_BUCKETS = "verifymzansi-backups"
 # The zone of the media hosts, for the edge cache purge (not a secret).
 MEDIA_CACHE_ZONE_ID = "05204c43f4378589a4cabecbe66917cc"
 CF_ACCOUNT_ID = "9a034ab53197c18579bdf721318373bc"
@@ -380,6 +405,11 @@ name = "verifymzansi-staging"
 routes = []
 workers_dev = true
 preview_urls = false
+
+# A dataset of its own: staging tests must never add to the live counts.
+[[env.staging.analytics_engine_datasets]]
+binding = "OUTCOMES"
+dataset = "verifymzansi_outcomes_staging"
 
 [env.staging.observability]
 enabled = true

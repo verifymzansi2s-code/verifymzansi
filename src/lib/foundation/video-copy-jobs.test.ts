@@ -10,8 +10,9 @@ const storage = vi.hoisted(() => ({
   copyR2Object: vi.fn(async (_from: string, _to: string, _file: string) => false),
   putR2Bytes: vi.fn(async () => undefined),
   getR2ObjectStream: vi.fn(async (_bucket: string, _key: string) => null as unknown),
+  getR2ObjectSize: vi.fn(async (_bucket: string, _key: string) => null as number | null),
   deleteFromR2: vi.fn(async () => undefined),
-  deleteManyFromR2: vi.fn(async () => []),
+  deleteManyFromR2: vi.fn(async (): Promise<string[]> => []),
 }));
 vi.mock("../services/storage", () => storage);
 const edge = vi.hoisted(() => ({ purge: vi.fn(async () => undefined), on: true }));
@@ -24,6 +25,9 @@ const cover = vi.hoisted(() => ({
   save: vi.fn(async () => undefined),
   size: { width: 1080, height: 608 } as { width: number; height: number } | null,
 }));
+const behind = vi.hoisted(() => vi.fn(async () => true));
+vi.mock("../monitoring/cost-alerts", () => ({ noteVideosBehind: behind }));
+vi.mock("../services/email", () => ({ sendStaffOperationsEmail: vi.fn() }));
 vi.mock("./media-upload", () => ({ storePhotoDisplayCopies: cover.copies }));
 vi.mock("../media/images-allowance", () => ({
   openImagesAllowance: async () => ({ save: cover.save }),
@@ -341,25 +345,51 @@ describe("finishVideoCopies", () => {
 });
 
 describe("checkVideoCopiesHealth", () => {
+  beforeEach(() => behind.mockClear());
+  const queue = (counts: Record<string, number>) => ({
+    late: 0,
+    waiting: 0,
+    active: 0,
+    delayed: 0,
+    failed: 0,
+    exhausted: 0,
+    exhausted_today: 0,
+    oldest_waiting_minutes: 0,
+    ...counts,
+  });
   const error = vi.spyOn(console, "error");
   beforeEach(() => error.mockImplementation(() => {}));
   const alerts = () =>
     error.mock.calls.map(([line]) => String(line)).filter((l) => /ALERT/.test(l));
 
-  it("alerts when posted videos wait over an hour or gave up", async () => {
-    const { api, rpc } = service({ video_copies_health: { data: { waiting: 2, gave_up: 1 } } });
-    expect(await checkVideoCopiesHealth(api)).toEqual({ waiting: 2, gave_up: 1 });
-    expect(rpc).toHaveBeenCalledWith("video_copies_health", {});
+  it("alerts and tells staff when posted videos wait too long or gave up", async () => {
+    const late = queue({ late: 2, exhausted: 1 });
+    const { api, rpc } = service({ video_copies_queue: { data: late } });
+    expect(await checkVideoCopiesHealth(api)).toEqual({ ...late, healthy: false });
+    expect(rpc).toHaveBeenCalledWith("video_copies_queue", {});
     expect(alerts()).toEqual([expect.stringContaining("ALERT posted videos without copies")]);
-    expect(alerts()[0]).toContain("select api.requeue_video_copies();");
+    expect(alerts()[0]).toContain("Videos waiting or failed");
+    expect(behind).toHaveBeenCalledWith(late, expect.any(Date), expect.any(Function));
   });
 
   it("stays quiet when nothing waits, and never fails the job", async () => {
-    const quiet = service({ video_copies_health: { data: { waiting: 0, gave_up: 0 } } });
-    expect(await checkVideoCopiesHealth(quiet.api)).toEqual({ waiting: 0, gave_up: 0 });
-    const broken = service({ video_copies_health: { data: null, error: { code: "42883" } } });
+    const quiet = service({ video_copies_queue: { data: queue({ waiting: 3 }) } });
+    expect(await checkVideoCopiesHealth(quiet.api)).toMatchObject({ waiting: 3, healthy: true });
+    const broken = service({ video_copies_queue: { data: null, error: { code: "42883" } } });
     expect(await checkVideoCopiesHealth(broken.api)).toBeNull();
     expect(alerts()).toEqual([]);
+    expect(behind).not.toHaveBeenCalled();
+  });
+
+  it("is unhealthy for a day after a video gave up, also when the email cannot be sent", async () => {
+    behind.mockRejectedValueOnce(new Error("no email"));
+    const today = service({
+      video_copies_queue: { data: queue({ exhausted: 1, exhausted_today: 1 }) },
+    });
+    expect(await checkVideoCopiesHealth(today.api)).toMatchObject({ healthy: false });
+    const old = service({ video_copies_queue: { data: queue({ exhausted: 1 }) } });
+    expect(await checkVideoCopiesHealth(old.api)).toMatchObject({ healthy: true });
+    expect(behind).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -431,15 +461,75 @@ describe("moveWithheldVideos", () => {
     expect(edge.purge).toHaveBeenCalledWith([light], expect.any(AbortSignal));
   });
 
-  it("a file already moved is skipped; a held video with no light copy only records", async () => {
-    files();
+  it("withholds what an unfinished attempt left public of a held video, keeping its original", async () => {
+    storage.getR2ObjectSize.mockResolvedValueOnce(1000);
     const { api, rpc } = moves([moveRow("withhold", { held: true, light: false })]);
     expect(await moveWithheldVideos(api, env)).toBe(1);
+    expect(storage.getR2ObjectSize).toHaveBeenCalledWith("priv", key);
     expect(storage.copyR2Object).not.toHaveBeenCalled();
-    expect(edge.purge).not.toHaveBeenCalled();
+    expect(storage.deleteManyFromR2).toHaveBeenCalledExactlyOnceWith("pub", [light, key]);
+    expect(edge.purge).toHaveBeenCalledWith([key, light], expect.any(AbortSignal));
     expect(rpc).toHaveBeenCalledWith(
       "record_withheld_video_move",
       expect.objectContaining({ p_moved: true })
+    );
+  });
+
+  it("a held video without its private original is moved, never deleted", async () => {
+    files(`pub/${key}`);
+    storage.getR2ObjectSize.mockResolvedValueOnce(null);
+    const { api } = moves([moveRow("withhold", { held: true, light: false })]);
+    expect(await moveWithheldVideos(api, env)).toBe(1);
+    expect(storage.copyR2Object).toHaveBeenCalledWith("pub", "priv", key, expect.anything());
+    expect(storage.deleteManyFromR2).toHaveBeenCalledExactlyOnceWith("pub", [light]);
+  });
+
+  it("is not recorded while storage could not confirm a deletion", async () => {
+    storage.getR2ObjectSize.mockResolvedValueOnce(1000);
+    storage.deleteManyFromR2.mockResolvedValueOnce([light]);
+    const { api, rpc } = moves([moveRow("withhold", { held: true, light: false })], "failed");
+    expect(await moveWithheldVideos(api, env)).toBe(0);
+    expect(rpc).toHaveBeenCalledWith(
+      "record_withheld_video_move",
+      expect.objectContaining({ p_moved: false })
+    );
+    expect(edge.purge).toHaveBeenCalledWith([key, light], expect.any(AbortSignal));
+  });
+
+  it("clears the edge cache of what already moved when a later file fails", async () => {
+    storage.copyR2Object
+      .mockImplementationOnce(async () => undefined as never)
+      .mockRejectedValueOnce(new Error("storage down"));
+    const { api, rpc } = moves([moveRow("withhold", { held: false, light: true })], "failed");
+    expect(await moveWithheldVideos(api, env)).toBe(0);
+    expect(storage.copyR2Object).toHaveBeenCalledTimes(2);
+    expect(edge.purge).toHaveBeenCalledWith([key, light], expect.any(AbortSignal));
+    expect(rpc).toHaveBeenCalledWith(
+      "record_withheld_video_move",
+      expect.objectContaining({ p_moved: false })
+    );
+  });
+
+  it("restoring a held video moves nothing: it waits for its conversion", async () => {
+    const { api } = moves([moveRow("restore", { held: true, light: false })], "restored");
+    expect(await moveWithheldVideos(api, env)).toBe(1);
+    expect(storage.copyR2Object).not.toHaveBeenCalled();
+    expect(storage.deleteManyFromR2).not.toHaveBeenCalled();
+  });
+
+  it("a takedown is not recorded on the live site while no purge is set up", async () => {
+    files(`pub/${key}`);
+    edge.on = false;
+    const live = { ...env, MEDIA_CACHE_ZONE_ID: "0".repeat(32) } as NodeJS.ProcessEnv;
+    const { api, rpc } = moves([moveRow("withhold")], "failed");
+    try {
+      expect(await moveWithheldVideos(api, live)).toBe(0);
+    } finally {
+      edge.on = true;
+    }
+    expect(rpc).toHaveBeenCalledWith(
+      "record_withheld_video_move",
+      expect.objectContaining({ p_moved: false })
     );
   });
 

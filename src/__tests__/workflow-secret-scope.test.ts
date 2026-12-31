@@ -219,8 +219,12 @@ const ALLOWED: Record<string, Allow> = {
         // After the release checks, never failing them (video plan, phase 3):
         // the video copies Worker gets only its own job credential.
         "deploy-video-copies": [...CLOUDFLARE, "VIDEO_COPIES_SECRET"],
+        // Reads which version of that Worker is live.
+        "video-readiness": CLOUDFLARE,
       },
     },
+    // Reads the deploy job's result only.
+    "video-readiness": { environment: null, steps: {} },
   },
   "cloudflare-candidate.yml": {
     upload: {

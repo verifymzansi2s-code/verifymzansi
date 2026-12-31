@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { CheckCircle2, CircleDashed, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -177,7 +177,21 @@ export function timeLeftLabel(seconds: number): string {
   return `About ${Math.round(seconds / 60)} min left`;
 }
 
+function subscribeToConnection(changed: () => void) {
+  window.addEventListener("online", changed);
+  window.addEventListener("offline", changed);
+  return () => {
+    window.removeEventListener("online", changed);
+    window.removeEventListener("offline", changed);
+  };
+}
+
 export function UploadProgressPanel({ slots, visible, progress }: UploadProgressPanelProps) {
+  const online = useSyncExternalStore(
+    subscribeToConnection,
+    () => navigator.onLine,
+    () => true
+  );
   if (!visible) return null;
 
   const activeSlots = slots.filter((s) => s.status !== "skipped");
@@ -264,6 +278,12 @@ export function UploadProgressPanel({ slots, visible, progress }: UploadProgress
           </div>
         );
       })}
+      {uploading && !online && (
+        // The upload waits a minute for the signal (post/_lib/server-media-upload.ts).
+        <p className="font-medium text-foreground">
+          No signal. The upload carries on when it returns.
+        </p>
+      )}
       {uploading && (
         <p className="text-xs text-muted-foreground">Keep this page open until it finishes.</p>
       )}

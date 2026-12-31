@@ -377,7 +377,15 @@ test.describe("Card video autoplay", () => {
       await preview.click();
       await expect.poll(() => video.evaluate((el: HTMLVideoElement) => el.paused)).toBe(false);
       expect(page.url()).toBe(url);
-      await card.getByRole("button", { name: "Pause video", exact: true }).click();
+      // The pressed card lifts by 2 px. While it moves, Playwright retries a click
+      // by scrolling the page, which takes the video off screen, where it pauses.
+      const pause = card.getByRole("button", { name: "Pause video", exact: true });
+      await expect(async () => {
+        const before = await pause.boundingBox();
+        await page.waitForTimeout(300);
+        expect(await pause.boundingBox()).toEqual(before);
+      }).toPass({ timeout: 10_000 });
+      await pause.click();
       await expect.poll(() => video.evaluate((el: HTMLVideoElement) => el.paused)).toBe(true);
 
       // One tap on the picture, away from the buttons, opens the post.

@@ -160,7 +160,8 @@ test.describe("staff record a cleared bank transfer", () => {
     await shot("4-waiting-for-confirmation");
     // The website route and the database refuse the recorder too.
     const refused = await page.evaluate(async (transferId) => {
-      const token = /(?:^|;\s*)vm_csrf=([^;]+)/.exec(document.cookie)?.[1] ?? "";
+      const token =
+        document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") ?? "";
       const response = await fetch("/api/admin/commercial", {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-csrf-token": token },

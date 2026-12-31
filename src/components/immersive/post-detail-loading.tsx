@@ -1,11 +1,6 @@
 import cloudflareImageLoader from "@/lib/image-loader";
 import { Skeleton } from "@/components/ui/skeleton";
 
-const PREVIEW_SIZES =
-  "(min-width: 1280px) min(calc(100dvh * 0.5625), calc(100vw - 844px)), min(calc(100dvh * 0.5625), calc(100vw - 592px))";
-const BLANK_PREVIEW_DATA_URI =
-  "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
-
 /**
  * Responsive detail loading shell shared across business, market listing, and
  * tourism/event detail routes. On desktop (>=1024px) it mirrors the full-screen
@@ -62,20 +57,18 @@ export function PostDetailLoading({
           <div className="flex items-center gap-3" aria-hidden={previewImage ? undefined : true}>
             {previewImage ? (
               <div className="relative h-[100dvh] w-[min(calc(100dvh*0.5625),calc(100vw-592px))] overflow-hidden bg-black xl:w-[min(calc(100dvh*0.5625),calc(100vw-844px))]">
-                <picture>
-                  <source
-                    media="(min-width: 1024px)"
-                    srcSet={`${cloudflareImageLoader({ src: previewImage, width: 800 })} 800w`}
-                    sizes={PREVIEW_SIZES}
-                  />
-                  <img
-                    src={BLANK_PREVIEW_DATA_URI}
-                    alt={previewTitle ?? ""}
-                    decoding="async"
-                    fetchPriority="high"
-                    className="absolute inset-0 h-full w-full object-contain"
-                  />
-                </picture>
+                {/* Lazy, so a phone never downloads it: this shell is display:none
+                    below 1024px, and browsers skip lazy images that are not
+                    shown. On a desktop it is on screen, so it loads at once. */}
+                {/* eslint-disable-next-line @next/next/no-img-element -- already the site's own resized copy */}
+                <img
+                  loading="lazy"
+                  src={cloudflareImageLoader({ src: previewImage, width: 800 })}
+                  alt={previewTitle ?? ""}
+                  decoding="async"
+                  fetchPriority="high"
+                  className="absolute inset-0 h-full w-full object-contain"
+                />
               </div>
             ) : (
               <Skeleton className="h-[100dvh] w-[min(calc(100dvh*0.5625),calc(100vw-592px))] rounded-none xl:w-[min(calc(100dvh*0.5625),calc(100vw-844px))]" />

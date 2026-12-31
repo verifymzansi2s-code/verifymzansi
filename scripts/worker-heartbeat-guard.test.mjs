@@ -12,6 +12,7 @@ const configs = files.filter((name) => /^wrangler(\..+)?\.toml$/.test(name));
 
 /** The timed Workers today; a new one must be added here and send a heartbeat. */
 const TIMED = [
+  "wrangler.media-backup.toml",
   "wrangler.ops-jobs.toml",
   "wrangler.payment-cleanup.toml",
   "wrangler.retention-cleanup.toml",
@@ -33,6 +34,15 @@ function heartbeatSecret(workerName) {
     .replace(/-/g, "_")
     .toUpperCase()}`;
 }
+
+// The run heartbeat stays healthy while videos fail, so the video job has a
+// second one that follows the queue itself.
+test("the video job also reports a healthy queue", () => {
+  assert.match(
+    readFileSync("workers/video-copies.ts", "utf8"),
+    /checkHealth\([^;]*\) && !manual\)\s*await sendHeartbeat\("video-queue", env\.HEARTBEAT_URL_VIDEO_QUEUE\);/
+  );
+});
 
 const withoutComments = (source) =>
   source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");

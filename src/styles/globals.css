@@ -10,6 +10,15 @@
    3. Responsive Breakpoint Scale — mobile-first 5-breakpoint grid
    ══════════════════════════════════════════════════════════════ */
 
+/* The width of the hidden scrollbar, which the scroll lock (react-remove-scroll)
+   sets on <body> whenever a sheet, dialog or menu opens. Nothing here reads it;
+   not inheriting it spares restyling every element of the page. */
+@property --removed-body-scroll-bar-size {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 @layer base {
   /* ── Light Theme (default) ───────────────────────────────── */
   :root {
@@ -250,6 +259,15 @@
       overflow-x: clip !important;
       overflow-y: visible !important;
     }
+
+    /* Radix also sets pointer-events: none on <body> while a sheet is open.
+       Every element inherits it, so opening and closing restyled the whole
+       page (about 100 ms each on a slow phone). The sheet's backdrop covers
+       the screen and catches those taps already. Menus and selects have no
+       backdrop and keep Radix's rule. */
+    body:has(> [data-sheet-backdrop]) {
+      pointer-events: auto !important;
+    }
   }
 
   /* The Mzansi ground: an Ndebele-inspired lattice behind every page.
@@ -382,13 +400,17 @@
 
 /* ══ Desktop post viewer: cover the classic page until the viewer takes over ══
    Only applies when scripts can run. If the viewer never starts (blocked or
-   failed download), the classic page shows after three seconds. */
+   failed download), the classic page shows after three seconds. The height is
+   the one the viewer keeps (immersive-detail-gate.tsx): the footer behind it
+   then never moves, which would count as a jump of the page. */
 @keyframes immersive-pending-reveal {
   from {
     visibility: hidden;
+    min-height: 200vh;
   }
   to {
     visibility: visible;
+    min-height: 0;
   }
 }
 

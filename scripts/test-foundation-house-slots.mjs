@@ -83,6 +83,9 @@ const EXPORT_LATER = [
   // social_share_history, social_share_history_summary and intro_trial_requests
   // datasets)
   "62832fe512f55752bcf3528f0ca06f88",
+  // 20261229030000_privacy_export_and_lookup_retention.sql (the rest of a
+  // member's own data)
+  "d4de40977f9756e0befdd066e42b448a",
 ];
 /** The grant after later reviewed updates. */
 const GRANT_LATER = [

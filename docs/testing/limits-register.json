@@ -739,6 +739,44 @@
       ]
     },
     {
+      "id": "LIM-APP-analytics-outcome-body",
+      "title": "Browsers' failure counts (/api/analytics/outcome): body at most 1 KB",
+      "value": 1024,
+      "unit": "bytes",
+      "category": "size",
+      "enforcedAt": [
+        {
+          "file": "src/app/api/analytics/outcome/route.ts",
+          "contains": "const MAX_BODY_BYTES = 1024;"
+        }
+      ],
+      "tests": [
+        {
+          "kind": "behaviour",
+          "file": "src/__tests__/limits/route-body-limits.test.ts"
+        }
+      ]
+    },
+    {
+      "id": "LIM-APP-analytics-outcome-rate",
+      "title": "Browsers' failure counts: at most 30 messages a minute per address in each server copy",
+      "value": 30,
+      "unit": "requests",
+      "category": "rate",
+      "enforcedAt": [
+        {
+          "file": "src/app/api/analytics/outcome/route.ts",
+          "contains": "const PER_ADDRESS_LIMIT = 30;"
+        }
+      ],
+      "tests": [
+        {
+          "kind": "behaviour",
+          "file": "src/app/api/analytics/outcome/route.test.ts"
+        }
+      ]
+    },
+    {
       "id": "LIM-APP-csp-report-body",
       "title": "Browser security reports (/api/csp-report): body at most 10 KB",
       "value": 10240,
@@ -6730,7 +6768,7 @@
         {
           "file": "database/foundation/current/functions/internal/restored_owner_dashboard.sql",
           "symbol": "internal.restored_owner_dashboard",
-          "contains": "order by content_updated_at desc,id desc limit 10) post),'[]'::jsonb),"
+          "contains": "order by content_updated_at desc,id desc limit 10) post"
         }
       ],
       "tests": [
@@ -13010,7 +13048,7 @@
         {
           "file": "database/foundation/current/functions/internal/showroom_feed.sql",
           "symbol": "internal.showroom_feed",
-          "contains": "cross join lateral (select least(coalesce(s.n, 0), 3 * f.share) as n) seen"
+          "contains": "cross join lateral (select least(coalesce(s.n, 0)::double precision, 3.0::double precision * f.share) as n) seen"
         }
       ],
       "tests": [
@@ -13029,7 +13067,7 @@
         {
           "file": "database/foundation/current/functions/internal/showroom_feed.sql",
           "symbol": "internal.showroom_feed",
-          "contains": "case when v_province is null or seen.n > 2 * f.share then 3"
+          "contains": "case when seen.n > 2.0::double precision * f.share then 3"
         }
       ],
       "tests": [
@@ -13048,7 +13086,7 @@
         {
           "file": "database/foundation/current/functions/internal/showroom_feed.sql",
           "symbol": "internal.showroom_feed",
-          "contains": "+ least(0.15, 0.75 * (coalesce(t.likes, 0) + 1)::numeric / (coalesce(t.views, 0) + 20)))"
+          "contains": "+ least(0.15::double precision, 0.75::double precision * (coalesce(t.likes, 0) + 1)::double precision / (coalesce(t.views, 0) + 20)::double precision))"
         }
       ],
       "tests": [
@@ -18469,7 +18507,7 @@
     },
     {
       "file": "database/foundation/current/functions/internal/record_video_copies.sql",
-      "contains": "copy_lease_until = case when later or copy_attempt >= 3 then null",
+      "contains": "when copy_attempt >= 3 then statement_timestamp()",
       "reason": "the retry cap of the video copies job (a video is tried at most 3 times); a cost guard on a service job, not a limit on members: no wait is set after the last try"
     },
     {
@@ -18491,6 +18529,21 @@
       "file": "database/foundation/current/functions/internal/requeue_video_copies.sql",
       "contains": "m.copy_attempt >= 3",
       "reason": "the retry cap of the video copies job (a video is tried at most 3 times); a cost guard on a service job, not a limit on members: the owner's re-queue gives videos with no tries left three fresh ones"
+    },
+    {
+      "file": "database/foundation/current/functions/internal/video_copies_queue.sql",
+      "contains": "when m.copy_attempt >= 3 then 'exhausted'",
+      "reason": "counts the videos that have no tries left for the staff alert; the cap itself is in claim_video_copy_jobs"
+    },
+    {
+      "file": "database/foundation/current/functions/internal/requeue_video_copy.sql",
+      "contains": "and m.copy_attempt >= 3 and m.withheld_at is null",
+      "reason": "the retry cap of the video copies job (a video is tried at most 3 times); a cost guard on a service job, not a limit on members: the owner's re-queue of one named video applies only when it has no tries left"
+    },
+    {
+      "file": "database/foundation/current/functions/internal/claim_video_copy_jobs.sql",
+      "contains": "others_turn := held_run >= 3 and exists (select 1 from private.media_objects m",
+      "reason": "the video copies job's turn for other videos (one that waited an hour goes after three held videos in a row); the order of a service job, not a limit on members"
     },
     {
       "file": "database/foundation/current/functions/internal/video_copies_health.sql",
@@ -18578,9 +18631,14 @@
       "reason": "valid calendar year (1 to 9999), a date sanity check"
     },
     {
-      "file": "database/foundation/current/functions/internal/search_posts.sql",
-      "contains": "or (length(t) >= 4 and extensions.word_similarity(t, d.search_text) >= 0.5))))",
+      "file": "database/foundation/current/functions/internal/search_text_candidates.sql",
+      "contains": "if length(v_term) >= 4 then",
       "reason": "fuzzy matching only for terms of 4+ characters; ranking, not a limit"
+    },
+    {
+      "file": "database/foundation/current/functions/internal/search_text_candidates.sql",
+      "contains": "elsif cardinality(v_term_ids) > 2000 then",
+      "reason": "internal query-plan branch choosing between the GIN index and checking the narrowed id set; not a limit on members or results"
     },
     {
       "file": "database/foundation/current/functions/internal/validate_attribute_value.sql",
@@ -18746,6 +18804,11 @@
       "file": "src/lib/media/isolate-upload-budget.ts",
       "contains": "export const MULTIPART_BUDGET_THRESHOLD_BYTES = 10 * 1024 * 1024;",
       "reason": "internal RAM accounting threshold deciding when a multipart upload reserves against the isolate memory budget; does not reject any single upload"
+    },
+    {
+      "file": "src/app/post/_lib/server-media-upload.ts",
+      "contains": "const PHOTO_GROUP_BYTES = 3 * 1024 * 1024;",
+      "reason": "how many photos travel in one request; a larger photo goes alone, nothing is refused"
     },
     {
       "file": "database/foundation/current/functions/internal/profile_public_name.sql",

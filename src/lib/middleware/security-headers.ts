@@ -340,7 +340,7 @@ function clearPlaywrightSessionCookie(response: NextResponse): void {
     value: "",
     path: "/",
     maxAge: 0,
-    httpOnly: false,
+    httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
   });
@@ -478,7 +478,7 @@ export function withSecurityHeaders(
     response.cookies.set({
       name: "vm_csrf",
       value: csrfToken,
-      httpOnly: false,
+      httpOnly: true,
       sameSite: "lax",
       secure: isSecure,
       path: "/",

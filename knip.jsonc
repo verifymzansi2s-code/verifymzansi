@@ -33,6 +33,8 @@
     // Run by hand on a pull request branch to merge main and regenerate the
     // replay outputs (header of the script).
     "scripts/resync-branch.mjs",
+    // Run by hand by the owner: docs/RUNBOOK.md, "Backup from a computer".
+    "scripts/backup-database-from-computer.mjs",
     // Generators named in the headers of the SQL files they produce.
     "scripts/build-taxonomy-sql.mjs",
     // Offline checker recorded by docs/backend-foundation/tools/record-implementation-run.mjs.

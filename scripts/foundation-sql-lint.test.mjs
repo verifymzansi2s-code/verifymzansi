@@ -39,7 +39,7 @@ const emptyBaseline = { knownErrors: [], warnings: [] };
 
 test("an update that names a body of the ID check gets the fixed copy with that body", () => {
   const update = readFileSync(
-    "database/foundation/updates/20261227211500_posting_route_gate.sql",
+    "database/foundation/updates/20261231002500_posting_route_gate.sql",
     "utf8"
   );
   const pinned = /'internal\.current_verified_identity\(uuid\)','([0-9a-f]{32})'/.exec(update)[1];

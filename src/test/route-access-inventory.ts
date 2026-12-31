@@ -84,6 +84,7 @@ export const ROUTE_ACCESS: Record<string, Partial<Record<RouteMethod, RouteAcces
   "api/admin/verification/evidence/metadata": { GET: "staff", POST: "staff" },
   "api/affiliations": { GET: "signed-in", POST: "signed-in" },
   "api/analytics/events": { POST: "public" },
+  "api/analytics/outcome": { POST: "public" },
   "api/analytics/visit": { POST: "public" },
   "api/appeals": { POST: "signed-in" },
   "api/auth/change-password": { POST: "signed-in" },
@@ -245,6 +246,8 @@ export const PUBLIC_ROUTE_REASONS: Record<string, string> = {
   "(auth)/auth/callback GET": "Email confirmation and email-change links land here before sign-in",
   "api/analytics/events POST":
     "Visitors' card appearances, page opens, contact taps and shares for the owner's Performance page; origin checked, per-network limit, daily counts only",
+  "api/analytics/outcome POST":
+    "Browsers' counts of videos that started or failed and uploads without an answer; origin checked, per-network limit, fixed names and numbers only",
   "api/analytics/visit POST":
     "Closed: answers 204 without reading the request or calling the database",
   "api/auth/forgot-password POST": "Starts password recovery for a signed-out visitor",

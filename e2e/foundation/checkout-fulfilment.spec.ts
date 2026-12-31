@@ -381,7 +381,8 @@ test.describe("checkout to fulfilment", () => {
     await page.goto("/dashboard");
     const submitted = await page.evaluate(
       async ({ name, slug }) => {
-        const token = document.cookie.match(/(?:^|; )vm_csrf=([a-f0-9]{64})/)?.[1] ?? "";
+        const token =
+          document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") ?? "";
         const terms = await fetch("/api/foundation/posting-terms", { cache: "no-store" }).then(
           (response) => response.json()
         );
@@ -923,7 +924,8 @@ test.describe("checkout to fulfilment", () => {
     await expect(page.getByRole("button", { name: /^Pay .+ securely$/ })).toBeDisabled();
     // The server says the same to a direct request, before any payment exists.
     const answered = await page.evaluate(async (planId) => {
-      const token = document.cookie.match(/(?:^|; )vm_csrf=([a-f0-9]{64})/)?.[1] ?? "";
+      const token =
+        document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") ?? "";
       const response = await fetch("/api/billing/create-checkout", {
         method: "POST",
         credentials: "same-origin",
@@ -979,7 +981,8 @@ test.describe("checkout to fulfilment", () => {
       set session_replication_role = origin;`
     );
     const pay = await page.evaluate(async (planId) => {
-      const token = document.cookie.match(/(?:^|; )vm_csrf=([a-f0-9]{64})/)?.[1] ?? "";
+      const token =
+        document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") ?? "";
       const response = await fetch("/api/billing/create-checkout", {
         method: "POST",
         credentials: "same-origin",

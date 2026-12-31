@@ -622,6 +622,8 @@ export interface SendEmailResult {
    * (still in progress, or sent with different content). That earlier request
    * may have been delivered, so this is not a refusal of the email. */
   outcomeUnknown?: boolean;
+  /** The provider already took an email with this key (its words differed). */
+  keyAlreadyUsed?: boolean;
 }
 
 const EMAIL_MAX_RETRIES = 2;
@@ -720,7 +722,13 @@ async function sendEmail(params: SendEmailParams): Promise<SendEmailResult> {
           log.warn("Resend refused a repeated request; outcome unknown", {
             error: result.error.name,
           });
-          return { success: false, error: result.error.message, outcomeUnknown: true };
+          return {
+            success: false,
+            error: result.error.message,
+            outcomeUnknown: true,
+            // Not "concurrent": that one is still on its way and may yet fail.
+            keyAlreadyUsed: result.error.name === "invalid_idempotent_request",
+          };
         }
         log.error("Resend error", {
           error: result.error.name,

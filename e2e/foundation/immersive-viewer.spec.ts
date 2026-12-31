@@ -525,3 +525,34 @@ test("browse loading, unavailable posts, and slide retries", async ({ page }) =>
   await page.getByRole("button", { name: "Try again", exact: true }).click();
   await expect(active(page).getByRole("heading", { level: 1 })).toHaveText(slides[1].title);
 });
+
+// Google counts a jump also when the viewer covers it, so the page behind it
+// must keep its height from the first paint (globals.css, immersive-pending).
+test("a real post page does not jump while its viewer loads", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "only Chromium reports layout shifts");
+  await page.setViewportSize({ width: 1350, height: 940 });
+  await page.goto("/mzansi-business");
+  const post = page.locator('a[href^="/mzansi-business/"]').first();
+  const href = await post.getAttribute("href");
+  expect(href).toMatch(/[0-9a-f-]{36}$/);
+  await page.addInitScript(() => {
+    const seen = window as unknown as { shift: number };
+    seen.shift = 0;
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries())
+        seen.shift += (entry as unknown as { value: number }).value;
+    }).observe({ type: "layout-shift", buffered: true });
+  });
+  // Slow scripts, as on a real line: the server's page is on screen first.
+  await page.route("**/_next/static/chunks/**", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await route.continue();
+  });
+  await page.goto(href!);
+  await expect(page.locator(".viewer-slide").first()).toBeVisible();
+  await expect(page.locator("[data-immersive-spacer]")).toHaveCount(1);
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => (window as unknown as { shift: number }).shift)).toBeLessThan(
+    0.05
+  );
+});

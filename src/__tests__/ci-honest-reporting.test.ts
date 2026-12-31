@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -447,7 +448,18 @@ describe("scheduled monitoring reports what it checked", () => {
     expect(manifest).toContain("\\ir ../../database/foundation/fingerprint.sql");
     expect(manifest).toContain('set local search_path to "$user", public;');
 
-    expect(step("Write the manifest")).toContain("ROW-COUNTS.tsv FINGERPRINT.tsv");
+    // Everything restore.sh asks for is made and listed, or recorded as a problem.
+    const listing = step("Write the manifest").replaceAll("\\\n", " ");
+    const restore = readFileSync(".github/backup/restore.sh", "utf8");
+    const required = /REQUIRED=\(([^)]+)\)/.exec(restore)![1]!.split(/\s+/).sort();
+    const listed = [...listing.matchAll(/(?:files=\(|for extra in )([^);]+)/g)]
+      .flatMap((match) => match[1]!.trim().split(/\s+/))
+      .sort();
+    expect(listed).toEqual(required);
+    expect(listing).toContain('echo "no ${extra}" >> problems.txt');
+    const local = readFileSync("scripts/backup-database-from-computer.mjs", "utf8");
+    expect(/^files="([^"]+)"$/m.exec(local)![1]!.split(" ").sort()).toEqual(required);
+    expect(local).toContain("bash restore.sh . --check");
     const encrypt = step("Encrypt the backup");
     expect(encrypt).toContain("--files-from archive-files.txt");
     expect(encrypt).toContain("xargs shred -u < archive-files.txt");
@@ -727,7 +739,12 @@ describe("backup and alert scripts, run for real on sample inputs", () => {
     const dataSql =
       'COPY "private"."posts" ("id") FROM stdin;\n1\n\\.\nCOPY "private"."profiles" ("id") FROM stdin;\n\\.\n';
 
-    function runStep(options: { live?: string | null; fingerprint?: boolean; workspace?: string }) {
+    function runStep(options: {
+      live?: string | null;
+      fingerprint?: boolean;
+      rules?: boolean;
+      workspace?: string;
+    }) {
       return withDir((dir) => {
         const backup = path.join(dir, "backup");
         mkdirSync(backup);
@@ -744,6 +761,8 @@ describe("backup and alert scripts, run for real on sample inputs", () => {
         }
         if (options.fingerprint !== false)
           lines.push("printf 'columns\\t4\\tabc\\n' > fingerprint.tsv");
+        if (options.rules !== false)
+          lines.push("echo 'posts:pk:PRIMARY KEY (id)' > constraints.tsv");
         writeFileSync(path.join(bin, "psql"), `${lines.join("\n")}\n`, { mode: 0o755 });
         // PATH entries cannot hold a drive letter's colon, so use $PWD.
         const result = sh(dir, `export PATH="$PWD/bin:$PATH"\n${step}`, {
@@ -817,6 +836,163 @@ describe("backup and alert scripts, run for real on sample inputs", () => {
       expect(result.rowCounts).toBeNull();
       expect(result.fingerprint).toBeNull();
     });
+
+    it("records a missing list of table rules and keeps going", () => {
+      const result = runStep({ rules: false });
+      expect(result.status, result.log).toBe(0);
+      expect(result.problems).toContain("no list of table rules was returned");
+      expect(result.fingerprint).toBeNull();
+    });
+  });
+
+  describe("restore.sh", () => {
+    const script = posix(".github/backup/restore.sh");
+    const source = readFileSync(script, "utf8");
+    const required = /REQUIRED=\(([^)]+)\)/.exec(source)![1]!.split(/\s+/);
+    const md5 = (lines: string[]) => createHash("md5").update(lines.join("\n")).digest("hex");
+    const prints = (rules: string[]) =>
+      `columns\t4\tabc\nconstraints\t${rules.length}\t${md5(rules)}\n`;
+    // The one rule Postgres prints differently, in both reviewed forms.
+    const harmlessBefore = /^printed_before=.+\n.+\n(.+)$/m.exec(source)![1]!;
+    const harmlessAfter = /^printed_after=.+\n.+\n(.+)$/m.exec(source)![1]!;
+    const check = "posts:posts_price:CHECK ((price >= 0))";
+    const key = "posts:posts_owner:FOREIGN KEY (owner) REFERENCES private.profiles(id)";
+    const saved = [harmlessBefore, key, check];
+
+    /** An unpacked backup, changed by `change`, and what restore.sh says of it. */
+    function unpacked(
+      args: string,
+      change: (dir: string, manifest: string) => string = (_dir, manifest) => manifest,
+      psql?: string
+    ) {
+      return withDir((parent) => {
+        const dir = path.join(parent, "backup");
+        mkdirSync(dir);
+        const text: Record<string, string> = {
+          "ROW-COUNTS.tsv": "schema\ttable\tlive_rows\tdump_rows\nprivate\tposts\t1\t1\n",
+          "FINGERPRINT.tsv": prints(saved),
+          "CONSTRAINTS.tsv": `${saved.join("\n")}\n`,
+        };
+        const files = required.map((name) => [name, text[name] ?? `-- ${name}\n`] as const);
+        for (const [name, content] of files) writeFileSync(path.join(dir, name), content);
+        const sums = files
+          .map(
+            ([name, content]) => `${createHash("sha256").update(content).digest("hex")}  ${name}\n`
+          )
+          .join("");
+        writeFileSync(path.join(dir, "MANIFEST.txt"), change(dir, `project: test\n${sums}`));
+        const bin = path.join(parent, "bin");
+        mkdirSync(bin);
+        writeFileSync(path.join(bin, "psql"), psql ?? "#!/bin/bash\nexit 9\n", { mode: 0o755 });
+        return sh(parent, `export PATH="$PWD/bin:$PATH"\nbash "${script}" backup ${args}`);
+      });
+    }
+
+    it("refuses a backup with a missing, altered, unknown or failed part", () => {
+      expect(unpacked("--check")).toMatchObject({ status: 0 });
+      for (const name of required) {
+        const gone = unpacked("--check", (dir, manifest) => {
+          rmSync(path.join(dir, name));
+          return manifest;
+        });
+        expect(gone.status, gone.log).toBe(1);
+        expect(gone.log).toContain(`not complete: ${name}`);
+      }
+      const unlisted = unpacked("--check", (dir, manifest) => {
+        rmSync(path.join(dir, "platform-schema.sql"));
+        return manifest.replace(/^.*platform-schema\.sql\n/m, "");
+      });
+      expect(unlisted.status).toBe(1);
+      expect(unlisted.log).toContain("platform-schema.sql (not in MANIFEST.txt)");
+      const altered = unpacked("--check", (dir, manifest) => {
+        writeFileSync(path.join(dir, "data.sql"), "-- other\n");
+        return manifest;
+      });
+      expect(altered.status).toBe(1);
+      expect(altered.log).toContain("does not match");
+      for (const name of ["extra.sql", ".hidden"]) {
+        const extra = unpacked("--check", (dir, manifest) => {
+          writeFileSync(path.join(dir, name), "-- extra\n");
+          return manifest;
+        });
+        expect(extra.status).toBe(1);
+        expect(extra.log).toContain(`not on the list in MANIFEST.txt: ${name}`);
+      }
+      const otherRules = unpacked("--check", (dir, manifest) => {
+        const rules = `${check}\n`;
+        writeFileSync(path.join(dir, "CONSTRAINTS.tsv"), rules);
+        const sum = createHash("sha256").update(rules).digest("hex");
+        return manifest.replace(/^\w+(?= {2}CONSTRAINTS\.tsv$)/m, sum);
+      });
+      expect(otherRules.status).toBe(1);
+      expect(otherRules.log).toContain("does not belong to FINGERPRINT.tsv");
+      const failed = (_dir: string, manifest: string) =>
+        `problem: a table was cut short\n${manifest}`;
+      expect(unpacked("--check", failed)).toMatchObject({ status: 1 });
+      expect(unpacked("--check --accept-problems", failed)).toMatchObject({ status: 0 });
+    }, 90_000);
+
+    /** restore.sh against a stand-in database that holds `rules` after the restore. */
+    const restored = (rules: string[], found = "", rows = 1) =>
+      unpacked(
+        "host=synthetic",
+        undefined,
+        `#!/bin/bash
+case "$*" in
+  *count.sql*) echo 'private|posts|${rows}' ;;
+  *fingerprint.sql*) printf '%s' '${prints(rules)}' ;;
+  *--file*) ;;
+  *--command*) echo t ;;
+  *) case "$(cat)" in
+    *pg_get_constraintdef*) cat << 'RULES'
+${rules.join("\n")}
+RULES
+      ;;
+    *) printf '%s' '${found}' ;;
+  esac ;;
+esac
+`
+      );
+
+    it("accepts the one reviewed difference in how a table rule is printed", () => {
+      for (const same of [saved, [harmlessAfter, key, check]]) {
+        const result = restored(same);
+        expect(result.status, result.log).toBe(0);
+        expect(result.log).toContain("Restored and proven: 1 tables, 1 rows.");
+      }
+    }, 60_000);
+
+    it("refuses any other changed table rule, with the same number of rules", () => {
+      const looser = "posts:posts_price:CHECK ((price >= '-1'::integer))";
+      const elsewhere = key.replace("private.profiles", "private.posts");
+      const cases: [string[], string][] = [
+        [[harmlessBefore, key, looser], looser],
+        [[harmlessBefore, elsewhere, check], elsewhere],
+        // Together with the harmless one, only the real change is named.
+        [[harmlessAfter, key, looser], looser],
+        [[harmlessAfter, elsewhere, check], elsewhere],
+        // The same rule, but another text than the reviewed one.
+        [[harmlessAfter.replace("<= 3", "<= 30"), key, check], "<= 30"],
+        // Added beside the others instead of changed, so nothing is gone.
+        [[harmlessAfter, key, check, looser], looser],
+      ];
+      for (const [rules, named] of cases) {
+        const result = restored(rules);
+        expect(result.status, result.log).toBe(1);
+        expect(result.log).toContain("PROBLEM: table rules differ");
+        expect(result.log).toContain(named);
+        expect(result.log).toContain("do not use this database");
+        if (rules[0] === harmlessAfter) expect(result.log).not.toContain(harmlessAfter);
+      }
+    }, 60_000);
+
+    it("refuses other row counts and a target that already holds something", () => {
+      expect(restored(saved, "", 0).log).toContain("row counts differ");
+      const used = restored(saved, "function public.old_helper");
+      expect(used.status).toBe(1);
+      expect(used.log).toContain("the target is not empty: function public.old_helper");
+      expect(used.log).not.toContain("Restoring...");
+    }, 60_000);
   });
 
   it("stores the encrypted file even when shredding the plaintext fails", () =>
@@ -847,6 +1023,7 @@ describe("backup and alert scripts, run for real on sample inputs", () => {
       expect(readFileSync(path.join(dir, "env"), "utf8")).toMatch(
         /^BACKUP_FILE=.+\.tar\.gz\.gpg$/m
       );
+      expect(readFileSync(path.join(dir, "env"), "utf8")).toMatch(/^BACKUP_KEY=database\//m);
       expect(readFileSync(path.join(backup, "problems.txt"), "utf8")).toContain(
         "plaintext files could not be shredded"
       );
@@ -857,6 +1034,32 @@ describe("backup and alert scripts, run for real on sample inputs", () => {
           .sort()
       ).toEqual(["archive-files.txt", "problems.txt"]);
     }));
+
+  it.each([
+    ["no FINGERPRINT.tsv\n", "incomplete"],
+    ["", "database"],
+  ])("stores a backup with the problems %j under %s/", (problems, folder) =>
+    withDir((dir) => {
+      const backup = path.join(dir, "backup");
+      mkdirSync(backup);
+      writeFileSync(path.join(backup, "archive-files.txt"), "");
+      writeFileSync(path.join(backup, "problems.txt"), problems);
+      const stub = "tar() { :; }; gpg() { cat >/dev/null; }; xargs() { :; }";
+      const result = sh(
+        dir,
+        `${stub}\n${runOf(backupWorkflow.jobs.backup, "Encrypt the backup")}`,
+        {
+          RUNNER_TEMP: posix(dir),
+          GITHUB_ENV: posix(path.join(dir, "env")),
+          GITHUB_WORKSPACE: posix("."),
+        }
+      );
+      expect(result.status, result.log).toBe(0);
+      expect(readFileSync(path.join(dir, "env"), "utf8")).toContain(`BACKUP_KEY=${folder}/`);
+      // The freshness check reads complete ones only.
+      expect(runOf(freshness.jobs["stored-backup"])).toContain("--prefix database/");
+    })
+  );
 
   describe("backup storage credentials", () => {
     const upload = (env: Record<string, string>) =>
@@ -1002,7 +1205,7 @@ describe("backup and alert scripts, run for real on sample inputs", () => {
   done
   case "$1 $2" in
     "issue create") echo create >> calls.txt; echo "https://github.com/o/r/issues/300"; return ;;
-    "issue comment") echo "comment $3" >> calls.txt; return ;;
+    "issue comment") echo "comment $3" >> calls.txt; echo "$5"; return ;;
     "issue list") key=issues ;;
     "api -X") echo "assign $4 $6" >> calls.txt; key=assign ;;
     "api "*) key=$(printf '%s' "$2" | sed -e 's/[?].*//' -e 's#^repos/o/r/##' -e 's#[^A-Za-z0-9]#_#g') ;;
@@ -1182,6 +1385,44 @@ describe("backup and alert scripts, run for real on sample inputs", () => {
         const result = run({ commits_main });
         expect(result.calls, result.log).toContain("comment 157");
       }
+    });
+
+    it("says it is only video processing when the website release itself is live", () => {
+      const live: [string, string, StepResult[]] = [
+        "deploy",
+        "success",
+        [
+          ["Deploy to Cloudflare", "success"],
+          ["Roll back every Worker", "skipped"],
+          // continue-on-error: GitHub names these steps successful.
+          ["Deploy Video Copies Worker", "success"],
+        ],
+      ];
+      const gate = "Require this release's video copies Worker";
+      const failed = run({
+        commits_main: { sha: sha("a") },
+        actions_runs_500_attempts_1_jobs: jobs(live, [
+          "Video readiness",
+          "failure",
+          [[gate, "failure"]],
+        ]),
+      });
+      expect(failed.status, failed.log).toBe(0);
+      expect(failed.calls).toContain("comment 157");
+      expect(failed.log).toContain("website release is live and healthy, but video processing");
+      // Anything else that failed as well is the release's own failure.
+      const both = run({
+        commits_main: { sha: sha("a") },
+        actions_runs_500_attempts_1_jobs: jobs(
+          ["deploy", "failure", [["Recheck live sign-in settings", "failure"]]],
+          ["Video readiness", "failure", [[gate, "failure"]]]
+        ),
+      });
+      expect(both.log).toContain("A release did not finish");
+      const deploy = parse(readFileSync(".github/workflows/deploy.yml", "utf8")) as {
+        jobs: Record<string, Job>;
+      };
+      expect(deploy.jobs["video-readiness"].steps.map((step) => step.name)).toEqual([gate]);
     });
 
     it("still alerts, and assigns the owner, for any other deploy failure", () => {

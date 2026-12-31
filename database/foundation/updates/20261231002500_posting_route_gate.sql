@@ -34,8 +34,8 @@
 -- needs both checks that allow only "off". So it may be run again, but never
 -- over a later change. It holds the four functions while it runs: a change to
 -- one of them at the same moment stops one of the two with an error.
--- Read-only preflight: ../preflight/20261227211500_posting_route_gate.check.sql.
--- Rollback: ../rollback/20261227211500_posting_route_gate.down.sql.
+-- Read-only preflight: ../preflight/20261231002500_posting_route_gate.check.sql.
+-- Rollback: ../rollback/20261231002500_posting_route_gate.down.sql.
 begin;
 -- Never wait more than 5 seconds for anything this update needs.
 set local lock_timeout='5s';

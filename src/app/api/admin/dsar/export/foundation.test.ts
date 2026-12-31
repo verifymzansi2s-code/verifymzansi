@@ -88,7 +88,7 @@ it("downloads an export holding every dataset the database returns through one n
   expect(checkSensitiveActionRateLimit).toHaveBeenCalledWith(staff, "admin:dsar:export");
 });
 /** The route's FOUNDATION_EXPORT_DATASET_COUNT: the live database's datasets. */
-const liveCount = 42;
+const liveCount = 51;
 it("refuses an export with fewer datasets than the live count instead of returning part of it", async () => {
   expect(registryCount).toBeGreaterThanOrEqual(liveCount);
   rpc.mockResolvedValueOnce({ data: exported(true, liveCount - 1), error: null });
