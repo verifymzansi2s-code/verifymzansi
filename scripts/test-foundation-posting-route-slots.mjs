@@ -16,6 +16,7 @@
 //
 // Needs a local Docker daemon; it takes no connection settings at all. Nothing
 // contacts Ozow or sends email.
+import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { sqlLiteral } from "./lib/foundation-sql-checks.mjs";
 import { REVIEWED_IDENTITY_SQL, applySteps } from "./lib/foundation-sql-lint.mjs";
@@ -40,27 +41,47 @@ const BODIES = {
   ],
   "internal.start_slot_checkout(uuid,integer,bigint,boolean)": [
     "c8035d1400d4786ded224cbfda9b0864",
-    "b4d7599ec3f88d717b6b3c94076cda8f",
+    "3fd86d1a7435aed572c3b6a4d494264b",
   ],
   "internal.start_slot_renewal_checkout(uuid[],uuid,bigint,boolean)": [
     "4c9ceef45be61e47ec685d82e8392c96",
-    "43753291c537bd67e1f0716abf0585f3",
+    "843d542d02b6429e8d4b05e6f677a5fb",
   ],
   "internal.claim_checkout_request(uuid,uuid)": [
     "d4888cb474ab79f2743c63d5adb52912",
-    "2e512adb70d9cdfeb5ae6ae6718cf6ef",
+    "27aa02919fc8c31d5987471ed40d029a",
   ],
   "internal.complete_checkout_request(uuid,uuid,uuid,text,text)": [
     "d392cd27ab1a56d820b917a27118f150",
-    "7cf7e2229f0c070c24c6c2f0b02e44d6",
+    "6da58085ed56a915c33c2b17dde33374",
   ],
   "internal.entitlement_for_post_eligible(uuid,uuid,uuid)": [
     "d3861dfcebe2d7e1d6955a0c549b2db3",
-    "c614a7acabc34fe57b3d65d1b49b177d",
+    "358a2848a09511e9e08dfc14cf29e392",
+  ],
+  "internal.my_posting_capacity()": [
+    "9c37c3662b616409fceba1c16c160711",
+    "c14be0e51631145d9ed8f98b4e3f53be",
+  ],
+  "internal.package_capacity(uuid)": [
+    "4ede481c735b173be6c10a8e53be1eb9",
+    "8096c44cd2dbf9a0bb98e7dd3a3b412a",
+  ],
+  "internal.get_my_billing()": [
+    "d5a162ab5bd63b0fed7d6aa0e1a45600",
+    "6560cebd01e588e6e90eced8e9814ff3",
+  ],
+  "internal.import_my_listing_drafts(uuid[])": [
+    "1359a3f3e50b864d9df1f9c64eb31583",
+    "c7e0087cb1dc135db5dddbe1c3e65a04",
+  ],
+  "internal.billing_payment_dto(private.payments)": [
+    "a32bcd470c777335c68494d77250d07c",
+    "6368a5cb0e33dcfe37c94e0f0250634b",
   ],
   "internal.manage_plan_member(uuid,text,text)": [
     "257a749908ba50efc7f86f77ce1702ff",
-    "a91dc526fd1bbf012e69c7f1deb1a207",
+    "9926fcbd4311ab4bf1a55c796c69a5f1",
   ],
   "internal.add_lost_days(text,integer,text,uuid,uuid[])": [
     "8ea78c5bb7a5424cbde83df0b976daf0",
@@ -68,11 +89,11 @@ const BODIES = {
   ],
   "internal.apply_provider_event(jsonb)": [
     "db7c1a08b3373651082bbad3162787e2",
-    "4d688ed1c31a0ea064068b09a268d172",
+    "b54fa03704d144e49d0c418991d61e1c",
   ],
   "internal.activate_staff_paid_payment(uuid,text)": [
     "d72247d95bd24c8bb67c0f6758378e0e",
-    "e92b285ac7cd262e760e3086fb3c0ee9",
+    "f63bc250f49826083c2dc020101125e1",
   ],
   "internal.get_my_slots()": [
     "6e3a3149cf2576ae2d66ab085cc8da58",
@@ -84,7 +105,7 @@ const BODIES = {
   ],
   "internal.get_my_frontend_posting_allowance_v2(text)": [
     "76cb38d3421bb1910b1cd40a2d85082c",
-    "74dcf31e4b6302b3380e63826c929b95",
+    "a6362fb52183ec8dd35d79257f6f0124",
   ],
   "internal.get_my_intro_trial()": [
     "150c9920805cf4d9abbf992e7c1260ee",
@@ -94,8 +115,9 @@ const BODIES = {
 const FRESH = [
   "internal.slot_limit_key(uuid)",
   "internal.slot_approval_ends(uuid)",
-  "internal.slot_payment_refusal(uuid,interval)",
-  "internal.assert_slot_payment_allowed(uuid,interval)",
+  "internal.slot_payment_refusal(uuid,interval,boolean)",
+  "internal.assert_slot_payment_allowed(uuid,interval,boolean)",
+  "internal.slot_place_allowed(uuid,uuid)",
   "internal.lock_route_buyer(uuid)",
 ];
 const NOT_APPLIED = /^posting route slots: update not applied; approvals: 0; open routes: 0$/;
@@ -194,6 +216,13 @@ await runTwoAdminUpdateCheck(
     const offer = (owner) =>
       json(member(owner, "select api.get_my_frontend_posting_allowance_v2('business');"))
         .trial_offer.eligible;
+    /** A payment as the member's billing page gets it: its status and link to pay. */
+    const listed = (person, id) => {
+      const row = json(member(person, "select api.get_my_billing();")).payments.find(
+        (entry) => entry.id === id
+      );
+      return [row.status, row.checkout_url];
+    };
     const phoneOf = (person) =>
       q(`select phone from private.verification_phone_proofs where owner_id='${person.id}';`);
     const packageSql = (owner) => {
@@ -261,11 +290,17 @@ await runTwoAdminUpdateCheck(
         list.push(outcome(claimSql(reviewed, waiting)).status, settle(waiting), payment(waiting));
       }
       list.push(outcome(buySql(reviewed, P30, 1)), views(reviewed));
-      // More than the limit arrives: staff cannot deliver it either.
+      // More than the limit arrives, after an order that had run out: staff
+      // cannot deliver it either.
       const over = world.reviewedId(`slots-over-${when}`, admin);
-      const [early, late] = [buy(over, P30, 1), buy(over, P180, 3)];
-      for (const id of [early, late]) ozowOpen(kit, over, id);
-      seen.over = [settle(early), settle(late), payment(late), outcome(buySql(over, P30, 1))];
+      const late = buy(over, P180, 3);
+      ozowOpen(kit, over, late);
+      q(`set session_replication_role=replica; update private.payments
+        set checkout_expires_at=now()-interval '1 minute' where id='${late}';`);
+      assert.equal(pay(over, buy(over, P30, 3)), "completed");
+      assert.equal(settle(late), "complete_unfulfillable_target");
+      fails(activateSql(late), "PT429", /slot_limit_reached/);
+      seen.over = [payment(late), outcome(activateSql(late)), outcome(buySql(over, P30, 1))];
       const plain = withoutId(`slots-plain-${when}`);
       seen.plain = [views(plain), outcome(buySql(plain, P30))];
       const nobody = world.user(`slots-nobody-${when}`);
@@ -558,7 +593,7 @@ await runTwoAdminUpdateCheck(
         approve(person);
         endReview(person);
         // The second still runs when the first would start again.
-        fails(renewSql(person, P30, [first]), "PT429", /slot_limit_reached/);
+        fails(renewSql(person, P30, [first]), "PT429", /posting_approval_limit/);
         // Renewing the one that ends last leaves one slot at a time.
         assert.equal(pay(person, json(renewSql(person, P30, [second])).payment_id), "completed");
         travel(person, 6);
@@ -576,21 +611,46 @@ await runTwoAdminUpdateCheck(
           return { person, id };
         };
         const four = opened("slots-four", 4);
-        const invoice = opened("slots-invoice", 1);
-        q(`set session_replication_role=replica; update private.payments
-        set snapshot=snapshot||jsonb_build_object('customer_invoice_id',gen_random_uuid()) where id='${invoice.id}';`);
+        const invoice = (() => {
+          // A real staff invoice, opened at Ozow.
+          const person = world.reviewedId("slots-invoice", admin);
+          person.phone = phoneOf(person);
+          const issued = json(
+            staff(
+              admin,
+              `select api.issue_staff_invoice('${person.email}',30,1,7,'Synthetic invoice reason',gen_random_uuid());`
+            )
+          );
+          json(
+            member(
+              person,
+              `select api.save_my_invoice_billing('${issued.invoice_number}',1,'Fixture Traders','1 Example Road',null);`
+            )
+          );
+          const id = json(
+            member(
+              person,
+              `select api.start_invoice_payment('${issued.invoice_number}',${issued.total_cents},true);`
+            )
+          ).payment_id;
+          ozowOpen(kit, person, id);
+          return { person, id };
+        })();
         const old = opened("slots-old-plan", 1);
         q(
           `set session_replication_role=replica; delete from private.payment_lines where payment_id='${old.id}';`
         );
         for (const [{ person, id }, code, reason] of [
-          [four, "PT429", /slot_limit_reached/],
+          [four, "PT429", /posting_approval_limit/],
           [invoice, "PT409", /posting_approval_other_order/],
           [old, "PT409", /posting_approval_other_order/],
         ]) {
+          assert.match(listed(person, id)[1], /^https:/);
           approve(person);
           endReview(person);
           fails(claimSql(person, id), code, reason);
+          // Still listed, to check or cancel, without a link to pay it.
+          assert.deepEqual(listed(person, id), ["pending", null]);
           assert.equal(settle(id), "complete_unfulfillable_target");
           assert.deepEqual(payment(id), RECORDED_FOR_REFUND);
           fails(activateSql(id), code, reason);
@@ -610,6 +670,37 @@ await runTwoAdminUpdateCheck(
         ENDS_FIRST
       );
       assert.equal(q(`select checkout_url is null from private.payments where id='${id}';`), "t");
+    });
+    await check("two orders opened with an ID review: a shop may pay only one of them", () => {
+      const person = world.reviewedId("slots-two-open", admin);
+      person.phone = phoneOf(person);
+      const [one, two] = [buy(person, P30), buy(person, P180)];
+      for (const id of [one, two]) ozowOpen(kit, person, id);
+      approve(person);
+      endReview(person);
+      for (const id of [one, two]) fails(claimSql(person, id), "PT429", /posting_approval_limit/);
+      assert.deepEqual(listed(person, one), ["pending", null]);
+      q(
+        `update private.payments set status='cancelled',status_changed_at=now() where id='${two}';`
+      );
+      assert.match(listed(person, one)[1], /^https:/);
+      json(claimSql(person, one));
+      assert.equal(settle(one), "completed");
+    });
+    await check("a refund on its way stops staff activation", () => {
+      const person = shop();
+      const id = buy(person, P30);
+      ozowOpen(kit, person, id);
+      permission(person, "paused_at=now(),pause_reason='Synthetic pause'");
+      assert.equal(settle(id), "complete_unfulfillable_target");
+      permission(person, "paused_at=null,pause_reason=null");
+      const refund = randomUUID();
+      q(`set session_replication_role=replica; insert into private.payment_refund_requests(id,payment_id,account_id,kind,channel,reason_code,reason,ozow_transaction_id,
+          ozow_reference,amount_cents,recorded_before_cents,needs_approval,status,requested_by,approved_at)
+        select '${refund}',id,owner_id,'refunded','api','billing_error','Synthetic refund reason',gen_random_uuid(),
+          'vm-refund-${refund}',amount_cents,0,false,'approved','${admin.id}',now() from private.payments where id='${id}';`);
+      fails(activateSql(id), "PT409", /refund_in_flight/);
+      assert.equal(slotsOf(person).length, 0);
     });
     const daysSql = (person, days) =>
       staff(
@@ -663,6 +754,17 @@ await runTwoAdminUpdateCheck(
       const pkg = q(`select package_id from private.entitlements where id='${grant}';`);
       const invite = (person) =>
         json(member(seller, `select api.manage_plan_member('${grant}','add','${person.email}');`));
+      const reports = (person) => {
+        const capacity = json(member(person, "select api.my_posting_capacity();")).capacity;
+        const billing = json(member(person, "select api.get_my_billing();"));
+        return [
+          capacity,
+          billing.entitlements.reduce((sum, entry) => sum + entry.slot_capacity, 0),
+          Number(q(`select internal.draft_allowance('${person.id}');`)) - 5,
+        ];
+      };
+      const importSql = (person) =>
+        member(person, "select api.import_my_listing_drafts(array[gen_random_uuid()]);");
       const acceptSql = (person) =>
         member(person, `select api.manage_plan_member('${pkg}','accept',null);`);
       const allowance = (person) =>
@@ -673,15 +775,47 @@ await runTwoAdminUpdateCheck(
       const person = shop();
       invite(person);
       fails(acceptSql(person), "PT409", /package_team_not_available/);
+      // An accepted ID review comes first, also beside an approval.
+      const both = world.reviewedId("slots-both", admin);
+      both.phone = phoneOf(both);
+      approve(both);
+      invite(both);
+      json(acceptSql(both));
+      assert.equal(allowance(both), 5);
       // Someone who joined first and got the approval later.
       const joined = withoutId("slots-joined");
       const post = world.post(joined, "business", "business");
       invite(joined);
       json(acceptSql(joined));
       assert.deepEqual([allowance(joined), eligible(joined, post)], [5, "t"]);
+      assert.deepEqual(reports(joined), [5, 5, 5]);
+      json(importSql(joined));
       approve(joined);
       assert.deepEqual([allowance(joined), eligible(joined, post)], [0, "f"]);
       fails(member(joined, `reset role; select internal.activate_post('${post}');`), "PT402");
+      assert.deepEqual(reports(joined), [0, 0, 0]);
+      fails(importSql(joined), "PT402", /package_required/);
+      // Its own package and free credit of an earlier ID review: the same.
+      seller.phone = phoneOf(seller);
+      const credited = world.reviewedId("slots-credited", admin);
+      credited.phone = phoneOf(credited);
+      json(
+        staff(
+          admin,
+          `select api.give_free_credit('${credited.email}',2,30,'Synthetic credit reason');`
+        )
+      );
+      for (const [owner, places] of [
+        [seller, 5],
+        [credited, 2],
+      ]) {
+        const own = world.post(owner, "business", "business");
+        assert.deepEqual([allowance(owner), ...reports(owner)], [places, places, places, places]);
+        approve(owner);
+        endReview(owner);
+        assert.deepEqual([allowance(owner), ...reports(owner)], [0, 0, 0, 0]);
+        fails(member(owner, `reset role; select internal.activate_post('${own}');`), "PT402");
+      }
     });
     await check("two orders at the same moment sell one slot", async () => {
       const person = shop();

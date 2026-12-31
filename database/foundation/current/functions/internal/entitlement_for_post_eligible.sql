@@ -13,10 +13,8 @@ begin
       and (e.ends_at>clock_timestamp() or coalesce(internal.slot_chain_end(e.id)>clock_timestamp(), false))
       and (e.area is null or e.area=p.area)
       and (e.owner_id=p_owner or exists(select 1 from private.entitlement_members m
-        where m.entitlement_id=e.id and m.member_id=p_owner)
-        -- A place in another member's plan never carries the posts of an account
-        -- that posts on a posting route approval.
-        and internal.slot_approval_ends(p_owner) is null)
+        where m.entitlement_id=e.id and m.member_id=p_owner))
+      and internal.slot_place_allowed(p_owner, e.id)
       and exists(select 1 from private.current_account_access u where u.id=p_owner)
       and exists(select 1 from private.current_account_access u where u.id=e.owner_id)
       and (e.source<>'retail_paid' or exists(select 1 from private.payments pay

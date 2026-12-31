@@ -103,7 +103,7 @@ preflight then reports the database ahead, and a forward fix is preferred.
 running approval on an open posting route may buy and renew Individual slots: 1
 at a time for a shop, 5 for a company, and only days that end inside its
 approval. Both routes stay off, so nobody's slots, limits, prices or payments
-change. Five new internal functions without any grant and fourteen replaced
+change. Six new internal functions without any grant and nineteen replaced
 bodies; no table, command, argument, result field or grant changes.
 
 - `internal.slot_limit_key(uuid)`: what an account's Individual slots are
@@ -111,13 +111,22 @@ bodies; no table, command, argument, result field or grant changes.
   ID review it had. `internal.individual_slot_identity(uuid)` is unchanged.
 - `internal.slot_approval_ends(uuid)`: until when days may be sold. There is no
   end for an accepted ID review or for an account without any approval.
-- `internal.slot_payment_refusal(uuid,interval)`: why a payment may not be sold
-  or delivered to an account that posts on an approval: days beyond its end,
-  more slots running at one moment than its limit (slots bought earlier count),
-  or an order other than Individual slots bought directly.
-  `internal.assert_slot_payment_allowed(uuid,interval)` raises it: `PT409`
-  `posting_approval_ends_first`, `PT429` `slot_limit_reached` or `PT409`
-  `posting_approval_other_order`.
+- `internal.slot_payment_refusal(uuid,interval,boolean)`: why a payment may not
+  be sold or delivered to an account that posts on an approval: days beyond its
+  end, more slots running at one moment than its limit (slots bought earlier
+  count, and until it is paid also the account's other open orders), or an order
+  other than Individual slots bought directly.
+  `internal.assert_slot_payment_allowed(uuid,interval,boolean)` raises it:
+  `PT409` `posting_approval_ends_first`, `PT429` `posting_approval_limit` or
+  `PT409` `posting_approval_other_order`.
+  `internal.billing_payment_dto(private.payments)` then gives no link to pay;
+  the status and cancelling stay.
+- `internal.slot_place_allowed(uuid,uuid)`: an account with an approval puts
+  posts only in the Individual slots it bought itself, not in a package or a
+  free credit, also one it had before. `internal.entitlement_for_post_eligible`,
+  `internal.my_posting_capacity`, `internal.package_capacity`,
+  `internal.get_my_billing` and `internal.import_my_listing_drafts` follow it. A
+  post already in a place stays there until that place ends.
 - `internal.lock_route_buyer(uuid)`: the person's lock, taken before a payment
   or slot is locked, only for an account with an approval record.
 - `internal.individual_slot_limit(text)` gives the limit of an approval. The two
@@ -130,9 +139,10 @@ bodies; no table, command, argument, result field or grant changes.
 - `internal.add_lost_days(text,integer,text,uuid,uuid[])` adds no days beyond
   the approval.
 - `internal.manage_plan_member(uuid,text,text)`: an account with an approval
-  joins no package team (`PT409`, `package_team_not_available`), and
-  `internal.entitlement_for_post_eligible(uuid,uuid,uuid)` gives it no place in
-  another member's plan, also when it joined before.
+  joins no package team (`PT409`, `package_team_not_available`); an accepted ID
+  review comes first.
+- For every account: `internal.activate_staff_paid_payment(uuid,text)` refuses
+  while a refund of the payment is on its way (`PT409`, `refund_in_flight`).
 - `internal.get_my_slots()`, `internal.get_my_slots_v2()`,
   `internal.get_my_intro_trial()` and
   `internal.get_my_frontend_posting_allowance_v2(text)` show the same. The free

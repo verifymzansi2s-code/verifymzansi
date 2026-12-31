@@ -37,6 +37,9 @@ begin
   if exists(select 1 from private.payment_refund_requests r where r.payment_id = pay.id and r.status = 'awaiting_approval') then
     raise exception 'a refund of this payment is waiting for approval' using errcode='PT409', detail='refund_awaiting_approval';
   end if;
+  if exists(select 1 from private.payment_refund_requests r where r.payment_id = pay.id and r.status in ('approved', 'sent')) then
+    raise exception 'a refund of this payment is on its way' using errcode='PT409', detail='refund_in_flight';
+  end if;
   if not exists(select 1 from private.current_account_access u where u.id = pay.owner_id) then
     raise exception 'the account that paid cannot use it now; refund instead' using errcode='PT409', detail='payment_account_unavailable';
   end if;
@@ -66,7 +69,7 @@ begin
       window_start + make_interval(days => (snap->>'days')::integer));
   else
     -- A posting route approval: never what it does not cover now.
-    perform internal.assert_slot_payment_allowed(pay.id, interval '0');
+    perform internal.assert_slot_payment_allowed(pay.id, interval '0', false);
     has_lines := exists(select 1 from private.payment_lines l where l.payment_id = pay.id);
     if exists(select 1 from private.entitlements e where e.payment_id = pay.id) then
       raise exception 'this payment already has a slot; check it before activating' using errcode='PT409', detail='payment_slot_exists';

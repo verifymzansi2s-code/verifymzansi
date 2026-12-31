@@ -175,12 +175,12 @@ export interface FoundationPendingPayment {
 export class FoundationPendingPaymentError extends FoundationBillingError {
   override name = "FoundationPendingPaymentError";
 
-  constructor(readonly pendingPayment: FoundationPendingPayment) {
-    super(
-      409,
-      "You already have a pending payment for this area. Continue the payment or cancel it before choosing another plan.",
-      "PENDING_PAYMENT_EXISTS"
-    );
+  constructor(
+    readonly pendingPayment: FoundationPendingPayment,
+    message = "You already have a pending payment for this area. Continue the payment or cancel it before choosing another plan.",
+    code = "PENDING_PAYMENT_EXISTS"
+  ) {
+    super(409, message, code);
   }
 }
 /** A database command's refusal or outage (`command` below). */
@@ -227,8 +227,12 @@ function approvalRefusal(name: BillingRpcName, error: { code?: string; details?:
   const reason =
     hasDatabaseReason(error, "posting_approval_ends_first") ||
     hasDatabaseReason(error, "posting_approval_other_order") ||
-    hasDatabaseReason(error, "slot_limit_reached");
-  if (name === "claim_checkout_request" || name === "complete_checkout_request")
+    hasDatabaseReason(error, "posting_approval_limit");
+  if (
+    name === "claim_checkout_request" ||
+    name === "complete_checkout_request" ||
+    hasDatabaseReason(error, "posting_approval_other_order")
+  )
     return reason ? APPROVAL_EXCLUDES_ORDER : null;
   return (name === "start_slot_checkout" || name === "start_slot_renewal_checkout") &&
     hasDatabaseReason(error, "posting_approval_ends_first")
@@ -1047,6 +1051,37 @@ export async function openFoundationInvoiceCheckout(
  * signed in, so Ozow sends them back there instead of to the billing pages. */
 export const INVOICE_LINK_PATH = "/pay-invoice";
 
+/** An open order that the member's approval to post no longer covers cannot be
+ * continued, but its status and cancelling stay on the page. */
+async function excludedOpenOrder(
+  error: unknown,
+  quote: z.infer<typeof quoteSchema>,
+  ownerId: string,
+  app: URL,
+  service: FoundationServiceApi
+) {
+  const [, message, code] = APPROVAL_EXCLUDES_ORDER;
+  if (!(error instanceof FoundationBillingError) || error.code !== code) return error;
+  const pay = await readFoundationServicePayment(service, { id: quote.payment_id });
+  if (pay?.owner_id !== ownerId || pay.status !== "pending" || !pay.provider_request_id)
+    return error;
+  return new FoundationPendingPaymentError(
+    {
+      id: pay.id,
+      checkoutUrl: null,
+      statusUrl: `${app.origin}/billing/success?payment=${pay.id}`,
+      canCancel: canAskProvider(pay.provider_request_id),
+      ...(quote.slots !== undefined && {
+        slots: quote.slots,
+        amountCents: Number(pay.amount_cents),
+      }),
+      ...(quote.renewal === true && { renewal: true }),
+    },
+    message,
+    code
+  );
+}
+
 /** Leases the quoted payment, then reuses its Ozow request or creates one. */
 async function openFoundationCheckout(
   quote: z.infer<typeof quoteSchema>,
@@ -1058,12 +1093,13 @@ async function openFoundationCheckout(
     returnPath,
   }: { continueOpen?: boolean; returnPath?: typeof INVOICE_LINK_PATH } = {}
 ) {
-  const pay = claimSchema.parse(
-    await command(service, "claim_checkout_request", {
-      p_payment_id: quote.payment_id,
-      p_owner_id: ownerId,
-    })
-  );
+  const claimed = await command(service, "claim_checkout_request", {
+    p_payment_id: quote.payment_id,
+    p_owner_id: ownerId,
+  }).catch(async (error: unknown) => {
+    throw continueOpen ? error : await excludedOpenOrder(error, quote, ownerId, app, service);
+  });
+  const pay = claimSchema.parse(claimed);
   if (
     pay.owner_id !== ownerId ||
     pay.id !== quote.payment_id ||

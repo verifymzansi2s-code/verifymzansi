@@ -88,7 +88,7 @@ begin
   -- could not be delivered.
   if pay.product_kind='plan' then
     perform internal.assert_slot_payment_allowed(pay.id,
-      case when pay.checkout_url is null then interval '2 hours' else interval '0' end);
+      case when pay.checkout_url is null then interval '2 hours' else interval '0' end, true);
   end if;
   -- Final guard (20261117082020): a new Ozow request is never created above
   -- the most Ozow accepts in one payment; every checkout refuses first.

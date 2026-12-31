@@ -251,6 +251,7 @@ export const FOUNDATION_ERROR_REASONS = {
   post_request_changed: ["PT409"],
   post_unavailable: ["PT404"],
   posting_approval_ends_first: ["PT409"],
+  posting_approval_limit: ["PT429"],
   posting_approval_other_order: ["PT409"],
   posting_route_not_ready: ["PT409"],
   posting_terms_changed: ["PT409"],

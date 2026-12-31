@@ -1,7 +1,7 @@
 -- Reviewed rollback for updates/20261231141500_posting_route_slots.sql.
 -- Not part of the replay. Run it only if that update must be undone, after the
 -- owner has decided so; prefer a forward fix. The website needs no change. It
--- puts back the fourteen earlier bodies and removes the five new functions, so only
+-- puts back the nineteen earlier bodies and removes the six new functions, so only
 -- an accepted ID review allows buying a slot. It refuses (55000) once anything
 -- was recorded for a posting route: an approval, a history entry or a setting
 -- other than off. It also refuses once one of the functions has another body,
@@ -24,6 +24,11 @@ begin
       ('internal.claim_checkout_request(uuid,uuid)'),
       ('internal.complete_checkout_request(uuid,uuid,uuid,text,text)'),
       ('internal.entitlement_for_post_eligible(uuid,uuid,uuid)'),
+      ('internal.my_posting_capacity()'),
+      ('internal.package_capacity(uuid)'),
+      ('internal.get_my_billing()'),
+      ('internal.import_my_listing_drafts(uuid[])'),
+      ('internal.billing_payment_dto(private.payments)'),
       ('internal.manage_plan_member(uuid,text,text)'),
       ('internal.add_lost_days(text,integer,text,uuid,uuid[])'),
       ('internal.apply_provider_event(jsonb)'),
@@ -34,8 +39,9 @@ begin
       ('internal.get_my_intro_trial()'),
       ('internal.slot_limit_key(uuid)'),
       ('internal.slot_approval_ends(uuid)'),
-      ('internal.slot_payment_refusal(uuid,interval)'),
-      ('internal.assert_slot_payment_allowed(uuid,interval)'),
+      ('internal.slot_payment_refusal(uuid,interval,boolean)'),
+      ('internal.assert_slot_payment_allowed(uuid,interval,boolean)'),
+      ('internal.slot_place_allowed(uuid,uuid)'),
       ('internal.lock_route_buyer(uuid)')
     ) v(signature) where to_regprocedure(v.signature) is not null loop
     if (select p.proisstrict from pg_proc p where p.oid=fn.signature) then
@@ -45,23 +51,29 @@ begin
   end loop;
   for fn in select * from (values
       ('internal.individual_slot_limit(text)','5aeed8d49288da50d83bfa6c01a0f529',false,'','s'),
-      ('internal.start_slot_checkout(uuid,integer,bigint,boolean)','b4d7599ec3f88d717b6b3c94076cda8f',true,'authenticated','v'),
-      ('internal.start_slot_renewal_checkout(uuid[],uuid,bigint,boolean)','43753291c537bd67e1f0716abf0585f3',true,'authenticated','v'),
-      ('internal.claim_checkout_request(uuid,uuid)','2e512adb70d9cdfeb5ae6ae6718cf6ef',true,'service_role','v'),
-      ('internal.complete_checkout_request(uuid,uuid,uuid,text,text)','7cf7e2229f0c070c24c6c2f0b02e44d6',true,'service_role','v'),
-      ('internal.entitlement_for_post_eligible(uuid,uuid,uuid)','c614a7acabc34fe57b3d65d1b49b177d',false,'','v'),
-      ('internal.manage_plan_member(uuid,text,text)','a91dc526fd1bbf012e69c7f1deb1a207',true,'authenticated','v'),
+      ('internal.start_slot_checkout(uuid,integer,bigint,boolean)','3fd86d1a7435aed572c3b6a4d494264b',true,'authenticated','v'),
+      ('internal.start_slot_renewal_checkout(uuid[],uuid,bigint,boolean)','843d542d02b6429e8d4b05e6f677a5fb',true,'authenticated','v'),
+      ('internal.claim_checkout_request(uuid,uuid)','27aa02919fc8c31d5987471ed40d029a',true,'service_role','v'),
+      ('internal.complete_checkout_request(uuid,uuid,uuid,text,text)','6da58085ed56a915c33c2b17dde33374',true,'service_role','v'),
+      ('internal.entitlement_for_post_eligible(uuid,uuid,uuid)','358a2848a09511e9e08dfc14cf29e392',false,'','v'),
+      ('internal.my_posting_capacity()','c14be0e51631145d9ed8f98b4e3f53be',true,'authenticated','s'),
+      ('internal.package_capacity(uuid)','8096c44cd2dbf9a0bb98e7dd3a3b412a',false,'','s'),
+      ('internal.get_my_billing()','6560cebd01e588e6e90eced8e9814ff3',true,'authenticated','s'),
+      ('internal.import_my_listing_drafts(uuid[])','c7e0087cb1dc135db5dddbe1c3e65a04',true,'authenticated','v'),
+      ('internal.billing_payment_dto(private.payments)','6368a5cb0e33dcfe37c94e0f0250634b',false,'','s'),
+      ('internal.manage_plan_member(uuid,text,text)','9926fcbd4311ab4bf1a55c796c69a5f1',true,'authenticated','v'),
       ('internal.add_lost_days(text,integer,text,uuid,uuid[])','cc97e74de03eb12f68132ed1254e84ef',true,'authenticated','v'),
-      ('internal.apply_provider_event(jsonb)','4d688ed1c31a0ea064068b09a268d172',true,'service_role','v'),
-      ('internal.activate_staff_paid_payment(uuid,text)','e92b285ac7cd262e760e3086fb3c0ee9',true,'authenticated','v'),
+      ('internal.apply_provider_event(jsonb)','b54fa03704d144e49d0c418991d61e1c',true,'service_role','v'),
+      ('internal.activate_staff_paid_payment(uuid,text)','f63bc250f49826083c2dc020101125e1',true,'authenticated','v'),
       ('internal.get_my_slots()','be3f22e7b6b6d201235a3cec14b35995',true,'authenticated','v'),
       ('internal.get_my_slots_v2()','8ff116ec778d74095440e0e091a9a491',true,'authenticated','v'),
-      ('internal.get_my_frontend_posting_allowance_v2(text)','74dcf31e4b6302b3380e63826c929b95',true,'authenticated','v'),
+      ('internal.get_my_frontend_posting_allowance_v2(text)','a6362fb52183ec8dd35d79257f6f0124',true,'authenticated','v'),
       ('internal.get_my_intro_trial()','4a373ec1ae1640d12443df08e9b19dbd',true,'authenticated','v'),
       ('internal.slot_limit_key(uuid)','1c6f86c48a2aee77dd7a830c9edba7d2',false,'','v'),
       ('internal.slot_approval_ends(uuid)','0d275aee161c90cae95ed61cdf284529',false,'','v'),
-      ('internal.slot_payment_refusal(uuid,interval)','762957a90b58c73e62cfc6df8fcb1751',false,'','v'),
-      ('internal.assert_slot_payment_allowed(uuid,interval)','4bdd9b4010a68a0c414748cc4b076da6',false,'','v'),
+      ('internal.slot_payment_refusal(uuid,interval,boolean)','60a9976ec41c408b6a9437558aab7b54',false,'','v'),
+      ('internal.assert_slot_payment_allowed(uuid,interval,boolean)','89c7596ff5ef38a7bfcc67b3ae19f154',false,'','v'),
+      ('internal.slot_place_allowed(uuid,uuid)','635307b3acaea882a836d877a4ff44a5',false,'','s'),
       ('internal.lock_route_buyer(uuid)','32f911c501ad95982f6269f049c81a20',false,'','v')
     ) v(signature,own,definer,member,volatility) loop
     if (select md5(replace(p.prosrc,E'\r\n',E'\n')) from pg_proc p where p.oid=to_regprocedure(fn.signature))
@@ -83,7 +95,7 @@ begin
   select string_agg(p.oid::regprocedure::text,', ' order by p.oid::regprocedure::text) into dependants
     from pg_proc p join pg_namespace n on n.oid=p.pronamespace
     where n.nspname in('api','internal','private','public')
-      and coalesce(pg_get_function_sqlbody(p.oid),p.prosrc) ~* 'slot_limit_key|slot_approval_ends|slot_payment_refusal|assert_slot_payment_allowed|lock_route_buyer'
+      and coalesce(pg_get_function_sqlbody(p.oid),p.prosrc) ~* 'slot_limit_key|slot_approval_ends|slot_payment_refusal|assert_slot_payment_allowed|slot_place_allowed|lock_route_buyer'
       and p.oid not in(select to_regprocedure(v.signature)::oid from (values
         ('internal.individual_slot_limit(text)'),
         ('internal.start_slot_checkout(uuid,integer,bigint,boolean)'),
@@ -91,6 +103,11 @@ begin
         ('internal.claim_checkout_request(uuid,uuid)'),
         ('internal.complete_checkout_request(uuid,uuid,uuid,text,text)'),
         ('internal.entitlement_for_post_eligible(uuid,uuid,uuid)'),
+        ('internal.my_posting_capacity()'),
+        ('internal.package_capacity(uuid)'),
+        ('internal.get_my_billing()'),
+        ('internal.import_my_listing_drafts(uuid[])'),
+        ('internal.billing_payment_dto(private.payments)'),
         ('internal.manage_plan_member(uuid,text,text)'),
         ('internal.add_lost_days(text,integer,text,uuid,uuid[])'),
         ('internal.apply_provider_event(jsonb)'),
@@ -101,8 +118,9 @@ begin
         ('internal.get_my_intro_trial()'),
         ('internal.slot_limit_key(uuid)'),
         ('internal.slot_approval_ends(uuid)'),
-        ('internal.slot_payment_refusal(uuid,interval)'),
-        ('internal.assert_slot_payment_allowed(uuid,interval)'),
+        ('internal.slot_payment_refusal(uuid,interval,boolean)'),
+        ('internal.assert_slot_payment_allowed(uuid,interval,boolean)'),
+        ('internal.slot_place_allowed(uuid,uuid)'),
         ('internal.lock_route_buyer(uuid)')
       ) v(signature));
   if dependants is not null then
@@ -535,6 +553,154 @@ end;
 $function$;
 alter function internal.entitlement_for_post_eligible(uuid,uuid,uuid) owner to postgres;
 revoke all on function internal.entitlement_for_post_eligible(uuid,uuid,uuid) from public, anon, authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION internal.my_posting_capacity()
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog'
+AS $function$
+begin
+  -- The disposable prototype installs current account authority next. The clean
+  -- baseline must create authority relations before dependent API functions.
+  return (
+  with actor as (select internal.price_draft_actor() as id),
+  usable as (
+    select e.* from private.entitlements e, actor
+    where internal.entitlement_usable(e.status, e.starts_at, e.ends_at)
+      and (e.owner_id = actor.id or exists (select 1 from private.entitlement_members m
+        where m.entitlement_id = e.id and m.member_id = actor.id))
+      and exists(select 1 from private.current_account_access u where u.id=e.owner_id)
+      and (e.source<>'retail_paid' or exists(select 1 from private.payments pay
+        where pay.id=e.payment_id and pay.owner_id=e.owner_id and pay.status='complete'))
+  )
+  select jsonb_build_object(
+    'capacity', coalesce(sum(u.slot_capacity), 0),
+    'active', coalesce(sum(internal.slot_posts_held(u.id)), 0),
+    'ends_at', max(internal.slot_chain_end(u.id)),
+    'sources', coalesce(jsonb_agg(distinct u.source) filter (where u.source is not null), '[]'))
+  from usable u);
+end;
+$function$;
+alter function internal.my_posting_capacity() owner to postgres;
+revoke all on function internal.my_posting_capacity() from public, anon, authenticated, service_role;
+grant execute on function internal.my_posting_capacity() to authenticated;
+
+CREATE OR REPLACE FUNCTION internal.package_capacity(p_owner uuid, OUT posts integer, OUT post_media_bytes bigint)
+ RETURNS record
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'pg_catalog'
+AS $function$
+  select coalesce(sum(e.slot_capacity), 0)::integer,
+    greatest(104857600, coalesce(max(e.max_photos::bigint * 5242880 + e.max_videos::bigint * 52428800), 0))
+  from private.entitlements e
+  where internal.entitlement_usable(e.status, e.starts_at, e.ends_at)
+    and (e.owner_id = p_owner or exists (select 1 from private.entitlement_members m
+      where m.entitlement_id = e.id and m.member_id = p_owner))
+    and exists(select 1 from private.current_account_access u where u.id=e.owner_id)
+    and (e.source<>'retail_paid' or exists(select 1 from private.payments pay
+      where pay.id=e.payment_id and pay.owner_id=e.owner_id and pay.status='complete'));
+$function$;
+alter function internal.package_capacity(uuid) owner to postgres;
+revoke all on function internal.package_capacity(uuid) from public, anon, authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION internal.get_my_billing()
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog'
+AS $function$
+declare actor uuid:=internal.price_draft_actor(); result jsonb;
+begin
+  select jsonb_build_object(
+    'payments',coalesce((select jsonb_agg(internal.billing_payment_dto(p) order by p.created_at desc)
+      from (select * from private.payments where owner_id=actor order by created_at desc limit 100) p),'[]'),
+    'invoices',coalesce((select jsonb_agg(jsonb_build_object('id',i.id,'payment_id',p.id,
+      'invoice_number',i.invoice_number,'total_cents',i.total_cents::text,
+      'amount_ex_vat_cents',i.amount_ex_vat_cents::text,'vat_cents',i.vat_cents::text,
+      'description',i.description,'issued_at',i.issued_at,'payment_status',p.status) order by i.issued_at desc)
+      from (select * from private.payments where owner_id=actor order by created_at desc limit 100) p
+      join private.invoices i on i.payment_id=p.id),'[]'),
+    'entitlements',coalesce((select jsonb_agg(jsonb_build_object('id',e.id,'area',e.area,
+      'source',e.source,'status',e.status,'slot_capacity',e.slot_capacity,
+      'max_photos',e.max_photos,'max_videos',e.max_videos,
+      'starts_at',e.starts_at,'ends_at',e.ends_at,'used',(select count(*) from private.post_activations a
+        where a.entitlement_id=e.id and a.released_at is null)))
+      from private.entitlements e where (e.owner_id=actor or exists(select 1 from private.entitlement_members m
+        where m.entitlement_id=e.id and m.member_id=actor)) and e.status='active'
+      and e.starts_at<=statement_timestamp() and e.ends_at>statement_timestamp()
+      and exists(select 1 from private.current_account_access a where a.id=e.owner_id)),'[]')) into result;
+  perform internal.price_draft_actor();
+  return result;
+end;
+$function$;
+alter function internal.get_my_billing() owner to postgres;
+revoke all on function internal.get_my_billing() from public, anon, authenticated, service_role;
+grant execute on function internal.get_my_billing() to authenticated;
+
+CREATE OR REPLACE FUNCTION internal.import_my_listing_drafts(p_requests uuid[])
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog'
+AS $function$
+declare actor uuid := internal.price_draft_actor(); r uuid; results jsonb := '[]'::jsonb; answer jsonb;
+  v_code text; v_reason text;
+begin
+  if p_requests is null or coalesce(array_ndims(p_requests), 0) <> 1 or cardinality(p_requests) not between 1 and 100
+      or array_position(p_requests, null) is not null
+      or (select count(distinct x) from unnest(p_requests) x) <> cardinality(p_requests) then
+    raise exception 'between 1 and 100 rows required' using errcode='22023';
+  end if;
+  if not exists(select 1 from internal.slot_package_now(actor))
+      and not exists(select 1 from private.entitlement_members m join private.entitlements e on e.id = m.entitlement_id
+        where m.member_id = actor and e.package_id is not null and e.status = 'active'
+          and e.starts_at <= statement_timestamp() and e.ends_at > statement_timestamp()
+          and exists(select 1 from internal.slot_package_now(e.owner_id) n where n.package_id = e.package_id)) then
+    raise exception 'spreadsheet upload needs a running Multi-listing package' using errcode='PT402',
+      detail='package_required';
+  end if;
+  foreach r in array p_requests loop
+    begin
+      if not exists(select 1 from private.frontend_post_commands c where c.owner_id = actor and c.request_id = r
+          and (c.result is not null or (c.payload->>'target_id' is null
+            and c.payload->'context'->>'kind' = 'listing' and c.payload->'context'->>'area' = 'market'))) then
+        raise exception 'a checked Mzansi Market row is required' using errcode='22023';
+      end if;
+      answer := internal.apply_frontend_post_command(r, false);
+      results := results || jsonb_build_array(jsonb_build_object('request_id', r, 'ok', true,
+        'id', answer->>'original_id', 'status', answer->>'status', 'revision', answer->'revision'));
+    exception when others then
+      get stacked diagnostics v_code = returned_sqlstate, v_reason = pg_exception_detail;
+      results := results || jsonb_build_array(jsonb_build_object('request_id', r, 'ok', false, 'code', v_code,
+        'reason', nullif(v_reason, '')));
+    end;
+  end loop;
+  perform internal.price_draft_actor();
+  return jsonb_build_object('results', results);
+end;
+$function$;
+alter function internal.import_my_listing_drafts(uuid[]) owner to postgres;
+revoke all on function internal.import_my_listing_drafts(uuid[]) from public, anon, authenticated, service_role;
+grant execute on function internal.import_my_listing_drafts(uuid[]) to authenticated;
+
+CREATE OR REPLACE FUNCTION internal.billing_payment_dto(p private.payments)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'pg_catalog'
+AS $function$
+  select jsonb_build_object('id',p.id,'owner_id',p.owner_id,'product_kind',p.product_kind,
+    'product_id',coalesce(p.plan_version_id,p.addon_version_id),'target_post_id',p.target_post_id,
+    'amount_cents',p.amount_cents::text,'currency',p.currency,'status',p.status,
+    'fulfillment_status',p.fulfillment_status,'merchant_reference',p.merchant_reference,
+    'provider_request_id',p.provider_request_id,'provider_transaction_id',p.provider_transaction_id,
+    'checkout_url',p.checkout_url,'checkout_expires_at',p.checkout_expires_at,
+    'created_at',p.created_at,'label',coalesce(p.snapshot->>'label',initcap(p.snapshot->>'addon')||' add-on'));
+$function$;
+alter function internal.billing_payment_dto(private.payments) owner to postgres;
+revoke all on function internal.billing_payment_dto(private.payments) from public, anon, authenticated, service_role;
 
 CREATE OR REPLACE FUNCTION internal.manage_plan_member(p_entitlement_id uuid, p_action text, p_email text)
  RETURNS jsonb
@@ -1393,8 +1559,9 @@ revoke all on function internal.get_my_intro_trial() from public, anon, authenti
 grant execute on function internal.get_my_intro_trial() to authenticated;
 
 drop function internal.lock_route_buyer(uuid);
-drop function internal.assert_slot_payment_allowed(uuid,interval);
-drop function internal.slot_payment_refusal(uuid,interval);
+drop function internal.slot_place_allowed(uuid,uuid);
+drop function internal.assert_slot_payment_allowed(uuid,interval,boolean);
+drop function internal.slot_payment_refusal(uuid,interval,boolean);
 drop function internal.slot_approval_ends(uuid);
 drop function internal.slot_limit_key(uuid);
 

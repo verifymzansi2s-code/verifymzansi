@@ -140,7 +140,11 @@ begin
   end if;
   -- A posting route approval: its limit, and only days up to its end, with 2
   -- hours for the payment itself.
-  perform internal.assert_slot_payment_allowed(pay.id, interval '2 hours');
+  -- An order already open at Ozow is answered by
+  -- internal.claim_checkout_request, so the member can still check or cancel it.
+  if pay.checkout_url is null then
+    perform internal.assert_slot_payment_allowed(pay.id, interval '2 hours', true);
+  end if;
   perform internal.price_draft_actor(); -- final live owner/session check after all waits
   return jsonb_build_object('payment_id', pay.id, 'merchant_reference', pay.merchant_reference,
     'amount_cents', pay.amount_cents::text, 'currency', pay.currency, 'status', pay.status,

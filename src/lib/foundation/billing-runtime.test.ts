@@ -1504,12 +1504,21 @@ describe("the Multi-listing package checkout (P4a)", () => {
     for (const [code, details] of [
       ["PT409", "posting_approval_ends_first"],
       ["PT409", "posting_approval_other_order"],
-      ["PT429", "slot_limit_reached"],
+      ["PT429", "posting_approval_limit"],
     ]) {
       machine.mockResolvedValueOnce({ data: null, error: { code, details } });
       const refused = start();
       await expect(refused).rejects.toMatchObject({ status: 409, code: "APPROVAL_EXCLUDES_ORDER" });
       await expect(refused).rejects.toThrow(/If you have already paid it, check the payment/);
+      // The order stays on the page, without a link to pay it.
+      await expect(refused).rejects.toMatchObject({
+        pendingPayment: {
+          id: payment,
+          checkoutUrl: null,
+          statusUrl: `https://verifymzansi.com/billing/success?payment=${payment}`,
+          canCancel: true,
+        },
+      });
     }
     expect(createOzowHostedPayment).not.toHaveBeenCalled();
     // The approval ended while Ozow prepared its page: the member gets no link.

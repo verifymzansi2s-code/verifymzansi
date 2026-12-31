@@ -137,7 +137,7 @@ begin
     -- A posting route approval: never what it does not cover, or after it was
     -- paused, stopped or closed: reconciliation, then a refund.
     if fulfillable and pay.product_kind='plan' then
-      fulfillable := internal.slot_payment_refusal(pay.id, interval '0') is null;
+      fulfillable := internal.slot_payment_refusal(pay.id, interval '0', false) is null;
     end if;
     fulfillable := coalesce(fulfillable,false);
     update private.payments set status = 'complete', completed_at = statement_timestamp(),
