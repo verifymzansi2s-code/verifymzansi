@@ -10,7 +10,7 @@ AS $function$
 declare actor uuid:=internal.price_draft_actor(); result jsonb;
 begin
   with facts as materialized (
-    select internal.current_verified_identity(actor) is not null as verified,
+    select internal.posting_permission_key(actor,null) is not null as verified,
       exists(select 1 from private.verification_phone_proofs p
         where p.owner_id=actor and p.revoked_at is null) as phone,
       exists(select 1 from private.verification_localities l

@@ -6,7 +6,7 @@
 // string, host or port is accepted, and the PG* environment of the caller is
 // never passed in, so it cannot be pointed at a hosted project.
 import { spawn, spawnSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { FOUNDATION_DIR } from "./foundation-replay.mjs";
@@ -188,13 +188,56 @@ export async function startLintDatabase({ log = () => {}, pgCron = false } = {})
   return { name, psql, json, stop };
 }
 
+const IDENTITY = "internal.current_verified_identity(uuid)";
+/**
+ * The body of the ID check that the posting route updates were reviewed with.
+ * A fixed copy, not the current snapshot: a later update may replace the ID
+ * check, and those updates still have to replay over the body they name.
+ */
+export const REVIEWED_IDENTITY_SQL = readFileSync(
+  new URL("./foundation-reviewed-identity.sql", import.meta.url),
+  "utf8"
+).replaceAll("\r\n", "\n");
+export const REVIEWED_IDENTITY_MD5 = createHash("md5")
+  .update(/\$function\$([\s\S]*)\$function\$/.exec(REVIEWED_IDENTITY_SQL)[1])
+  .digest("hex");
+/** An update that applies only over the reviewed body of the ID check. */
+const PINS_IDENTITY = /'internal\.current_verified_identity\(uuid\)','([0-9a-f]{32})'/;
+
+/**
+ * The step's SQL. Many behaviour checks replace the ID check with a stand-in
+ * for their synthetic members (schema vmtest) and then apply the later updates.
+ * An update that pins the reviewed body gets that body while it is applied,
+ * and the stand-in returns after it. Without schema vmtest nothing is swapped,
+ * and a check of the update's own refusals runs its SQL directly, not here.
+ */
+export function withReviewedIdentity(step) {
+  const pinned = PINS_IDENTITY.exec(step.sql)?.[1];
+  if (!pinned) return step.sql;
+  if (pinned !== REVIEWED_IDENTITY_MD5)
+    throw new Error(
+      `${step.label} names another body of ${IDENTITY} (${pinned}) than scripts/lib/foundation-reviewed-identity.sql`
+    );
+  return `select to_regnamespace('vmtest') is not null as vm_world,
+  pg_get_functiondef('${IDENTITY}'::regprocedure) as vm_stand_in \\gset
+\\if :vm_world
+${REVIEWED_IDENTITY_SQL}
+\\endif
+${step.sql}
+\\if :vm_world
+:vm_stand_in;
+\\endif`;
+}
+
 /**
  * Applies replay steps in one psql session; on failure names the step. Each
  * step is preceded by a marker so the last marker printed is the failing step.
  */
 export function applySteps(database, steps) {
   const marker = "@@foundation-replay-step ";
-  const stream = steps.map((step) => `\\echo '${marker}${step.label}'\n${step.sql}\n`).join("");
+  const stream = steps
+    .map((step) => `\\echo '${marker}${step.label}'\n${withReviewedIdentity(step)}\n`)
+    .join("");
   const result = database.psql(stream);
   if (result.status !== 0) {
     const label = result.stdout

@@ -3,10 +3,8 @@ import { staffVerifyHref } from "@/lib/auth/staff-mfa-links";
 import { readFoundationServerSession } from "@/lib/foundation/server-session";
 import { readStaffModerationQueue } from "@/lib/foundation/staff-moderation-queue";
 import { FoundationStaffReadError } from "@/lib/foundation/staff-read";
-import {
-  FoundationVerificationReadinessError,
-  readFoundationVerificationReadiness,
-} from "@/lib/foundation/verification-readiness";
+import type { FoundationAuthenticatedApi } from "@/lib/foundation/authenticated-api";
+import { foundationVerificationStatusSchema } from "@/lib/foundation/verification-status";
 import { createLogger } from "@/lib/utils/logger";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -23,24 +21,29 @@ export const metadata = {
 
 const SHOWN_PER_TYPE = 50;
 const log = createLogger("AdminModerationPage");
+const ERROR_CODE = /^(?:[0-9A-Z]{5}|PGRST[0-9]{3})$/;
 
 /**
  * The database hides every post from staff without an accepted ID check of
  * their own, so their queue is empty while posts wait. An empty queue asks
- * whether that is why. This only explains the empty page; a failed read leaves
- * the usual empty message.
+ * whether that is why. It reads the ID check itself, not whether the account
+ * may post: those can differ. This only explains the empty page; a failed read
+ * leaves the usual empty message.
  */
-async function needsOwnIdCheck(
-  api: Parameters<typeof readFoundationVerificationReadiness>[0]
-): Promise<boolean> {
-  try {
-    return !(await readFoundationVerificationReadiness(api)).verification_ready;
-  } catch (error) {
-    log.warn("Own ID check status unavailable", {
-      reason:
-        error instanceof FoundationVerificationReadinessError ? error.reason : "request_failed",
-    });
+async function needsOwnIdCheck(api: FoundationAuthenticatedApi): Promise<boolean> {
+  /** Only the kind of failure and a short error code: a database message may name the caller. */
+  const unavailable = (reason: string, code?: string) => {
+    log.warn("Own ID check status unavailable", { reason, ...(code ? { code } : {}) });
     return false;
+  };
+  try {
+    const { data, error } = await api.rpc("get_my_verification_case", {}, { get: false });
+    if (error)
+      return unavailable("rpc_error", ERROR_CODE.test(error.code ?? "") ? error.code : undefined);
+    const status = foundationVerificationStatusSchema.safeParse(data);
+    return status.success ? !status.data.verified : unavailable("malformed");
+  } catch {
+    return unavailable("request_failed");
   }
 }
 

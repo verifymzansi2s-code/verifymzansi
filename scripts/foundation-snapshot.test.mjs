@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -15,6 +15,20 @@ import {
 
 const EDITED_GUARD =
   "create or replace function internal.acceptance_signup_guard(p_event jsonb) returns jsonb language sql stable security invoker set search_path=pg_catalog as $$ select '{}'::jsonb $$;";
+
+test("both posting routes can only be off", () => {
+  // An update that opens a route changes this test on purpose, with its own
+  // review (scripts/test-foundation-posting-route-gate.mjs checks the same).
+  const table = (name) => readFileSync(`${SNAPSHOT_DIR}/tables/private/${name}.sql`, "utf8");
+  for (const [name, column] of [
+    ["posting_route_settings", "mode"],
+    ["posting_route_mode_events", "to_mode"],
+  ])
+    assert.ok(
+      table(name).includes(`constraint ${name}_${column}_check CHECK (${column} = 'off'::text)`),
+      `${name}.${column} must allow only off`
+    );
+});
 
 async function renderReplay(extraSql = []) {
   const replay = await replayFoundation({ extraSql });

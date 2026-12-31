@@ -97,6 +97,50 @@ preflight then reports the database ahead, and a forward fix is preferred.
   fails) and `pnpm db:foundation:lint` (plpgsql_check; no new errors, no more
   warnings than `../lint-baseline.json`). CI runs all four.
 
+## Posting routes: the posting check, 31 December 2026
+
+`20261231002500_posting_route_gate.sql` is pending: it has NOT been applied to
+staging or production (see the [applied register](#applied-register)). Every
+check that asks "may this account post?" now also accepts a running approval on
+an open posting route. Both routes stay off, so nobody's right to post changes.
+Four replaced bodies; no table, command, argument, result field or grant
+changes.
+
+- `internal.posting_permission_key(uuid,uuid)`: an accepted ID review comes
+  first, whatever the post. For an approval with a post, the post must be the
+  owner's own, in the Business area, in the approved city, of a shop type
+  (`standalone_shop` or `mall_store`) everywhere it names one, serve customers
+  at the shop (delivery may be added; travelling to customers, service areas and
+  nationwide may not), and offer no other phone number than the checked one: not
+  for Call or WhatsApp and not in any text of the post, and no link to a chat.
+  The usual ways to write a number are read, not every possible one: staff still
+  read each post. Opening hours, dates, prices, company registration numbers and
+  the place codes of map links are not read as numbers to call; a stock or part
+  number with the shape of a South African phone number is. A text over 10,000
+  characters, counted without invisible ones, is refused. An edit copy must meet
+  every rule. The post it edits must be the owner's own business post in the
+  Business area and the approved city, and must meet every rule once the copy is
+  applied to it. Posts of the `company` route get no key yet.
+- `internal.assert_posting_verification_ready(uuid,boolean)` (sending, editing,
+  approving, putting back online), `internal.get_owner_verification_readiness()`
+  and `internal.release_frontend_content_hold(uuid,integer,text)` ask that key.
+  Errors and result fields are the same.
+
+**Order:** after `20261226024500_posting_route_base.sql`; apply first, then
+merge. The website in use works with it unchanged. Read-only preflight:
+`../preflight/20261231002500_posting_route_gate.check.sql` ("update not applied"
+before, "already applied" after). The update refuses unless its four functions,
+`internal.current_verified_identity(uuid)` and
+`internal.posting_route_mode(text)` have the reviewed bodies, settings and
+grants; it may be run again, but never over a later body. It holds the four
+functions while it runs, so a change to one of them at the same moment stops one
+of the two with an error instead of being lost. Rollback:
+`../rollback/20261231002500_posting_route_gate.down.sql`, which refuses once an
+approval, a history entry or a setting other than `off` exists, or a later body,
+setting or grant is present. While this update is applied, the rollback of the
+base update refuses. Behaviour test:
+`scripts/test-foundation-posting-route-gate.mjs`.
+
 ## Incoming enquiry counts, 30 December 2026
 
 Pending owner approval. Apply before deploying the website. An authenticated
@@ -238,7 +282,8 @@ to post changes.
 - **Readers without any grant.** `internal.posting_route_mode(text)` and
   `internal.posting_permission_key(uuid,uuid)`. The second gives what
   `internal.current_verified_identity` gives; only without an accepted ID review
-  does it look at an approval, and only on an open route. No function calls it.
+  does it look at an approval, and only on an open route. No function of this
+  update calls it.
 - **Commands.** `api.get_posting_route_settings()` and
   `api.set_posting_route_mode(text,text,text)` ask for `posting_route:configure`
   (admins, authenticator code from the last 15 minutes). Any mode but `off` is
@@ -11368,7 +11413,7 @@ Dates and times must be real (CI rejects, for example, `2026-02-30`).
   12:06 UTC; the same way; read-only preflight before: `update not applied`,
   after: `already applied`; production then matched the full replay (except the
   known schema grant difference)
-
 - `20261230183001_member_enquiry_totals.sql`: pending
+- `20261231002500_posting_route_gate.sql`: pending
 
 <!-- applied-register:end -->
