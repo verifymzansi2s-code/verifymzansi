@@ -254,8 +254,8 @@ export default async function MetricsPage() {
       label: "Enquiries received",
       value: enquiries ? number(enquiries.received) : "—",
       note: enquiries
-        ? `Messages in your inbox. ${number(enquiries.unread)} not read yet`
-        : "Open your inbox to see your messages",
+        ? `Messages received. ${number(enquiries.unread)} not read yet`
+        : "Open your enquiries to see your messages",
       icon: MessageSquare,
       tone: "bg-brand-gold-100 text-meaning-star dark:bg-brand-gold-400/15",
     },
@@ -266,14 +266,13 @@ export default async function MetricsPage() {
     ["Live now", number(counts?.live.length ?? performance.live_posts)],
     ["Views", number(performance.views)],
     ["Engaged views", number(performance.engaged_views)],
-    ["Enquiries received", number(performance.leads)],
   ] as const;
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Performance"
-        description="How many people saw your posts, and how many got in touch."
+        description="How often your posts appeared, how many views they got and how people contacted you."
         breadcrumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "Performance" }]}
       />
 
@@ -287,15 +286,13 @@ export default async function MetricsPage() {
               href="/dashboard/leads"
               className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-link underline-offset-4 hover:underline"
             >
-              {enquiries && enquiries.unread > 0
-                ? `Read ${number(enquiries.unread)} new ${enquiries.unread === 1 ? "enquiry" : "enquiries"}`
-                : "Open your enquiries"}
+              Open your enquiries
               <ArrowRight aria-hidden="true" className="h-4 w-4" />
             </Link>
           </div>
         </CardHeader>
         <CardContent>
-          {engagementTotal === 0 && !enquiries?.received ? (
+          {engagementTotal === 0 && enquiries?.received === 0 ? (
             <div className="rounded-2xl border border-dashed border-border px-5 py-8 text-center">
               <span aria-hidden="true" className="empty-state-icon">
                 <BarChart3 className="h-6 w-6" />
@@ -315,7 +312,7 @@ export default async function MetricsPage() {
             <div className="space-y-6">
               <dl
                 aria-label="From seen to contacted"
-                className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+                className="grid gap-3 min-[400px]:grid-cols-2 lg:grid-cols-4"
               >
                 {journey.map(({ label, value, note, icon: Icon, tone }) => (
                   <div
@@ -426,7 +423,7 @@ export default async function MetricsPage() {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-5">
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
             {allTime.map(([label, value]) => (
               <div key={label} className="flex flex-col-reverse">
                 <dt className="text-sm text-muted-foreground">{label}</dt>
@@ -434,7 +431,12 @@ export default async function MetricsPage() {
               </div>
             ))}
           </dl>
-          <details className="mt-4 text-sm leading-6 text-muted-foreground">
+          <p className="mt-4 text-sm leading-6 text-muted-foreground">
+            Enquiries still on file:{" "}
+            <strong className="text-foreground">{number(performance.leads)}</strong>. Enquiries are
+            deleted with their post, so this number can go down.
+          </p>
+          <details className="mt-1 text-sm leading-6 text-muted-foreground">
             <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-foreground">
               How we count
             </summary>

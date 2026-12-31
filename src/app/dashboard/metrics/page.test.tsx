@@ -1,9 +1,8 @@
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/foundation/member-activity", () => ({
-  readEnquiryTotals: async () => ({ received: 3, unread: 2 }),
-}));
+const readTotals = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/foundation/member-activity", () => ({ readEnquiryTotals: readTotals }));
 vi.mock("@/lib/foundation/server-session", () => ({
   readFoundationServerUser: vi.fn(async () => ({ id: "member-1" })),
   readFoundationServerSession: vi.fn(async () => ({
@@ -30,9 +29,12 @@ vi.mock("@/lib/foundation/post-performance", () => ({
   })),
 }));
 
+import { readFoundationPostPerformance } from "@/lib/foundation/post-performance";
 import MetricsPage from "./page";
 
 describe("Performance page", () => {
+  beforeEach(() => readTotals.mockResolvedValue({ received: 3, unread: 2 }));
+
   it("keeps being seen, viewed, tapped and contacted as four separate figures", async () => {
     render(await MetricsPage());
     const journey = screen.getByLabelText("From seen to contacted");
@@ -51,7 +53,7 @@ describe("Performance page", () => {
     const { container } = render(await MetricsPage());
     expect(container).toHaveTextContent(/It doesn’t mean they called, sent a message or bought/);
     expect(container).not.toHaveTextContent(/enquiry rate/i);
-    expect(screen.getByRole("link", { name: "Read 2 new enquiries" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Open your enquiries" })).toHaveAttribute(
       "href",
       "/dashboard/leads"
     );
@@ -66,5 +68,25 @@ describe("Performance page", () => {
     render(await MetricsPage());
     expect(screen.getByText("Views").nextElementSibling).toHaveTextContent("40");
     expect(screen.getByText(/Views count each visitor once a day per post/)).toBeInTheDocument();
+  });
+
+  it("never says there is no activity when the enquiry count could not be read", async () => {
+    readTotals.mockRejectedValueOnce(new Error("unavailable"));
+    vi.mocked(readFoundationPostPerformance).mockResolvedValueOnce({
+      posts: 1,
+      live_posts: 1,
+      views: 0,
+      engaged_views: 0,
+      leads: 0,
+      last_30_days: { unique_viewers: 0 },
+      top_posts: [],
+      sources: [],
+      showroom_turns: [],
+    } as never);
+    render(await MetricsPage());
+    expect(screen.queryByText("No activity yet")).toBeNull();
+    expect(screen.getByLabelText("From seen to contacted")).toHaveTextContent(
+      "Open your enquiries to see your messages"
+    );
   });
 });

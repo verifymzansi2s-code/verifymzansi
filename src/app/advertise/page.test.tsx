@@ -56,16 +56,16 @@ describe("AdvertisePage", () => {
     for (const [name, href] of Object.entries({
       "Create a post": "/post/create",
       "See pricing": "/pricing",
-      "Refunds & cancelling in the Terms": "/terms#refunds",
+      "Refunds and cancelling in the Terms": "/terms#refunds",
       "What we check": "/trust-safety#badges",
-      "Interviews and proposals": "/contact?topic=organisation_proposal",
+      "Send us a message": "/contact?topic=organisation_proposal",
     })) {
       expect(screen.getByRole("link", { name })).toHaveAttribute("href", href);
     }
     for (const [id, href] of Object.entries({
       individual: "/pricing#plans",
       "multi-listing": "/pricing/multi-listing",
-      programmes: "/sponsors#programmes",
+      programmes: "/sponsors",
     })) {
       expect(container.querySelector("#" + id + " a")).toHaveAttribute("href", href);
     }

@@ -46,7 +46,7 @@ const CHOICES = [
     icon: User,
     need: `1 to ${INDIVIDUAL_SLOT_LIMIT} posts live`,
     name: "Individual",
-    price: `${formatPlanPrice(RETAIL_OFFERS[0].priceCents)} per slot for 30 days`,
+    price: null,
     href: "#plan-prices",
   },
   {
@@ -97,7 +97,9 @@ export default async function PricingPage() {
         },
       })),
     },
-  };
+  }; // The same price the comparison cards show.
+  const monthCents = (catalog.retail.find((offer) => offer.durationDays === 30) ?? RETAIL_OFFERS[0])
+    .priceCents;
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -160,7 +162,9 @@ export default async function PricingPage() {
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm text-muted-foreground">{need}</span>
                     <span className="block font-semibold text-foreground">{name}</span>
-                    <span className="block text-sm text-muted-foreground">{price}</span>
+                    <span className="block text-sm text-muted-foreground">
+                      {price ?? `${formatPlanPrice(monthCents)} per slot for 30 days`}
+                    </span>
                   </span>
                   <ArrowRight
                     className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
@@ -173,7 +177,7 @@ export default async function PricingPage() {
           <div id="plan-prices" className="mx-auto mb-7 mt-12 max-w-2xl scroll-mt-28 text-center">
             <h2 className="section-title">Compare prices</h2>
             <p className="mt-3 text-muted-foreground">
-              {`When something sells, use its slot for the next post: up to ${POSTS_PER_SLOT_PER_30_DAYS} posts can go live per slot every 30 days, one at a time. Editing a live post doesn’t use one.`}
+              {`Each Individual slot lets up to ${POSTS_PER_SLOT_PER_30_DAYS} posts go live every 30 days, one at a time. A post you mark as sold keeps its slot for 3 days. Delete it sooner to free the slot.`}
             </p>
           </div>
           <Reveal>

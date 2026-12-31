@@ -89,7 +89,7 @@ const REACH = [
   {
     icon: Globe,
     title: "You see what happened",
-    body: "Your dashboard shows how many people viewed your post, tapped a contact button and sent an enquiry.",
+    body: "Your dashboard shows views, contact taps and enquiries received.",
   },
 ] as const;
 
@@ -123,7 +123,8 @@ const OPTIONS = [
   },
 ] as const;
 
-const QUESTIONS = [
+// Built on each render: one answer follows a switch in hidden-features.
+const questions = () => [
   {
     q: "Do you take commission?",
     a: (
@@ -331,7 +332,7 @@ export default function AdvertisePage() {
             }
           />
           <div className="mt-6">
-            <QuestionList items={QUESTIONS} />
+            <QuestionList items={questions()} />
           </div>
         </section>
       </main>

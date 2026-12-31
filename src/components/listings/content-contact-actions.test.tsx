@@ -189,6 +189,8 @@ describe("seller contact actions", () => {
     fireEvent.change(screen.getByLabelText("Your message"), {
       target: { value: "Is this still available?" },
     });
+    // Typed by hand, even the same words belong to the customer.
+    expect(screen.queryByRole("group", { name: "Start with a question" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Complete CAPTCHA" }));
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(screen.getByText("Message sent!")).toBeInTheDocument());

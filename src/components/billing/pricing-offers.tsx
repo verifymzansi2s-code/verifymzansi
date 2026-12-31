@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
 import {
   Building2,
@@ -313,6 +313,16 @@ export function PricingOffers({
   const tabs: OfferTab[] = ["individual", "multi-listing"];
   const [active, setActive] = useState<OfferTab>("individual");
   const tabRefs = useRef<Partial<Record<OfferTab, HTMLButtonElement | null>>>({});
+
+  // The page's "Individual" shortcut (#plan-prices) also opens that tab.
+  useEffect(() => {
+    const open = (event: MouseEvent) => {
+      if ((event.target as Element | null)?.closest?.('a[href="#plan-prices"]'))
+        setActive("individual");
+    };
+    document.addEventListener("click", open);
+    return () => document.removeEventListener("click", open);
+  }, []);
 
   const select = (tab: OfferTab, focus = false) => {
     setActive(tab);

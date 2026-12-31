@@ -181,7 +181,8 @@ export default function ContactPage() {
   function writeAbout(choice: Topic) {
     setCategory(choice);
     formRef.current?.scrollIntoView();
-    document.getElementById("message")?.focus({ preventScroll: true });
+    const first = !name.trim() ? "name" : !email.trim() ? "email" : "message";
+    document.getElementById(first)?.focus({ preventScroll: true });
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -277,14 +278,17 @@ export default function ContactPage() {
                           <Link key={href} href={href} prefetch={false} className={helpLink}>
                             {label}
                           </Link>
-                        ))}
-                        <button
-                          type="button"
-                          className={helpLink}
-                          onClick={() => writeAbout(about)}
-                        >
-                          Send us a message
-                        </button>
+                        ))}{" "}
+                        {/* The receipt keeps the topic it was sent with. */}
+                        {!isSubmitting && !isSubmitted && (
+                          <button
+                            type="button"
+                            className={helpLink}
+                            onClick={() => writeAbout(about)}
+                          >
+                            Send us a message
+                          </button>
+                        )}
                       </div>
                     </div>
                   </details>
@@ -418,6 +422,7 @@ export default function ContactPage() {
                       name="category"
                       value={category}
                       onChange={(e) => setCategory(e.target.value as Topic)}
+                      disabled={isSubmitting}
                       aria-describedby="category-hint"
                       className="h-11 w-full rounded-xl border border-input bg-muted px-3 py-2 text-base ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:text-sm"
                     >

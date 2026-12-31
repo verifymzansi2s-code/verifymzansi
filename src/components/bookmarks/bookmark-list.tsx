@@ -156,7 +156,7 @@ export function BookmarkList() {
         </span>
         <h2 className="mt-3 font-body text-lg font-semibold">No bookmarks yet</h2>
         <p className="mx-auto mt-1 max-w-sm text-muted-foreground">
-          Open a post and tap Save. It will be waiting here when you come back.
+          Open a post and tap Bookmark. It will be waiting here when you come back.
         </p>
         <Button asChild variant="trust-verified" className="mt-5 h-11 rounded-full px-6">
           <Link href="/search" prefetch={false}>

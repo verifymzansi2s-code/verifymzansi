@@ -58,6 +58,7 @@ export default async function AboutPage() {
           title="Built so South Africans know who they're dealing with."
           description="Too many honest local businesses lose customers because people are tired of online scams. VerifyMzansi gives buyers a calmer place to browse, and gives real businesses a fair way to stand out."
           breadcrumbs={[{ label: "About" }]}
+          tone="neutral"
           actions={
             <>
               <Button asChild variant="trust-gold" size="lg" className={brandGoldButtonClassName}>

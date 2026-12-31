@@ -159,7 +159,7 @@ export function BookmarkButton({
         <Bookmark size={18} fill={marked ? "currentColor" : "none"} aria-hidden="true" />
       </span>
       <span className={labelClass} aria-hidden="true">
-        {marked ? "Saved" : "Save"}
+        Bookmark
       </span>
     </button>
   );

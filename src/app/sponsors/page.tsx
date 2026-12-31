@@ -104,7 +104,7 @@ export default async function SponsorsPage() {
         <InfoHero
           title="Help local businesses"
           accent="get seen."
-          description="Pay for posts on VerifyMzansi for the businesses you support, and see how many people they reach."
+          description="Pay for posts on VerifyMzansi for the businesses you support, and see the views and enquiries they receive."
           breadcrumbs={[{ label: "Business Sponsors" }]}
           tone="neutral"
           actions={
@@ -215,7 +215,7 @@ export default async function SponsorsPage() {
             <SectionHeading
               id="advertise-report-title"
               title="See what your support does"
-              lede="Your console shows live posts, places used, views and enquiries for the whole programme. You see totals, never a customer’s details."
+              lede="Your console adds up the views and enquiries of the live posts that show your tag. You see totals, never a customer’s details."
             />
             <figure className="rounded-2xl border border-border/70 bg-card p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -227,12 +227,13 @@ export default async function SponsorsPage() {
                   Example — not real results
                 </span>
               </div>
-              <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {[
-                  ["Businesses activated", "21 of 25"],
-                  ["Live profiles", "19"],
-                  ["Profile views", "1,240"],
-                  ["Unique contact clicks", "86"],
+                  ["Linked businesses", "25"],
+                  ["Places used", "21 of 25"],
+                  ["Live posts with your tag", "19"],
+                  ["Views", "1,240"],
+                  ["Enquiries", "37"],
                 ].map(([label, value]) => (
                   <div key={label} className="rounded-xl bg-muted/60 p-3">
                     <dt className="text-xs text-muted-foreground">{label}</dt>
@@ -241,9 +242,9 @@ export default async function SponsorsPage() {
                 ))}
               </dl>
               <figcaption className="mt-4 text-xs leading-5 text-muted-foreground">
-                Known limitations: views and clicks are counted on VerifyMzansi only. A click on
-                &ldquo;Call&rdquo; or &ldquo;WhatsApp&rdquo; is not a confirmed enquiry or sale, and
-                visitors who block tracking are not counted.
+                Known limitations: we count only what happens on VerifyMzansi, for posts that are
+                live now. An enquiry is a message sent through the site, not a confirmed sale. Calls
+                and WhatsApp messages are not included.
               </figcaption>
             </figure>
           </div>

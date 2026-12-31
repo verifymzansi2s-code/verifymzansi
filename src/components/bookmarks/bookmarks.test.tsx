@@ -39,7 +39,7 @@ it("saves without signing in and is still there after the page is opened again",
   const [bike, travel] = screen.getAllByRole("button", { name: "Bookmark this post" });
   fireEvent.click(bike!);
   expect(bike).toHaveAttribute("aria-pressed", "true");
-  expect(bike).toHaveTextContent("Saved");
+  expect(bike).toHaveTextContent("Bookmark");
   expect(notify).toHaveBeenCalledWith(
     expect.objectContaining({ title: "Bookmark saved in this browser" })
   );
