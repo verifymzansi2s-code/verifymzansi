@@ -45,6 +45,12 @@ vi.mock("@/lib/foundation/send-queued-emails", () => ({
   sendQueuedEmailsSoon: vi.fn((response: Response) => response),
 }));
 
+// The browser's counts are sent by a timer 30 seconds later, through the global
+// fetch: a failed upload in one test would add a request to a later test's fetch
+// mock. Tests default to no counting; src/lib/analytics/outcome-beacon.test.ts
+// covers the real one.
+vi.mock("@/lib/analytics/outcome-beacon", () => ({ countOutcome: vi.fn() }));
+
 // Queue screens read claims from the foundation. Page tests default to no
 // claims; src/lib/services/queue-claims.test.ts covers the real reads.
 vi.mock("@/lib/services/queue-claims", async (importOriginal) => ({
