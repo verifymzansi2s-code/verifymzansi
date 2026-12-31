@@ -11,7 +11,10 @@ AS $function$
     or exists(select 1 from private.banned_phone_numbers n
       join private.banned_identities b on b.identity_hmac=n.identity_hmac
       join private.accepted_identity_facts f on f.identity_hmac=n.identity_hmac
-      where n.phone=p_phone and f.owner_id=p_owner and b.retain_until>clock_timestamp());
+      where n.phone=p_phone and f.owner_id=p_owner and b.retain_until>clock_timestamp())
+    -- Released for others, never for the banned account itself.
+    or exists(select 1 from private.posting_route_blocks x
+      where x.kind='phone' and x.value=p_phone and x.owner_id=p_owner and x.lifted_at is null and x.retain_until>clock_timestamp());
 $function$;
 alter function internal.phone_number_banned_for(uuid,text) owner to postgres;
 revoke all on function internal.phone_number_banned_for(uuid,text) from public;

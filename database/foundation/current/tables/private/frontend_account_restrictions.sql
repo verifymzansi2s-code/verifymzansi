@@ -36,5 +36,7 @@ CREATE INDEX frontend_account_restrictions_account_id_idx ON private.frontend_ac
 CREATE INDEX frontend_account_restrictions_releaser_idx ON private.frontend_account_restrictions USING btree (lifted_by);
 CREATE INDEX frontend_account_restrictions_reporter_idx ON private.frontend_account_restrictions USING btree (reporter_id);
 CREATE INDEX frontend_account_restrictions_subject_idx ON private.frontend_account_restrictions USING btree (account_id, ends_at) WHERE (lifted_at IS NULL);
+CREATE TRIGGER posting_route_ban AFTER INSERT ON private.frontend_account_restrictions FOR EACH ROW WHEN (new.kind = 'ban'::text AND NOT new.emergency AND new.lifted_at IS NULL) EXECUTE FUNCTION internal.posting_route_ban_effect();
+CREATE TRIGGER posting_route_ban_lifted AFTER UPDATE OF lifted_at ON private.frontend_account_restrictions FOR EACH ROW WHEN (new.lifted_at IS NOT NULL AND old.lifted_at IS NULL) EXECUTE FUNCTION internal.posting_route_ban_effect();
 CREATE TRIGGER publish_frontend_restriction_notice AFTER INSERT ON private.frontend_account_restrictions FOR EACH ROW EXECUTE FUNCTION internal.publish_frontend_moderation_notice();
 revoke all on private.frontend_account_restrictions from public;

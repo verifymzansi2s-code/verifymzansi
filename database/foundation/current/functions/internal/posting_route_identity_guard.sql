@@ -1,0 +1,25 @@
+-- Generated from the replay of database/foundation by `pnpm db:foundation:snapshot`.
+-- Do not edit; change the schema with a reviewed file in database/foundation/updates/.
+
+CREATE OR REPLACE FUNCTION internal.posting_route_identity_guard()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog'
+AS $function$
+begin
+  if tg_op='UPDATE' then raise exception 'a confirmed identity cannot be changed' using errcode='23514'; end if;
+  if not exists(select 1 from private.posting_route_permissions r where r.id=new.permission_id and r.owner_id=new.owner_id
+      and r.route='shop_visit' and r.ended_at is null) then
+    raise exception 'an open shop approval of this account is required' using errcode='23514'; end if;
+  -- The lock of both ID acceptances, so the same person is never accepted twice.
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(new.identity_hmac,2701));
+  if internal.posting_route_identity_clash(new.owner_id,new.identity_hmac) is not null
+    or exists(select 1 from private.banned_identities b where b.identity_hmac=new.identity_hmac and b.retain_until>clock_timestamp())
+    or exists(select 1 from private.accepted_identity_facts f where f.revoked_at is null
+      and (f.identity_hmac=new.identity_hmac)<>(f.owner_id=new.owner_id)) then
+    raise exception 'this approval cannot be given' using errcode='PT409',detail='posting_route_not_clear'; end if;
+  return new;
+end;
+$function$;
+alter function internal.posting_route_identity_guard() owner to postgres;
+revoke all on function internal.posting_route_identity_guard() from public;

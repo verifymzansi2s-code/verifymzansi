@@ -8,7 +8,8 @@ CREATE OR REPLACE FUNCTION internal.posting_permission_key(p_owner uuid, p_post 
 AS $function$
   -- An accepted ID review always comes first, whatever the post. Otherwise a
   -- running approval on an open route, while the account, phone, area and (for
-  -- a company) sign-in email are still the ones checked. Company posts get no
+  -- a company) sign-in email are still the ones checked and nothing holds the
+  -- approval (internal.posting_route_held). Company posts get no
   -- key here. A shop's post must be the owner's own, in the Business area, in
   -- the approved city, of a shop type everywhere it names one, serve customers
   -- at the shop (delivery may be added), and offer no other phone number than
@@ -20,6 +21,7 @@ AS $function$
     where r.owner_id=p_owner and internal.posting_route_mode(r.route) in ('existing_only','on')
       and r.ended_at is null and r.stopped_at is null and r.paused_at is null
       and r.granted_at<=clock_timestamp() and r.expires_at>clock_timestamp()
+      and not internal.posting_route_held(r.id)
       and exists(select 1 from private.current_account_access a where a.id=p_owner)
       and exists(select 1 from private.verification_phone_proofs h where h.owner_id=p_owner and h.revoked_at is null
         and h.phone=r.phone)

@@ -18313,6 +18313,82 @@
       ]
     },
     {
+      "id": "LIM-T-posting_route_blocks_reason_check",
+      "title": "private.posting_route_blocks: char_length(release_reason) >= 5 AND char_length(release_reason) <= 500",
+      "value": ">= 5, <= 500",
+      "category": "length",
+      "enforcedAt": [
+        {
+          "file": "database/foundation/current/tables/private/posting_route_blocks.sql",
+          "symbol": "private.posting_route_blocks (posting_route_blocks_reason_check)",
+          "contains": "constraint posting_route_blocks_reason_check CHECK (char_length(release_reason) >= 5 AND char_length(release_reason) <= 500)"
+        }
+      ],
+      "tests": [
+        {
+          "kind": "register",
+          "file": "scripts/limits-sql.test.mjs"
+        }
+      ]
+    },
+    {
+      "id": "LIM-T-posting_route_blocks_value_check",
+      "title": "private.posting_route_blocks: char_length(value) >= 3 AND char_length(value) <= 400",
+      "value": ">= 3, <= 400",
+      "category": "length",
+      "enforcedAt": [
+        {
+          "file": "database/foundation/current/tables/private/posting_route_blocks.sql",
+          "symbol": "private.posting_route_blocks (posting_route_blocks_value_check)",
+          "contains": "constraint posting_route_blocks_value_check CHECK (char_length(value) >= 3 AND char_length(value) <= 400)"
+        }
+      ],
+      "tests": [
+        {
+          "kind": "register",
+          "file": "scripts/limits-sql.test.mjs"
+        }
+      ]
+    },
+    {
+      "id": "LIM-T-posting_route_identities_name_check",
+      "title": "private.posting_route_identities: char_length(confirmed_name) >= 2 AND char_length(confirmed_name) <= 200",
+      "value": ">= 2, <= 200",
+      "category": "length",
+      "enforcedAt": [
+        {
+          "file": "database/foundation/current/tables/private/posting_route_identities.sql",
+          "symbol": "private.posting_route_identities (posting_route_identities_name_check)",
+          "contains": "constraint posting_route_identities_name_check CHECK (confirmed_name = btrim(confirmed_name) AND char_length(confirmed_name) >= 2 AND char_length(confirmed_name) <= 200 AND confirmed_name !~ '[[:cntrl:]]'::text)"
+        }
+      ],
+      "tests": [
+        {
+          "kind": "register",
+          "file": "scripts/limits-sql.test.mjs"
+        }
+      ]
+    },
+    {
+      "id": "LIM-T-posting_route_id_holds_reason_check",
+      "title": "private.posting_route_id_holds: char_length(clear_reason) >= 5 AND char_length(clear_reason) <= 500",
+      "value": ">= 5, <= 500",
+      "category": "length",
+      "enforcedAt": [
+        {
+          "file": "database/foundation/current/tables/private/posting_route_id_holds.sql",
+          "symbol": "private.posting_route_id_holds (posting_route_id_holds_reason_check)",
+          "contains": "constraint posting_route_id_holds_reason_check CHECK (char_length(clear_reason) >= 5 AND char_length(clear_reason) <= 500)"
+        }
+      ],
+      "tests": [
+        {
+          "kind": "register",
+          "file": "scripts/limits-sql.test.mjs"
+        }
+      ]
+    },
+    {
       "id": "LIM-T-posting_route_mode_events_reason_check",
       "title": "private.posting_route_mode_events: char_length(reason) >= 5 AND char_length(reason) <= 500",
       "value": ">= 5, <= 500",

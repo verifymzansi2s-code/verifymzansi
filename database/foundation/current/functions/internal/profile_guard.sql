@@ -17,6 +17,14 @@ begin
         is distinct from (old.legal_first_name,old.legal_last_name,old.display_name,old.legal_name_locked_at) then
       raise exception 'verified legal name is locked' using errcode='23514'; end if;
   end if;
+  -- A name stays as it was while a posting route approval is open; a name not
+  -- given yet may be added, and an accepted ID review sets its own.
+  if tg_op='UPDATE' and new.legal_name_fact_id is not distinct from old.legal_name_fact_id
+    and ((old.display_name is not null and new.display_name is distinct from old.display_name)
+      or (old.legal_first_name is not null and new.legal_first_name is distinct from old.legal_first_name)
+      or (old.legal_last_name is not null and new.legal_last_name is distinct from old.legal_last_name))
+    and exists(select 1 from private.posting_route_permissions r where r.owner_id=new.account_id and r.ended_at is null) then
+    raise exception 'verified name is locked' using errcode='PT409',detail='legal_name_locked'; end if;
   if new.legal_name_locked_at is not null and (tg_op='INSERT'
     or new.legal_name_fact_id is distinct from old.legal_name_fact_id) then
     if not exists(select 1 from private.accepted_identity_facts f

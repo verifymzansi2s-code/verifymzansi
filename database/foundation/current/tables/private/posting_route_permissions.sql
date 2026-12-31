@@ -63,6 +63,7 @@ CREATE UNIQUE INDEX posting_route_permissions_company_open_idx ON private.postin
 CREATE INDEX posting_route_permissions_gathered_by_idx ON private.posting_route_permissions USING btree (gathered_by);
 CREATE INDEX posting_route_permissions_owner_id_idx ON private.posting_route_permissions USING btree (owner_id);
 CREATE UNIQUE INDEX posting_route_permissions_owner_open_idx ON private.posting_route_permissions USING btree (owner_id) WHERE (ended_at IS NULL);
+CREATE TRIGGER posting_route_permission_guard BEFORE INSERT OR UPDATE ON private.posting_route_permissions FOR EACH ROW EXECUTE FUNCTION internal.posting_route_permission_guard();
 revoke all on private.posting_route_permissions from public;
 comment on table private.posting_route_permissions is 'Posting routes: approvals of an account on a route, with the details checked. Never an accepted ID review.';
 comment on column private.posting_route_permissions.route_key is 'Random; says nothing about the address, company or person.';
