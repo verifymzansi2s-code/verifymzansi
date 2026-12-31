@@ -171,6 +171,19 @@ describe("restored marketplace reads", () => {
     });
   });
 
+  it("refuses one number field sent under both its names, in either order", async () => {
+    for (const query of [
+      "category=property&attr_levy_zar=100&attr_levy_cents=200",
+      "category=property&attr_levy_cents=200&attr_levy_zar=100",
+    ]) {
+      const rpc = vi.fn();
+      await expect(
+        readRestoredCollection(apiWith(rpc), "listings", new URLSearchParams(query))
+      ).rejects.toBeInstanceOf(MarketplaceQueryError);
+      expect(rpc).not.toHaveBeenCalled();
+    }
+  });
+
   it("sends several ticked checklist options as a list, one option as a value", async () => {
     const rpc = vi.fn().mockResolvedValue({ data: page([]), error: null });
     await readRestoredCollection(

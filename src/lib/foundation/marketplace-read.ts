@@ -406,6 +406,10 @@ export function restoredCollectionSearch(
       }
       const number = numberAttributeFilter(category, key.slice(5), value);
       if (number) {
+        // One field under both its names: the last one would win, while a cached
+        // answer is found whatever the order. Refused.
+        if (number.key !== key.slice(5) && params.has(`attr_${number.key}`))
+          throw new MarketplaceQueryError("Invalid range");
         attributes[number.key] = number.range;
         return;
       }
