@@ -127,6 +127,9 @@ begin
             or (internal.individual_slots_counted(fingerprint, pay.owner_id, pay.id)->>'held')::integer
               + internal.slot_lines_adding(pay.id) <= internal.individual_slot_limit(fingerprint))
           and (cardinality(renewing) = 0
+            -- (a posting route approval has its own rule below, which counts
+            -- no unpaid order)
+            or internal.slot_approval_ends(pay.owner_id) is not null
             or internal.individual_renewals_allowed(fingerprint, pay.owner_id, pay.id, renewing))
           -- E3 (20261114154823): no Individual slot or renewal is delivered
           -- while the person's package runs (until its last 7 days), even

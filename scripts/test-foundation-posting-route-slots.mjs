@@ -89,11 +89,11 @@ const BODIES = {
   ],
   "internal.apply_provider_event(jsonb)": [
     "db7c1a08b3373651082bbad3162787e2",
-    "b54fa03704d144e49d0c418991d61e1c",
+    "03c04a78c70886d133dc1ef730abf59c",
   ],
   "internal.activate_staff_paid_payment(uuid,text)": [
     "d72247d95bd24c8bb67c0f6758378e0e",
-    "f63bc250f49826083c2dc020101125e1",
+    "bc7e02138937f3ddbec57641a374c1b6",
   ],
   "internal.get_my_slots()": [
     "6e3a3149cf2576ae2d66ab085cc8da58",
@@ -687,6 +687,26 @@ await runTwoAdminUpdateCheck(
       json(claimSql(person, one));
       assert.equal(settle(one), "completed");
     });
+    await check(
+      "two renewals opened with an ID review: the one that is paid and fits is delivered",
+      () => {
+        const person = world.reviewedId("slots-two-renewals", admin);
+        person.phone = phoneOf(person);
+        assert.equal(pay(person, buy(person, P30)), "completed");
+        travel(person, 3);
+        assert.equal(pay(person, buy(person, P30)), "completed");
+        travel(person, 25); // 2 and 5 days left
+        const [first, second] = slotsOf(person);
+        const early = json(renewSql(person, P30, [first])).payment_id;
+        const late = json(renewSql(person, P180, [second])).payment_id;
+        for (const id of [early, late]) ozowOpen(kit, person, id);
+        approve(person);
+        endReview(person);
+        assert.equal(settle(late), "completed", "the other order is not paid");
+        assert.equal(settle(early), "complete_unfulfillable_target");
+        fails(activateSql(early), "PT429", /posting_approval_limit/);
+      }
+    );
     await check("a refund on its way stops staff activation", () => {
       const person = shop();
       const id = buy(person, P30);

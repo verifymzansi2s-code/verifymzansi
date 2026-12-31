@@ -126,7 +126,8 @@ bodies; no table, command, argument, result field or grant changes.
   free credit, also one it had before. `internal.entitlement_for_post_eligible`,
   `internal.my_posting_capacity`, `internal.package_capacity`,
   `internal.get_my_billing` and `internal.import_my_listing_drafts` follow it. A
-  post already in a place stays there until that place ends.
+  post already in a place stays there while that slot or package runs, a renewal
+  of it included.
 - `internal.lock_route_buyer(uuid)`: the person's lock, taken before a payment
   or slot is locked, only for an account with an approval record.
 - `internal.individual_slot_limit(text)` gives the limit of an approval. The two

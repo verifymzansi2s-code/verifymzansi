@@ -32,7 +32,8 @@
 --    internal.entitlement_for_post_eligible, internal.my_posting_capacity,
 --    internal.package_capacity, internal.get_my_billing and
 --    internal.import_my_listing_drafts count only the places it may use. A post
---    already in a place stays there until that place ends.
+--    already in a place stays there while that slot or package runs, a renewal
+--    of it included.
 -- 10. internal.billing_payment_dto gives no link to pay an order that cannot be
 --    delivered; its status and cancelling stay.
 -- 11. internal.activate_staff_paid_payment refuses while a refund of the payment
@@ -109,8 +110,8 @@ begin
       ('internal.billing_payment_dto(private.payments)','a32bcd470c777335c68494d77250d07c','6368a5cb0e33dcfe37c94e0f0250634b',false,'','s'),
       ('internal.manage_plan_member(uuid,text,text)','257a749908ba50efc7f86f77ce1702ff','9926fcbd4311ab4bf1a55c796c69a5f1',true,'authenticated','v'),
       ('internal.add_lost_days(text,integer,text,uuid,uuid[])','8ea78c5bb7a5424cbde83df0b976daf0','cc97e74de03eb12f68132ed1254e84ef',true,'authenticated','v'),
-      ('internal.apply_provider_event(jsonb)','db7c1a08b3373651082bbad3162787e2','b54fa03704d144e49d0c418991d61e1c',true,'service_role','v'),
-      ('internal.activate_staff_paid_payment(uuid,text)','d72247d95bd24c8bb67c0f6758378e0e','f63bc250f49826083c2dc020101125e1',true,'authenticated','v'),
+      ('internal.apply_provider_event(jsonb)','db7c1a08b3373651082bbad3162787e2','03c04a78c70886d133dc1ef730abf59c',true,'service_role','v'),
+      ('internal.activate_staff_paid_payment(uuid,text)','d72247d95bd24c8bb67c0f6758378e0e','bc7e02138937f3ddbec57641a374c1b6',true,'authenticated','v'),
       ('internal.get_my_slots()','6e3a3149cf2576ae2d66ab085cc8da58','be3f22e7b6b6d201235a3cec14b35995',true,'authenticated','v'),
       ('internal.get_my_slots_v2()','ccd8613df13112af02b3d062cc0ea486','8ff116ec778d74095440e0e091a9a491',true,'authenticated','v'),
       ('internal.get_my_frontend_posting_allowance_v2(text)','76cb38d3421bb1910b1cd40a2d85082c','a6362fb52183ec8dd35d79257f6f0124',true,'authenticated','v'),
@@ -1363,6 +1364,9 @@ begin
             or (internal.individual_slots_counted(fingerprint, pay.owner_id, pay.id)->>'held')::integer
               + internal.slot_lines_adding(pay.id) <= internal.individual_slot_limit(fingerprint))
           and (cardinality(renewing) = 0
+            -- (a posting route approval has its own rule below, which counts
+            -- no unpaid order)
+            or internal.slot_approval_ends(pay.owner_id) is not null
             or internal.individual_renewals_allowed(fingerprint, pay.owner_id, pay.id, renewing))
           -- E3 (20261114154823): no Individual slot or renewal is delivered
           -- while the person's package runs (until its last 7 days), even
@@ -1553,7 +1557,7 @@ begin
         if (internal.slot_lines_adding(pay.id) > 0
             and (internal.individual_slots_counted(fingerprint, pay.owner_id, pay.id)->>'held')::integer
               + internal.slot_lines_adding(pay.id) > internal.individual_slot_limit(fingerprint))
-          or (cardinality(renewing) > 0
+          or (cardinality(renewing) > 0 and internal.slot_approval_ends(pay.owner_id) is null
             and not internal.individual_renewals_allowed(fingerprint, pay.owner_id, pay.id, renewing)) then
           raise exception 'more slots than the person''s limit; raise the limit or refund' using errcode='PT429', detail='slot_limit_reached';
         end if;
