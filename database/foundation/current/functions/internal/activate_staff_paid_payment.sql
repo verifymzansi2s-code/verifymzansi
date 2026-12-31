@@ -65,6 +65,8 @@ begin
     values (pay.target_post_id, snap->>'addon', pay.id, window_start,
       window_start + make_interval(days => (snap->>'days')::integer));
   else
+    -- A posting route approval: never what it does not cover now.
+    perform internal.assert_slot_payment_allowed(pay.id, interval '0');
     has_lines := exists(select 1 from private.payment_lines l where l.payment_id = pay.id);
     if exists(select 1 from private.entitlements e where e.payment_id = pay.id) then
       raise exception 'this payment already has a slot; check it before activating' using errcode='PT409', detail='payment_slot_exists';
@@ -127,11 +129,6 @@ begin
         if internal.slot_package_blocks_individual(fingerprint, pay.owner_id) then
           raise exception 'the person''s Multi-listing package runs; refund this payment' using errcode='PT409',
             detail='package_active';
-        end if;
-        -- Never days beyond a posting route approval, or while it does not run.
-        if not internal.slot_payment_within_approval(pay.id, interval '0') then
-          raise exception 'the account''s approval to post does not cover these days; refund this payment'
-            using errcode='PT409', detail='posting_approval_ends_first';
         end if;
       end if;
       made := internal.issue_slot_line_entitlements(pay.id);

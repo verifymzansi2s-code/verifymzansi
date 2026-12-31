@@ -210,6 +210,12 @@ describe("staff payment adapters", () => {
       status: 409,
       message: "The account's approval to post does not cover these days. Refund it instead.",
     });
+    rpc.mockResolvedValueOnce(refused("PT409", "posting_approval_other_order"));
+    await expect(activateStaffPaidPayment(api, id, reason)).rejects.toMatchObject({
+      status: 409,
+      message:
+        "The account's approval to post does not cover this kind of order. Refund it instead.",
+    });
     rpc.mockResolvedValueOnce(
       refused("42501", undefined, "staff second-factor verification expired")
     );

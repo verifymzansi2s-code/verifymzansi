@@ -42,6 +42,7 @@ begin
   -- 93: one request id at a time (the same id sent for two members at once
   -- would otherwise pass the repeat check below twice), then one change at a
   -- time per member, and never beside a package delivery.
+  perform internal.lock_route_buyer(v_member);
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('lost-days-request:'||p_request_id::text, 707));
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('slot-package:'||v_member::text, 707));
   -- 90: the staff rules again after the waits.
@@ -107,6 +108,12 @@ begin
         group by r.entitlement_id having sum(r.days)+p_days>30) then
       raise exception 'lost days: at most 30 days in all can be added to a slot; refund instead' using errcode='PT409',
         detail='lost_days_limit';
+    end if;
+    -- Never days beyond a posting route approval; staff refund instead.
+    if (select max(e.ends_at)+make_interval(days=>p_days) from private.entitlements e where e.id=any(v_locked))
+        > internal.slot_approval_ends(v_member) then
+      raise exception 'lost days: the account''s approval to post ends before the added days would; refund instead'
+        using errcode='PT409', detail='posting_approval_ends_first';
     end if;
     insert into private.lost_day_additions(request_id, entitlement_id, actor_id, days, starts_before, starts_after,
         ends_before, ends_after, reason)

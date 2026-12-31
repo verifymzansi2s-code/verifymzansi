@@ -213,9 +213,28 @@ const SLOT_CHECKOUT_REFUSALS: Readonly<
  * (20261231141500_posting_route_slots.sql). */
 const APPROVAL_ENDS_FIRST = [
   409,
-  "Your approval to post ends before these days would, so you have not been charged. Contact us to renew your approval first.",
+  "Your approval to post ends before these days would, so this order cannot go ahead. If you have already paid for it, check that payment first. Contact us to renew your approval.",
   "APPROVAL_ENDS_FIRST",
 ] as const;
+/** An order made earlier that the approval no longer covers. It may already be
+ * open or paid at Ozow, so this never says that nothing was paid. */
+const APPROVAL_EXCLUDES_ORDER = [
+  409,
+  "Your approval to post does not cover this order, so it cannot be paid now. If you have already paid it, check the payment before you try again; otherwise cancel it.",
+  "APPROVAL_EXCLUDES_ORDER",
+] as const;
+function approvalRefusal(name: BillingRpcName, error: { code?: string; details?: string | null }) {
+  const reason =
+    hasDatabaseReason(error, "posting_approval_ends_first") ||
+    hasDatabaseReason(error, "posting_approval_other_order") ||
+    hasDatabaseReason(error, "slot_limit_reached");
+  if (name === "claim_checkout_request" || name === "complete_checkout_request")
+    return reason ? APPROVAL_EXCLUDES_ORDER : null;
+  return (name === "start_slot_checkout" || name === "start_slot_renewal_checkout") &&
+    hasDatabaseReason(error, "posting_approval_ends_first")
+    ? APPROVAL_ENDS_FIRST
+    : null;
+}
 /** The renewal checkout's refusals (api.start_slot_renewal_checkout). */
 const RENEWAL_CHECKOUT_REFUSALS: Readonly<
   Record<string, readonly [status: 400 | 403 | 404 | 409, message: string, code: string]>
@@ -382,6 +401,12 @@ function packageTeamRefusal(error: { code?: string; details?: string | null }) {
       "No VerifyMzansi account can join with this email. Ask the person to sign up first.",
       "MEMBER_UNAVAILABLE",
     ] as const;
+  if (error.code === "PT409" && hasDatabaseReason(error, "package_team_not_available"))
+    return [
+      409,
+      "This account cannot join a package team. It posts with its own slots.",
+      "TEAM_NOT_AVAILABLE",
+    ] as const;
   if (error.code === "PT409" && hasDatabaseReason(error, "package_invite_unavailable"))
     return [409, "This invitation is no longer waiting.", "INVITE_UNAVAILABLE"] as const;
   return null;
@@ -414,12 +439,8 @@ async function command(
   const { data, error } = await billingRpc(api).rpc(name, args);
   const refusal = !error
     ? null
-    : (name === "start_slot_checkout" ||
-          name === "start_slot_renewal_checkout" ||
-          name === "claim_checkout_request") &&
-        error.code === "PT409" &&
-        hasDatabaseReason(error, "posting_approval_ends_first")
-      ? APPROVAL_ENDS_FIRST
+    : approvalRefusal(name, error)
+      ? approvalRefusal(name, error)
       : (name === "start_slot_checkout" || name === "start_slot_renewal_checkout") &&
           error.code === "PT409" &&
           hasDatabaseReason(error, "package_active")

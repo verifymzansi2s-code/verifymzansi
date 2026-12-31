@@ -103,22 +103,36 @@ preflight then reports the database ahead, and a forward fix is preferred.
 running approval on an open posting route may buy and renew Individual slots: 1
 at a time for a shop, 5 for a company, and only days that end inside its
 approval. Both routes stay off, so nobody's slots, limits, prices or payments
-change. Three new internal functions without any grant and ten replaced bodies;
-no table, command, argument, result field or grant changes.
+change. Five new internal functions without any grant and fourteen replaced
+bodies; no table, command, argument, result field or grant changes.
 
 - `internal.slot_limit_key(uuid)`: what an account's Individual slots are
   counted under: its accepted ID review, else its route approval, else the last
   ID review it had. `internal.individual_slot_identity(uuid)` is unchanged.
-- `internal.slot_approval_ends(uuid)` and
-  `internal.slot_payment_within_approval(uuid,interval)`: until when days may be
-  sold. There is no end for an accepted ID review or for an account without any
-  approval.
+- `internal.slot_approval_ends(uuid)`: until when days may be sold. There is no
+  end for an accepted ID review or for an account without any approval.
+- `internal.slot_payment_refusal(uuid,interval)`: why a payment may not be sold
+  or delivered to an account that posts on an approval: days beyond its end,
+  more slots running at one moment than its limit (slots bought earlier count),
+  or an order other than Individual slots bought directly.
+  `internal.assert_slot_payment_allowed(uuid,interval)` raises it: `PT409`
+  `posting_approval_ends_first`, `PT429` `slot_limit_reached` or `PT409`
+  `posting_approval_other_order`.
+- `internal.lock_route_buyer(uuid)`: the person's lock, taken before a payment
+  or slot is locked, only for an account with an approval record.
 - `internal.individual_slot_limit(text)` gives the limit of an approval. The two
   slot checkouts, `internal.claim_checkout_request(uuid,uuid)`,
+  `internal.complete_checkout_request(uuid,uuid,uuid,text,text)`,
   `internal.apply_provider_event(jsonb)` and
-  `internal.activate_staff_paid_payment(uuid,text)` check the end (`PT409`,
-  `posting_approval_ends_first`). Money that arrives for days the approval no
-  longer covers is recorded and goes to reconciliation, for a refund.
+  `internal.activate_staff_paid_payment(uuid,text)` ask that one rule. Money
+  that arrives for what the approval no longer covers is recorded and goes to
+  reconciliation, for a refund.
+- `internal.add_lost_days(text,integer,text,uuid,uuid[])` adds no days beyond
+  the approval.
+- `internal.manage_plan_member(uuid,text,text)`: an account with an approval
+  joins no package team (`PT409`, `package_team_not_available`), and
+  `internal.entitlement_for_post_eligible(uuid,uuid,uuid)` gives it no place in
+  another member's plan, also when it joined before.
 - `internal.get_my_slots()`, `internal.get_my_slots_v2()`,
   `internal.get_my_intro_trial()` and
   `internal.get_my_frontend_posting_allowance_v2(text)` show the same. The free

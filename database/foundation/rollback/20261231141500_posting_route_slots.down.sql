@@ -1,7 +1,7 @@
 -- Reviewed rollback for updates/20261231141500_posting_route_slots.sql.
 -- Not part of the replay. Run it only if that update must be undone, after the
 -- owner has decided so; prefer a forward fix. The website needs no change. It
--- puts back the ten earlier bodies and removes the three new functions, so only
+-- puts back the fourteen earlier bodies and removes the five new functions, so only
 -- an accepted ID review allows buying a slot. It refuses (55000) once anything
 -- was recorded for a posting route: an approval, a history entry or a setting
 -- other than off. It also refuses once one of the functions has another body,
@@ -22,6 +22,10 @@ begin
       ('internal.start_slot_checkout(uuid,integer,bigint,boolean)'),
       ('internal.start_slot_renewal_checkout(uuid[],uuid,bigint,boolean)'),
       ('internal.claim_checkout_request(uuid,uuid)'),
+      ('internal.complete_checkout_request(uuid,uuid,uuid,text,text)'),
+      ('internal.entitlement_for_post_eligible(uuid,uuid,uuid)'),
+      ('internal.manage_plan_member(uuid,text,text)'),
+      ('internal.add_lost_days(text,integer,text,uuid,uuid[])'),
       ('internal.apply_provider_event(jsonb)'),
       ('internal.activate_staff_paid_payment(uuid,text)'),
       ('internal.get_my_slots()'),
@@ -30,7 +34,9 @@ begin
       ('internal.get_my_intro_trial()'),
       ('internal.slot_limit_key(uuid)'),
       ('internal.slot_approval_ends(uuid)'),
-      ('internal.slot_payment_within_approval(uuid,interval)')
+      ('internal.slot_payment_refusal(uuid,interval)'),
+      ('internal.assert_slot_payment_allowed(uuid,interval)'),
+      ('internal.lock_route_buyer(uuid)')
     ) v(signature) where to_regprocedure(v.signature) is not null loop
     if (select p.proisstrict from pg_proc p where p.oid=fn.signature) then
       raise exception 'posting route slots rollback precondition: the settings or grants of % were changed',fn.signature using errcode='55000';
@@ -39,18 +45,24 @@ begin
   end loop;
   for fn in select * from (values
       ('internal.individual_slot_limit(text)','5aeed8d49288da50d83bfa6c01a0f529',false,'','s'),
-      ('internal.start_slot_checkout(uuid,integer,bigint,boolean)','6e02b9d9cd768379bce6872c698c25ad',true,'authenticated','v'),
-      ('internal.start_slot_renewal_checkout(uuid[],uuid,bigint,boolean)','623f76a6138f11dc1a24b9b3dae9d2cd',true,'authenticated','v'),
-      ('internal.claim_checkout_request(uuid,uuid)','8539d43377b74b80450ed8d98dbe37ec',true,'service_role','v'),
-      ('internal.apply_provider_event(jsonb)','8c49e0364225fc1a2ca7351042750607',true,'service_role','v'),
-      ('internal.activate_staff_paid_payment(uuid,text)','8fcd9fb167f3c9fedf6c47219d32ae64',true,'authenticated','v'),
+      ('internal.start_slot_checkout(uuid,integer,bigint,boolean)','b4d7599ec3f88d717b6b3c94076cda8f',true,'authenticated','v'),
+      ('internal.start_slot_renewal_checkout(uuid[],uuid,bigint,boolean)','43753291c537bd67e1f0716abf0585f3',true,'authenticated','v'),
+      ('internal.claim_checkout_request(uuid,uuid)','2e512adb70d9cdfeb5ae6ae6718cf6ef',true,'service_role','v'),
+      ('internal.complete_checkout_request(uuid,uuid,uuid,text,text)','7cf7e2229f0c070c24c6c2f0b02e44d6',true,'service_role','v'),
+      ('internal.entitlement_for_post_eligible(uuid,uuid,uuid)','c614a7acabc34fe57b3d65d1b49b177d',false,'','v'),
+      ('internal.manage_plan_member(uuid,text,text)','a91dc526fd1bbf012e69c7f1deb1a207',true,'authenticated','v'),
+      ('internal.add_lost_days(text,integer,text,uuid,uuid[])','cc97e74de03eb12f68132ed1254e84ef',true,'authenticated','v'),
+      ('internal.apply_provider_event(jsonb)','4d688ed1c31a0ea064068b09a268d172',true,'service_role','v'),
+      ('internal.activate_staff_paid_payment(uuid,text)','e92b285ac7cd262e760e3086fb3c0ee9',true,'authenticated','v'),
       ('internal.get_my_slots()','be3f22e7b6b6d201235a3cec14b35995',true,'authenticated','v'),
-      ('internal.get_my_slots_v2()','fb1a03e9a826f57939344818f8f9a7dd',true,'authenticated','v'),
-      ('internal.get_my_frontend_posting_allowance_v2(text)','6561f5e8d4424b188e2fd5c0fe1cb6c7',true,'authenticated','v'),
+      ('internal.get_my_slots_v2()','8ff116ec778d74095440e0e091a9a491',true,'authenticated','v'),
+      ('internal.get_my_frontend_posting_allowance_v2(text)','74dcf31e4b6302b3380e63826c929b95',true,'authenticated','v'),
       ('internal.get_my_intro_trial()','4a373ec1ae1640d12443df08e9b19dbd',true,'authenticated','v'),
       ('internal.slot_limit_key(uuid)','1c6f86c48a2aee77dd7a830c9edba7d2',false,'','v'),
       ('internal.slot_approval_ends(uuid)','0d275aee161c90cae95ed61cdf284529',false,'','v'),
-      ('internal.slot_payment_within_approval(uuid,interval)','77d5c7fb6c084b17c1e81d857f1ef643',false,'','v')
+      ('internal.slot_payment_refusal(uuid,interval)','762957a90b58c73e62cfc6df8fcb1751',false,'','v'),
+      ('internal.assert_slot_payment_allowed(uuid,interval)','4bdd9b4010a68a0c414748cc4b076da6',false,'','v'),
+      ('internal.lock_route_buyer(uuid)','32f911c501ad95982f6269f049c81a20',false,'','v')
     ) v(signature,own,definer,member,volatility) loop
     if (select md5(replace(p.prosrc,E'\r\n',E'\n')) from pg_proc p where p.oid=to_regprocedure(fn.signature))
         is distinct from fn.own then
@@ -71,12 +83,16 @@ begin
   select string_agg(p.oid::regprocedure::text,', ' order by p.oid::regprocedure::text) into dependants
     from pg_proc p join pg_namespace n on n.oid=p.pronamespace
     where n.nspname in('api','internal','private','public')
-      and coalesce(pg_get_function_sqlbody(p.oid),p.prosrc) ~* 'slot_limit_key|slot_approval_ends|slot_payment_within_approval'
+      and coalesce(pg_get_function_sqlbody(p.oid),p.prosrc) ~* 'slot_limit_key|slot_approval_ends|slot_payment_refusal|assert_slot_payment_allowed|lock_route_buyer'
       and p.oid not in(select to_regprocedure(v.signature)::oid from (values
         ('internal.individual_slot_limit(text)'),
         ('internal.start_slot_checkout(uuid,integer,bigint,boolean)'),
         ('internal.start_slot_renewal_checkout(uuid[],uuid,bigint,boolean)'),
         ('internal.claim_checkout_request(uuid,uuid)'),
+        ('internal.complete_checkout_request(uuid,uuid,uuid,text,text)'),
+        ('internal.entitlement_for_post_eligible(uuid,uuid,uuid)'),
+        ('internal.manage_plan_member(uuid,text,text)'),
+        ('internal.add_lost_days(text,integer,text,uuid,uuid[])'),
         ('internal.apply_provider_event(jsonb)'),
         ('internal.activate_staff_paid_payment(uuid,text)'),
         ('internal.get_my_slots()'),
@@ -85,7 +101,9 @@ begin
         ('internal.get_my_intro_trial()'),
         ('internal.slot_limit_key(uuid)'),
         ('internal.slot_approval_ends(uuid)'),
-        ('internal.slot_payment_within_approval(uuid,interval)')
+        ('internal.slot_payment_refusal(uuid,interval)'),
+        ('internal.assert_slot_payment_allowed(uuid,interval)'),
+        ('internal.lock_route_buyer(uuid)')
       ) v(signature));
   if dependants is not null then
     raise exception 'posting route slots rollback precondition: other functions use the new ones: %; fix forward',dependants using errcode='55000';
@@ -471,6 +489,345 @@ $function$;
 alter function internal.claim_checkout_request(uuid,uuid) owner to postgres;
 revoke all on function internal.claim_checkout_request(uuid,uuid) from public, anon, authenticated, service_role;
 grant execute on function internal.claim_checkout_request(uuid,uuid) to service_role;
+
+CREATE OR REPLACE FUNCTION internal.complete_checkout_request(p_payment_id uuid, p_owner_id uuid, p_claim_token uuid, p_request_id text, p_checkout_url text)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog'
+AS $function$
+declare pay private.payments;
+begin
+  if length(coalesce(p_request_id,'')) not between 1 and 100 or length(coalesce(p_checkout_url,'')) not between 10 and 4096
+    or p_checkout_url !~ '^https://' then raise exception 'invalid checkout response' using errcode='22023'; end if;
+  select * into pay from private.payments where id=p_payment_id and owner_id=p_owner_id for update;
+  if not found or pay.status<>'pending' then raise exception 'pending checkout unavailable' using errcode='PT409'; end if;
+  if pay.provider_request_id=p_request_id and pay.checkout_url=p_checkout_url then return true; end if;
+  if pay.checkout_claim_token is distinct from p_claim_token or p_claim_token is null
+    or pay.provider_request_id is not null then raise exception 'checkout claim superseded' using errcode='PT409'; end if;
+  update private.payments set provider_request_id=p_request_id,checkout_url=p_checkout_url,
+    checkout_claim_until=null where id=pay.id;
+  return true;
+end;
+$function$;
+alter function internal.complete_checkout_request(uuid,uuid,uuid,text,text) owner to postgres;
+revoke all on function internal.complete_checkout_request(uuid,uuid,uuid,text,text) from public, anon, authenticated, service_role;
+grant execute on function internal.complete_checkout_request(uuid,uuid,uuid,text,text) to service_role;
+
+CREATE OR REPLACE FUNCTION internal.entitlement_for_post_eligible(p_ent uuid, p_post uuid, p_owner uuid)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog'
+AS $function$
+begin
+  return exists(select 1 from private.entitlements e join private.posts p on p.id=p_post
+    where e.id=p_ent and p.owner_id=p_owner
+      and e.status='active' and e.starts_at<=clock_timestamp()
+      and (e.ends_at>clock_timestamp() or coalesce(internal.slot_chain_end(e.id)>clock_timestamp(), false))
+      and (e.area is null or e.area=p.area)
+      and (e.owner_id=p_owner or exists(select 1 from private.entitlement_members m
+        where m.entitlement_id=e.id and m.member_id=p_owner))
+      and exists(select 1 from private.current_account_access u where u.id=p_owner)
+      and exists(select 1 from private.current_account_access u where u.id=e.owner_id)
+      and (e.source<>'retail_paid' or exists(select 1 from private.payments pay
+        where pay.id=e.payment_id and pay.owner_id=e.owner_id and pay.status='complete')));
+end;
+$function$;
+alter function internal.entitlement_for_post_eligible(uuid,uuid,uuid) owner to postgres;
+revoke all on function internal.entitlement_for_post_eligible(uuid,uuid,uuid) from public, anon, authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION internal.manage_plan_member(p_entitlement_id uuid, p_action text, p_email text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog'
+AS $function$
+declare actor uuid:=internal.price_draft_actor(); ent private.entitlements; pkg private.slot_packages; target uuid;
+  r record; moved integer:=0;
+begin
+  if p_action not in ('add','remove','accept','decline','leave')
+      or (p_action in ('add','remove') and length(btrim(coalesce(p_email,''))) not between 3 and 254) then
+    raise exception 'invalid member command' using errcode='22023'; end if;
+  if p_action in ('accept','decline','leave') then
+    -- B4: the invited account answers, or a member leaves; p_entitlement_id
+    -- names the package (api.get_my_package_options).
+    select k.* into pkg from private.slot_packages k where k.id=p_entitlement_id;
+    target:=actor;
+  else
+    select * into ent from private.entitlements e where e.id=p_entitlement_id and e.owner_id=actor for update;
+    select k.* into pkg from private.slot_packages k where k.id=ent.package_id;
+  end if;
+  if pkg.id is not null then
+    -- B4: a Multi-listing package's team, one kind of member. The owner of the
+    -- running package invites an account by its email (the member's own ID
+    -- review is checked when they post); it joins only when it accepts. At
+    -- most 10 members and invitations. A member sits on every grant of the
+    -- package that has not ended (a later grant copies the team when it is
+    -- issued), so every check that reads the team by grant sees it.
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('slot-package:'||pkg.owner_id::text, 707));
+    if not exists(select 1 from internal.slot_package_now(pkg.owner_id) n where n.package_id=pkg.id)
+      or (p_action in ('add','remove') and internal.current_verified_identity(actor) is null) then
+      raise exception 'package team unavailable' using errcode='42501'; end if;
+    if p_action='add' then
+      select u.id into target from auth.users u where lower(u.email)=lower(btrim(p_email))
+        and u.email_confirmed_at is not null and not u.is_anonymous and u.id<>actor
+        and exists(select 1 from private.current_account_access a where a.id=u.id);
+      if target is null then
+        raise exception 'no account can join with this email' using errcode='22023', detail='package_member_unavailable'; end if;
+      if not exists(select 1 from private.entitlement_members m join private.entitlements e on e.id=m.entitlement_id
+          where e.package_id=pkg.id and m.member_id=target) then
+        if not exists(select 1 from private.package_team_invites i where i.package_id=pkg.id and i.member_id=target)
+          and (select count(distinct m.member_id) from private.entitlement_members m
+            join private.entitlements e on e.id=m.entitlement_id where e.package_id=pkg.id)
+          + (select count(*) from private.package_team_invites i where i.package_id=pkg.id)>=10 then
+          raise exception 'a package team has at most 10 members' using errcode='PT409', detail='package_team_full'; end if;
+        insert into private.package_team_invites(package_id,member_id) values(pkg.id,target) on conflict do nothing;
+        if found then
+          insert into private.outbox_events(kind,subject_id,owner_id,dedupe_key)
+            values('package_team_invite',pkg.id,target,'package_team_invite:'||pkg.id||':'||target||':'
+              ||floor(extract(epoch from statement_timestamp()))::bigint)
+            on conflict (dedupe_key) do nothing;
+        end if;
+      end if;
+    elsif p_action in ('accept','decline') then
+      delete from private.package_team_invites i where i.package_id=pkg.id and i.member_id=actor;
+      if not found then
+        raise exception 'no invitation to this package team is waiting' using errcode='PT409',
+          detail='package_invite_unavailable'; end if;
+      if p_action='accept' then
+        insert into private.entitlement_members(entitlement_id,member_id,added_by)
+          select e.id,actor,pkg.owner_id from private.entitlements e
+          where e.package_id=pkg.id and e.status='active' and e.ends_at>statement_timestamp()
+          on conflict do nothing;
+      end if;
+    else
+      if p_action='remove' then
+        -- An invitation not answered yet is withdrawn.
+        delete from private.package_team_invites i using auth.users u
+          where i.package_id=pkg.id and u.id=i.member_id and lower(u.email)=lower(btrim(p_email));
+        if found then
+          perform internal.price_draft_actor();
+          return jsonb_build_object('success',true,'posts_moved',0);
+        end if;
+        select m.member_id into target from private.entitlement_members m
+          join private.entitlements e on e.id=m.entitlement_id join auth.users u on u.id=m.member_id
+          where e.package_id=pkg.id and lower(u.email)=lower(btrim(p_email)) limit 1;
+      end if;
+      if target is null or not exists(select 1 from private.entitlement_members m
+          join private.entitlements e on e.id=m.entitlement_id where e.package_id=pkg.id and m.member_id=target) then
+        raise exception 'not a member of this package' using errcode='22023', detail='package_member_unavailable'; end if;
+      -- The posts the member holds in the package move to the owner and stay
+      -- in the same place (decision 2), with their waiting edits, their
+      -- enquiries (292) and files (without their upload fingerprint: the
+      -- owner may hold the same file); a post under a staff hold stays with
+      -- the member and ends with its funding. 293: a file the member also
+      -- uses in a post that stays with them stays theirs (each post keeps
+      -- showing it); deleting it later removes it from both posts.
+      perform pg_catalog.set_config('vm.post_owner_move', target::text||':'||pkg.owner_id::text, true);
+      for r in
+        select p.id from private.posts p
+        where p.owner_id=target and p.edit_of is null
+          and exists(select 1 from private.post_activations a join private.entitlements e on e.id=a.entitlement_id
+            where a.post_id=p.id and a.released_at is null and e.package_id=pkg.id)
+          and not exists(select 1 from private.frontend_content_holds h where h.post_id=p.id and h.released_at is null)
+        order by p.id for update of p
+      loop
+        update private.posts set owner_id=pkg.owner_id where edit_of=r.id and owner_id=target;
+        update private.posts set owner_id=pkg.owner_id where id=r.id;
+        update private.post_activations set owner_id=pkg.owner_id where post_id=r.id and released_at is null;
+        -- (An enquiry the package owner sent about this post stays: an
+        -- enquiry is never addressed to its sender.)
+        update private.enquiries set owner_id=pkg.owner_id
+          where post_id=r.id and owner_id=target and sender_account_id is distinct from pkg.owner_id;
+        update private.media_objects m set owner_id=pkg.owner_id, upload_digest=null
+          where m.owner_id=target and m.id in (select x.object_id from private.post_media x join private.posts q on q.id=x.post_id
+              where q.id=r.id or q.edit_of=r.id
+            union select x.object_id from private.post_presentation_media x join private.posts q on q.id=x.post_id
+              where q.id=r.id or q.edit_of=r.id)
+            and not exists(select 1 from private.post_media y join private.posts z on z.id=y.post_id
+              where y.object_id=m.id and z.owner_id=target)
+            and not exists(select 1 from private.post_presentation_media y join private.posts z on z.id=y.post_id
+              where y.object_id=m.id and z.owner_id=target);
+        moved:=moved+1;
+      end loop;
+      perform pg_catalog.set_config('vm.post_owner_move', '', true);
+      delete from private.entitlement_members m using private.entitlements e
+        where e.id=m.entitlement_id and e.package_id=pkg.id and m.member_id=target;
+    end if;
+    perform internal.price_draft_actor();
+    return jsonb_build_object('success',true,'posts_moved',moved);
+  end if;
+  if ent.id is null or ent.slot_capacity<2 or ent.source<>'retail_paid' or ent.status<>'active' or ent.ends_at<=clock_timestamp()
+    or internal.current_verified_identity(actor) is null then raise exception 'shared plan unavailable' using errcode='42501'; end if;
+  if p_action='remove' then
+    -- B4: an administrator is removed by the email on the plan, whatever their
+    -- ID review now says.
+    select m.member_id into target from private.entitlement_members m join auth.users u on u.id=m.member_id
+      where m.entitlement_id=ent.id and lower(u.email)=lower(btrim(p_email));
+    if target is null then raise exception 'verified member unavailable' using errcode='22023'; end if;
+    delete from private.entitlement_members where entitlement_id=ent.id and member_id=target;
+  else
+    select u.id into target from auth.users u where lower(u.email)=lower(btrim(p_email))
+      and u.email_confirmed_at is not null and u.id<>actor
+      and exists(select 1 from private.current_account_access a where a.id=u.id)
+      and internal.current_verified_identity(u.id) is not null;
+    if target is null then raise exception 'verified member unavailable' using errcode='22023'; end if;
+    if not exists(select 1 from private.entitlement_members where entitlement_id=ent.id and member_id=target)
+      and exists(select 1 from private.entitlement_members where entitlement_id=ent.id) then
+      raise exception 'shared plan member limit reached' using errcode='PT409'; end if;
+    insert into private.entitlement_members(entitlement_id,member_id,added_by) values(ent.id,target,actor) on conflict do nothing;
+  end if;
+  perform internal.price_draft_actor();
+  return jsonb_build_object('success',true);
+end;
+$function$;
+alter function internal.manage_plan_member(uuid,text,text) owner to postgres;
+revoke all on function internal.manage_plan_member(uuid,text,text) from public, anon, authenticated, service_role;
+grant execute on function internal.manage_plan_member(uuid,text,text) to authenticated;
+
+CREATE OR REPLACE FUNCTION internal.add_lost_days(p_email text, p_days integer, p_reason text, p_request_id uuid, p_expected_ids uuid[] DEFAULT NULL::uuid[])
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog'
+AS $function$
+declare
+  actor uuid := internal.staff_actor('payments:refund');
+  v_member uuid;
+  v_prior record;
+  v_locked uuid[];
+  v_current uuid[];
+  v_target uuid;
+  v_now timestamptz := statement_timestamp();
+begin
+  if p_request_id is null then
+    raise exception 'lost days: a request id is required' using errcode='22023', detail='lost_days_request_invalid';
+  end if;
+  if p_expected_ids is not null and (coalesce(array_ndims(p_expected_ids), 1) <> 1
+      or cardinality(p_expected_ids) > 250 or array_position(p_expected_ids, null) is not null) then
+    raise exception 'lost days: the slots shown are invalid' using errcode='22023', detail='lost_days_request_invalid';
+  end if;
+  if p_days is null or p_days not between 1 and 30 then
+    raise exception 'lost days: choose 1 to 30 days' using errcode='22023', detail='lost_days_days_invalid';
+  end if;
+  if not coalesce(internal.plain_text_valid(p_reason, 5, 500, false), false) then
+    raise exception 'lost days: a reason of 5 to 500 characters is required' using errcode='22023',
+      detail='lost_days_reason_required';
+  end if;
+  select u.id into v_member from auth.users u
+    where lower(u.email)=lower(btrim(p_email)) and u.deleted_at is null and u.is_anonymous is false;
+  if v_member is null or not exists(select 1 from private.current_account_access a where a.id=v_member) then
+    raise exception 'lost days: no active member account has this email' using errcode='PT409',
+      detail='lost_days_member_not_found';
+  end if;
+  perform internal.assert_staff_payment_actor(actor, v_member);
+  -- 94: never for a member the staff member referred as a partner.
+  perform internal.assert_staff_not_referrer(actor, v_member);
+  -- 93: one request id at a time (the same id sent for two members at once
+  -- would otherwise pass the repeat check below twice), then one change at a
+  -- time per member, and never beside a package delivery.
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('lost-days-request:'||p_request_id::text, 707));
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('slot-package:'||v_member::text, 707));
+  -- 90: the staff rules again after the waits.
+  actor := internal.staff_actor('payments:refund');
+  perform internal.assert_staff_payment_actor(actor, v_member);
+  perform internal.assert_staff_not_referrer(actor, v_member);
+  -- A repeated request answers as the first did and adds nothing.
+  select count(*) as n, bool_and(e.owner_id is not distinct from v_member) as same_member,
+      bool_and(r.days=p_days and r.reason=p_reason) as same_input
+    into v_prior
+    from private.lost_day_additions r left join private.entitlements e on e.id=r.entitlement_id
+    where r.request_id=p_request_id;
+  if v_prior.n>0 and not (v_prior.same_member and v_prior.same_input) then
+    raise exception 'lost days: this request id was already used for another change' using errcode='PT409',
+      detail='lost_days_request_reused';
+  end if;
+  if v_prior.n=0 then
+    -- The running paid grants, locked in id order. 87: without waiting: a
+    -- post activation or a refund locks the same grants in its own order, so
+    -- a busy grant answers "try again" instead of risking a deadlock.
+    begin
+      select array_agg(l.id order by l.id) into v_locked from (
+        select e.id from private.entitlements e
+          join private.payments pay on pay.id=e.payment_id and pay.status='complete'
+        where e.owner_id=v_member and e.source='retail_paid' and e.status='active' and e.ends_at>v_now
+        order by e.id for update of e nowait) l;
+    exception when lock_not_available then
+      raise exception 'lost days: the member''s slots are busy just now; try again' using errcode='PT409',
+        detail='lost_days_busy';
+    end;
+    select array_agg(e.id order by e.id) into v_current from private.entitlements e
+      join private.payments pay on pay.id=e.payment_id and pay.status='complete'
+    where e.owner_id=v_member and e.source='retail_paid' and e.status='active' and e.ends_at>v_now;
+    if v_current is distinct from v_locked then
+      raise exception 'lost days: the member''s slots changed just now; try again' using errcode='PT409',
+        detail='lost_days_busy';
+    end if;
+    if v_locked is null then
+      raise exception 'lost days: this member has no running paid slot or package' using errcode='PT409',
+        detail='lost_days_nothing_running';
+    end if;
+    -- 88: exactly the slots and packages the staff member was shown
+    -- (api.get_lost_days_preview item ids), when the website sends them.
+    if p_expected_ids is not null and (select array_agg(distinct x order by x) from unnest(p_expected_ids) x)
+        is distinct from (select array_agg(distinct coalesce(e.package_id, e.slot_id, e.id)
+          order by coalesce(e.package_id, e.slot_id, e.id)) from private.entitlements e where e.id=any(v_locked)) then
+      raise exception 'lost days: the member''s slots changed since you looked; check them again' using errcode='PT409',
+        detail='lost_days_changed';
+    end if;
+    -- 143: one remedy per failure. A term that got money back for days we
+    -- failed to provide (a part refund that kept it running, recorded or on
+    -- its way) gets no lost days as well. A payment-level part refund (no
+    -- line) covers every line of that payment, however many slots it bought.
+    if exists(select 1 from private.payment_refund_requests r join private.entitlements x on x.payment_id=r.payment_id
+        where x.id=any(v_locked) and r.kind='refunded' and not r.ends_paid_days
+          and r.status in ('applied', 'awaiting_approval', 'approved', 'sent')
+          and (r.payment_line_id is null or r.payment_line_id=x.payment_line_id)) then
+      raise exception 'lost days: money was already returned for a running term of this member; give one remedy only'
+        using errcode='PT409', detail='remedy_already_given';
+    end if;
+    -- At most 30 days in all per grant; beyond that, staff refund instead.
+    if exists(select 1 from private.lost_day_additions r where r.entitlement_id=any(v_locked)
+        group by r.entitlement_id having sum(r.days)+p_days>30) then
+      raise exception 'lost days: at most 30 days in all can be added to a slot; refund instead' using errcode='PT409',
+        detail='lost_days_limit';
+    end if;
+    insert into private.lost_day_additions(request_id, entitlement_id, actor_id, days, starts_before, starts_after,
+        ends_before, ends_after, reason)
+      select p_request_id, e.id, actor, p_days, e.starts_at,
+        case when e.starts_at>v_now then e.starts_at+make_interval(days=>p_days) else e.starts_at end,
+        e.ends_at, e.ends_at+make_interval(days=>p_days), p_reason
+      from private.entitlements e where e.id=any(v_locked);
+    update private.entitlements e set starts_at=r.starts_after, ends_at=r.ends_after
+      from private.lost_day_additions r where r.request_id=p_request_id and r.entitlement_id=e.id;
+    -- The search end of the posts in these slots follows now.
+    for v_target in select distinct coalesce(e.slot_id, e.id) from private.entitlements e where e.id=any(v_locked) loop
+      perform internal.refresh_slot_chain_documents(v_target);
+    end loop;
+    for v_target in select distinct e.package_id from private.entitlements e
+        where e.id=any(v_locked) and e.package_id is not null loop
+      perform internal.refresh_package_documents(v_target);
+    end loop;
+  end if;
+  return jsonb_build_object('request_id', p_request_id, 'days', p_days, 'repeated', v_prior.n>0,
+    'items', coalesce((
+      select jsonb_agg(jsonb_build_object('kind', g.kind, 'id', g.id, 'slots', g.slots, 'renewals', g.renewals,
+          'ends_before', g.ends_before, 'ends_after', g.ends_after) order by g.ends_before, g.id)
+      from (
+        select case when bool_and(e.package_id is null) then 'individual' else 'package' end as kind,
+          coalesce(e.package_id, e.slot_id, e.id) as id,
+          case when bool_and(e.package_id is null) then max(e.slot_capacity) else sum(e.slot_capacity) end::integer as slots,
+          (count(*) filter (where r.starts_after>r.starts_before))::integer as renewals,
+          max(r.ends_before) as ends_before, max(r.ends_after) as ends_after
+        from private.lost_day_additions r join private.entitlements e on e.id=r.entitlement_id
+        where r.request_id=p_request_id
+        group by 2
+      ) g), '[]'::jsonb));
+end;
+$function$;
+alter function internal.add_lost_days(text,integer,text,uuid,uuid[]) owner to postgres;
+revoke all on function internal.add_lost_days(text,integer,text,uuid,uuid[]) from public, anon, authenticated, service_role;
+grant execute on function internal.add_lost_days(text,integer,text,uuid,uuid[]) to authenticated;
 
 CREATE OR REPLACE FUNCTION internal.apply_provider_event(p_event jsonb)
  RETURNS jsonb
@@ -1035,7 +1392,9 @@ alter function internal.get_my_intro_trial() owner to postgres;
 revoke all on function internal.get_my_intro_trial() from public, anon, authenticated, service_role;
 grant execute on function internal.get_my_intro_trial() to authenticated;
 
-drop function internal.slot_payment_within_approval(uuid,interval);
+drop function internal.lock_route_buyer(uuid);
+drop function internal.assert_slot_payment_allowed(uuid,interval);
+drop function internal.slot_payment_refusal(uuid,interval);
 drop function internal.slot_approval_ends(uuid);
 drop function internal.slot_limit_key(uuid);
 

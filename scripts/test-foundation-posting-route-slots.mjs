@@ -40,23 +40,39 @@ const BODIES = {
   ],
   "internal.start_slot_checkout(uuid,integer,bigint,boolean)": [
     "c8035d1400d4786ded224cbfda9b0864",
-    "6e02b9d9cd768379bce6872c698c25ad",
+    "b4d7599ec3f88d717b6b3c94076cda8f",
   ],
   "internal.start_slot_renewal_checkout(uuid[],uuid,bigint,boolean)": [
     "4c9ceef45be61e47ec685d82e8392c96",
-    "623f76a6138f11dc1a24b9b3dae9d2cd",
+    "43753291c537bd67e1f0716abf0585f3",
   ],
   "internal.claim_checkout_request(uuid,uuid)": [
     "d4888cb474ab79f2743c63d5adb52912",
-    "8539d43377b74b80450ed8d98dbe37ec",
+    "2e512adb70d9cdfeb5ae6ae6718cf6ef",
+  ],
+  "internal.complete_checkout_request(uuid,uuid,uuid,text,text)": [
+    "d392cd27ab1a56d820b917a27118f150",
+    "7cf7e2229f0c070c24c6c2f0b02e44d6",
+  ],
+  "internal.entitlement_for_post_eligible(uuid,uuid,uuid)": [
+    "d3861dfcebe2d7e1d6955a0c549b2db3",
+    "c614a7acabc34fe57b3d65d1b49b177d",
+  ],
+  "internal.manage_plan_member(uuid,text,text)": [
+    "257a749908ba50efc7f86f77ce1702ff",
+    "a91dc526fd1bbf012e69c7f1deb1a207",
+  ],
+  "internal.add_lost_days(text,integer,text,uuid,uuid[])": [
+    "8ea78c5bb7a5424cbde83df0b976daf0",
+    "cc97e74de03eb12f68132ed1254e84ef",
   ],
   "internal.apply_provider_event(jsonb)": [
     "db7c1a08b3373651082bbad3162787e2",
-    "8c49e0364225fc1a2ca7351042750607",
+    "4d688ed1c31a0ea064068b09a268d172",
   ],
   "internal.activate_staff_paid_payment(uuid,text)": [
     "d72247d95bd24c8bb67c0f6758378e0e",
-    "8fcd9fb167f3c9fedf6c47219d32ae64",
+    "e92b285ac7cd262e760e3086fb3c0ee9",
   ],
   "internal.get_my_slots()": [
     "6e3a3149cf2576ae2d66ab085cc8da58",
@@ -64,11 +80,11 @@ const BODIES = {
   ],
   "internal.get_my_slots_v2()": [
     "ccd8613df13112af02b3d062cc0ea486",
-    "fb1a03e9a826f57939344818f8f9a7dd",
+    "8ff116ec778d74095440e0e091a9a491",
   ],
   "internal.get_my_frontend_posting_allowance_v2(text)": [
     "76cb38d3421bb1910b1cd40a2d85082c",
-    "6561f5e8d4424b188e2fd5c0fe1cb6c7",
+    "74dcf31e4b6302b3380e63826c929b95",
   ],
   "internal.get_my_intro_trial()": [
     "150c9920805cf4d9abbf992e7c1260ee",
@@ -78,7 +94,9 @@ const BODIES = {
 const FRESH = [
   "internal.slot_limit_key(uuid)",
   "internal.slot_approval_ends(uuid)",
-  "internal.slot_payment_within_approval(uuid,interval)",
+  "internal.slot_payment_refusal(uuid,interval)",
+  "internal.assert_slot_payment_allowed(uuid,interval)",
+  "internal.lock_route_buyer(uuid)",
 ];
 const NOT_APPLIED = /^posting route slots: update not applied; approvals: 0; open routes: 0$/;
 const APPLIED = /^posting route slots: already applied; approvals: 0; open routes: 0$/;
@@ -176,6 +194,18 @@ await runTwoAdminUpdateCheck(
     const offer = (owner) =>
       json(member(owner, "select api.get_my_frontend_posting_allowance_v2('business');"))
         .trial_offer.eligible;
+    const phoneOf = (person) =>
+      q(`select phone from private.verification_phone_proofs where owner_id='${person.id}';`);
+    const packageSql = (owner) => {
+      const [plan, cents] = q(`select id,price_cents from private.plan_versions
+        where internal.slot_package_plan(plan_code) and retired_at is null order by duration_days limit 1;`).split(
+        "|"
+      );
+      return member(
+        owner,
+        `select api.start_package_checkout('${plan}',5,${Number(cents) * 5},true);`
+      );
+    };
     /** Days pass for one account: its slots started earlier. */
     const travel = (owner, days) =>
       q(`set session_replication_role=replica;
@@ -494,23 +524,164 @@ await runTwoAdminUpdateCheck(
       assert.equal(trial(withoutId("slots-new")), "available");
       const post = world.post(person, "business", "business");
       fails(member(person, `reset role; select internal.queue_intro_trial('${post}');`), "PT402");
-      const plan =
-        q(`select id from private.plan_versions where internal.slot_package_plan(plan_code)
-        and retired_at is null order by duration_days limit 1;`);
-      assert.match(
-        run(member(person, `select api.start_package_checkout('${plan}',5,50000,true);`)).stderr,
-        /ERROR:\s+PT4(03|12):/
+      q(`insert into private.slot_package_sales(singleton,on_sale,reason) values(true,true,'Synthetic package sale')
+        on conflict(singleton) do update set on_sale=true,reason=excluded.reason;`);
+      const review = /ID review/;
+      fails(packageSql(person), "PT412", review);
+      const staffTried = (sql, code) => fails(staff(admin, sql), code, review);
+      staffTried(
+        `select api.staff_set_individual_slot_limit('${person.id}',10,now()+interval '60 days','Synthetic raised limit');`,
+        "PT409"
       );
-      fails(
-        staff(
-          admin,
-          `select api.staff_set_individual_slot_limit('${person.id}',10,now()+interval '60 days','Synthetic raised limit');`
-        ),
-        "PT409",
-        /ID review must be accepted first/
+      staffTried(
+        `select api.issue_staff_invoice('${person.email}',30,1,7,'Synthetic invoice reason',gen_random_uuid());`,
+        "PT412"
+      );
+      staffTried(
+        `select api.give_free_credit('${person.email}',1,30,'Synthetic credit reason');`,
+        "PT409"
       );
       assert.equal(kit.count(`private.entitlements where owner_id='${person.id}'`), 0);
       assert.equal(mine(person).individual.limit, 1);
+    });
+    await check(
+      "slots bought before a change to a shop approval: never two at a time by renewing",
+      () => {
+        // Two slots of an ID review that end three days apart.
+        const person = world.reviewedId("slots-staggered", admin);
+        person.phone = phoneOf(person);
+        assert.equal(pay(person, buy(person, P30)), "completed");
+        travel(person, 3);
+        assert.equal(pay(person, buy(person, P30)), "completed");
+        travel(person, 25); // 2 and 5 days left
+        const [first, second] = slotsOf(person);
+        approve(person);
+        endReview(person);
+        // The second still runs when the first would start again.
+        fails(renewSql(person, P30, [first]), "PT429", /slot_limit_reached/);
+        // Renewing the one that ends last leaves one slot at a time.
+        assert.equal(pay(person, json(renewSql(person, P30, [second])).payment_id), "completed");
+        travel(person, 6);
+        assert.equal(mine(person).individual.held, 1);
+      }
+    );
+    await check(
+      "an order opened with an ID review is refused when only a shop approval is left",
+      () => {
+        const opened = (label, slots) => {
+          const person = world.reviewedId(label, admin);
+          person.phone = phoneOf(person);
+          const id = buy(person, P30, slots);
+          ozowOpen(kit, person, id);
+          return { person, id };
+        };
+        const four = opened("slots-four", 4);
+        const invoice = opened("slots-invoice", 1);
+        q(`set session_replication_role=replica; update private.payments
+        set snapshot=snapshot||jsonb_build_object('customer_invoice_id',gen_random_uuid()) where id='${invoice.id}';`);
+        const old = opened("slots-old-plan", 1);
+        q(
+          `set session_replication_role=replica; delete from private.payment_lines where payment_id='${old.id}';`
+        );
+        for (const [{ person, id }, code, reason] of [
+          [four, "PT429", /slot_limit_reached/],
+          [invoice, "PT409", /posting_approval_other_order/],
+          [old, "PT409", /posting_approval_other_order/],
+        ]) {
+          approve(person);
+          endReview(person);
+          fails(claimSql(person, id), code, reason);
+          assert.equal(settle(id), "complete_unfulfillable_target");
+          assert.deepEqual(payment(id), RECORDED_FOR_REFUND);
+          fails(activateSql(id), code, reason);
+        }
+      }
+    );
+    await check("an approval that ends while Ozow prepares its page: no link", () => {
+      const person = shop();
+      const id = buy(person, P30);
+      const lease = json(claimSql(person, id));
+      permission(person, "stopped_at=now(),stop_reason='Synthetic stop at once'");
+      fails(
+        service(
+          `select api.complete_checkout_request('${id}','${person.id}','${lease.claim_token}','req-${id}','https://one.ozow.com/checkout/req-${id}');`
+        ),
+        "PT409",
+        ENDS_FIRST
+      );
+      assert.equal(q(`select checkout_url is null from private.payments where id='${id}';`), "t");
+    });
+    const daysSql = (person, days) =>
+      staff(
+        admin,
+        `select api.add_lost_days('${person.email}',${days},'Synthetic lost days',gen_random_uuid());`
+      );
+    await check("added days stay inside the approval, also beside a renewal", async () => {
+      const person = shop();
+      assert.equal(pay(person, buy(person, P30)), "completed");
+      permission(person, "expires_at=now()+interval '35 days'");
+      fails(daysSql(person, 10), "PT409", ENDS_FIRST);
+      json(daysSql(person, 3));
+      assert.equal(mine(person).slots[0].renew_opens_at, null, "no later renewal fits");
+      // Both orders at the same moment: one waits for the other, nothing passes the end.
+      const { session, sessionAfter } = psqlSessions(database);
+      const holding = (sql) => `begin; ${sql} reset role; select pg_sleep(2); commit;`;
+      const renewing = () => {
+        const other = shop();
+        assert.equal(pay(other, buy(other, P30)), "completed");
+        travel(other, 20);
+        permission(other, "expires_at=now()+interval '45 days'");
+        const id = json(renewSql(other, P30)).payment_id;
+        ozowOpen(kit, other, id);
+        return { other, id };
+      };
+      const one = renewing();
+      const [added, late] = await Promise.all([
+        session(holding(daysSql(one.other, 10))),
+        sessionAfter(700, ozowNoticeSql(kit, one.id)),
+      ]);
+      assert.equal(added.status, 0, added.stderr);
+      assert.equal(late.status, 0, late.stderr);
+      assert.deepEqual(payment(one.id), RECORDED_FOR_REFUND);
+      const two = renewing();
+      const [paid, refused] = await Promise.all([
+        session(holding(ozowNoticeSql(kit, two.id))),
+        sessionAfter(700, daysSql(two.other, 10)),
+      ]);
+      assert.equal(paid.status, 0, paid.stderr);
+      assert.match(refused.stderr, ENDS_FIRST);
+      assert.equal(
+        kit.count(`private.entitlements e join private.posting_route_permissions r on r.owner_id=e.owner_id
+          where e.ends_at>r.expires_at and e.owner_id in('${person.id}','${one.other.id}','${two.other.id}')`),
+        0
+      );
+    });
+    await check("no place in another member's package", () => {
+      const seller = world.reviewedId("slots-package-owner", admin);
+      assert.equal(pay(seller, json(packageSql(seller)).payment_id), "completed");
+      const [grant] = slotsOf(seller);
+      const pkg = q(`select package_id from private.entitlements where id='${grant}';`);
+      const invite = (person) =>
+        json(member(seller, `select api.manage_plan_member('${grant}','add','${person.email}');`));
+      const acceptSql = (person) =>
+        member(person, `select api.manage_plan_member('${pkg}','accept',null);`);
+      const allowance = (person) =>
+        json(member(person, "select api.get_my_frontend_posting_allowance_v2('business');"))
+          .capacity;
+      const eligible = (person, post) =>
+        q(`select internal.entitlement_for_post_eligible('${grant}','${post}','${person.id}');`);
+      const person = shop();
+      invite(person);
+      fails(acceptSql(person), "PT409", /package_team_not_available/);
+      // Someone who joined first and got the approval later.
+      const joined = withoutId("slots-joined");
+      const post = world.post(joined, "business", "business");
+      invite(joined);
+      json(acceptSql(joined));
+      assert.deepEqual([allowance(joined), eligible(joined, post)], [5, "t"]);
+      approve(joined);
+      assert.deepEqual([allowance(joined), eligible(joined, post)], [0, "f"]);
+      fails(member(joined, `reset role; select internal.activate_post('${post}');`), "PT402");
     });
     await check("two orders at the same moment sell one slot", async () => {
       const person = shop();

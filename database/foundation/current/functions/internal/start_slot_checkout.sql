@@ -33,13 +33,6 @@ begin
   if fingerprint is null then
     raise exception 'your ID review must be accepted before you buy a slot' using errcode='PT412';
   end if;
-  -- Days are sold only up to the end of a posting route approval, with 2 hours
-  -- for the payment itself.
-  if clock_timestamp() + make_interval(days => plan.duration_days) + interval '2 hours'
-      > internal.slot_approval_ends(actor) then
-    raise exception 'your approval to post ends before this slot would'
-      using errcode='PT409', detail='posting_approval_ends_first';
-  end if;
   -- E3 (20261114154823): while the person's Multi-listing package runs, posts
   -- use its places; Individual slots can be bought again in its last 7 days.
   if internal.slot_package_blocks_individual(fingerprint, actor) then
@@ -106,6 +99,9 @@ begin
     insert into private.payment_lines (payment_id, line_number, plan_version_id, amount_cents)
       select pay.id, n, plan.id, plan.price_cents from pg_catalog.generate_series(1, p_slots) n;
   end if;
+  -- A posting route approval: its limit, and only days up to its end, with 2
+  -- hours for the payment itself.
+  perform internal.assert_slot_payment_allowed(pay.id, interval '2 hours');
   perform internal.price_draft_actor(); -- final live owner/session check after all waits
   return jsonb_build_object('payment_id', pay.id, 'merchant_reference', pay.merchant_reference,
     'amount_cents', pay.amount_cents::text, 'currency', pay.currency, 'status', pay.status,

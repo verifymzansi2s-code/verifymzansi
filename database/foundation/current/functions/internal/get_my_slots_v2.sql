@@ -45,6 +45,8 @@ begin
               +make_interval(days=>shortest)+interval '2 hours'<=approval_ends, false)),
           'renew_opens_at', case when coalesce(internal.individual_slot_plan(v.plan_code), false) and l.status='open'
               and pay.status='complete' and internal.slot_chain_held(e.id)
+              and (approval_ends is null or coalesce(internal.slot_chain_last_end(e.id)
+                +make_interval(days=>shortest)+interval '2 hours'<=approval_ends, false))
             then internal.slot_chain_last_end(e.id)-internal.slot_renewal_window() end,
           'renewed_until', case when internal.slot_chain_end(e.id)>e.ends_at then internal.slot_chain_end(e.id) end,
           'renewals', coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'starts_at', n.starts_at,

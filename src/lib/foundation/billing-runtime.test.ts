@@ -23,6 +23,7 @@ import {
   reconcileFoundationPayment,
   runFoundationPaymentReconciliation,
   startFoundationPackageCheckout,
+  manageFoundationPlanMember,
   startFoundationSlotCheckout,
   startFoundationSlotRenewalCheckout,
 } from "./billing-runtime";
@@ -1494,8 +1495,39 @@ describe("the Multi-listing package checkout (P4a)", () => {
       service
     );
     await expect(refused).rejects.toMatchObject({ status: 409, code: "APPROVAL_ENDS_FIRST" });
-    await expect(refused).rejects.toThrow(/you have not been charged/);
+    await expect(refused).rejects.toThrow(/this order cannot go ahead/);
     expect(createOzowHostedPayment).not.toHaveBeenCalled();
+  });
+  it("refuses an earlier order that an approval to post no longer covers, without saying it was not paid", async () => {
+    const start = () =>
+      startFoundationSlotCheckout(api, owner, slotOrder, "https://verifymzansi.com", service);
+    for (const [code, details] of [
+      ["PT409", "posting_approval_ends_first"],
+      ["PT409", "posting_approval_other_order"],
+      ["PT429", "slot_limit_reached"],
+    ]) {
+      machine.mockResolvedValueOnce({ data: null, error: { code, details } });
+      const refused = start();
+      await expect(refused).rejects.toMatchObject({ status: 409, code: "APPROVAL_EXCLUDES_ORDER" });
+      await expect(refused).rejects.toThrow(/If you have already paid it, check the payment/);
+    }
+    expect(createOzowHostedPayment).not.toHaveBeenCalled();
+    // The approval ended while Ozow prepared its page: the member gets no link.
+    machine.mockResolvedValueOnce({ data: claimDto(), error: null }).mockResolvedValueOnce({
+      data: null,
+      error: { code: "PT409", details: "posting_approval_ends_first" },
+    });
+    await expect(start()).rejects.toMatchObject({ code: "APPROVAL_EXCLUDES_ORDER" });
+    expect(createOzowHostedPayment).toHaveBeenCalledOnce();
+  });
+  it("tells an account with an approval to post that it cannot join a package team", async () => {
+    rpc.mockResolvedValueOnce({
+      data: null,
+      error: { code: "PT409", details: "package_team_not_available" },
+    });
+    await expect(
+      manageFoundationPlanMember(api, { packageId: product, action: "accept" })
+    ).rejects.toMatchObject({ status: 409, code: "TEAM_NOT_AVAILABLE" });
   });
 });
 

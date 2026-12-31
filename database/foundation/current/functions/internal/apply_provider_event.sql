@@ -131,11 +131,13 @@ begin
           -- E3 (20261114154823): no Individual slot or renewal is delivered
           -- while the person's package runs (until its last 7 days), even
           -- from a checkout opened before it: reconciliation, then a refund.
-          and not internal.slot_package_blocks_individual(fingerprint, pay.owner_id)
-          -- Never days beyond a posting route approval, or after it was
-          -- paused, stopped or closed: reconciliation, then a refund.
-          and internal.slot_payment_within_approval(pay.id, interval '0');
+          and not internal.slot_package_blocks_individual(fingerprint, pay.owner_id);
       end if;
+    end if;
+    -- A posting route approval: never what it does not cover, or after it was
+    -- paused, stopped or closed: reconciliation, then a refund.
+    if fulfillable and pay.product_kind='plan' then
+      fulfillable := internal.slot_payment_refusal(pay.id, interval '0') is null;
     end if;
     fulfillable := coalesce(fulfillable,false);
     update private.payments set status = 'complete', completed_at = statement_timestamp(),

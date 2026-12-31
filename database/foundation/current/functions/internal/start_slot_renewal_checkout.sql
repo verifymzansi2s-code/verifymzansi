@@ -70,13 +70,6 @@ begin
     raise exception 'a slot can be renewed from % before it ends', internal.slot_renewal_window()
       using errcode='PT409', detail='renewal_not_open';
   end if;
-  -- Days are sold only up to the end of a posting route approval, with 2 hours
-  -- for the payment itself.
-  if (select greatest(clock_timestamp(), max(internal.slot_chain_last_end(x.id))) from unnest(p_entitlement_ids) x(id))
-      + make_interval(days => plan.duration_days) + interval '2 hours' > internal.slot_approval_ends(actor) then
-    raise exception 'your approval to post ends before the renewed slot would'
-      using errcode='PT409', detail='posting_approval_ends_first';
-  end if;
   total := plan.price_cents * slots;
   -- Above the most Ozow accepts in one payment: renew fewer slots at a time.
   if total > internal.online_payment_max_cents() then
@@ -145,6 +138,9 @@ begin
       select pay.id, x.n, plan.id, plan.price_cents, x.id
       from unnest(p_entitlement_ids) with ordinality x(id, n);
   end if;
+  -- A posting route approval: its limit, and only days up to its end, with 2
+  -- hours for the payment itself.
+  perform internal.assert_slot_payment_allowed(pay.id, interval '2 hours');
   perform internal.price_draft_actor(); -- final live owner/session check after all waits
   return jsonb_build_object('payment_id', pay.id, 'merchant_reference', pay.merchant_reference,
     'amount_cents', pay.amount_cents::text, 'currency', pay.currency, 'status', pay.status,
