@@ -158,7 +158,7 @@ export function Footer({ showPostBand = true }: FooterProps = {}) {
           </summary>
         </details>
         <div id="footer-directory" className="hidden peer-open:block md:block">
-          <div className="grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-4 lg:grid-cols-[1fr_1fr_1fr_1fr_1.2fr]">
+          <div className="grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-4 lg:grid-cols-5">
             {footerSections.map((section) => (
               <div key={section.title} className="space-y-3">
                 <h3 className="text-sm font-semibold text-white/85">{section.title}</h3>
