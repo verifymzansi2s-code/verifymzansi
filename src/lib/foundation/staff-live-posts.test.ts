@@ -1,5 +1,8 @@
 /** @vitest-environment node */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+const { forgetPublicPost } = vi.hoisted(() => ({ forgetPublicPost: vi.fn(async () => {}) }));
+vi.mock("./forget-public-post", () => ({ forgetPublicPost }));
+
 import type { FoundationAuthenticatedApi } from "./authenticated-api";
 import { readStaffLivePosts, staffLivePostsInput, takeDownPost } from "./staff-live-posts";
 import { readStaffSellerFacts } from "./staff-seller-facts";
@@ -67,6 +70,8 @@ describe("live posts for staff", () => {
       { p_post: id, p_expected_revision: 4, p_reason: takeDown.reason },
       { get: false }
     );
+    // Its public page is right at once, as after hiding a reported post.
+    expect(forgetPublicPost).toHaveBeenCalledExactlyOnceWith(id);
   });
 
   it.each([
