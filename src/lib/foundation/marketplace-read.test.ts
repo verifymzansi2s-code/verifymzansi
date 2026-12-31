@@ -175,6 +175,8 @@ describe("restored marketplace reads", () => {
     for (const query of [
       "category=property&attr_levy_zar=100&attr_levy_cents=200",
       "category=property&attr_levy_cents=200&attr_levy_zar=100",
+      "category=property&attr_levy_zar=100&attr_levy_cents_min=5000",
+      "category=property&attr_levy_cents_min=5000&attr_levy_zar=100",
     ]) {
       const rpc = vi.fn();
       await expect(
