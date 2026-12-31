@@ -6,7 +6,7 @@ import {
 export function SponsorPrices() {
   const sponsorMax = SPONSOR_PROGRAMME_PRICES[SPONSOR_PROGRAMME_PRICES.length - 1]!;
   return (
-    <div id="programme-prices" className="mt-4 scroll-mt-28 space-y-4">
+    <div id="programme-prices" className="scroll-mt-28 space-y-4">
       <div className="overflow-hidden rounded-2xl border border-border/70">
         <table className="w-full text-sm">
           <caption className="bg-muted/60 px-4 py-3 text-left font-semibold text-foreground">

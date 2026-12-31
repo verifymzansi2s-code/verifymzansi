@@ -152,7 +152,8 @@ describe("the pricing package block", () => {
 });
 
 describe("the Multi-listing package on Advertise", () => {
-  it("uses the package rules (from 5 slots, R100 per slot per 30 days), not the old ones", async () => {
+  // The rules and prices are stated once, on /pricing/multi-listing (its own test pins them).
+  it("says who it is for and points to the page with the rules, without the old ones", async () => {
     vi.resetModules();
     vi.doMock("@/lib/commercial/plans", () => ({
       getCommercialCatalog: async () => ({
@@ -170,9 +171,8 @@ describe("the Multi-listing package on Advertise", () => {
     const section = container.querySelector("#multi-listing");
     const text = section?.textContent ?? "";
 
-    expect(text).toMatch(/From 5 slots at R100 per slot per 30 days, for 30, 90 or 180 days/);
-    expect(text).toMatch(/Up to 4 posts going live per slot per 30 days/);
-    expect(text).toMatch(/by invoice at the same price/);
+    expect(text).toMatch(/^Multi-listing5 or more posts live at once/);
+    expect(section?.querySelector("a")).toHaveAttribute("href", "/pricing/multi-listing");
     expect(text).not.toMatch(/administrators|written quote|10 to 100|From 10/);
     vi.doUnmock("@/lib/commercial/plans");
     vi.doUnmock("@/components/brand");

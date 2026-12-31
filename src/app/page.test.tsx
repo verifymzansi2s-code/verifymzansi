@@ -109,18 +109,18 @@ describe("HomePage", () => {
 
     const main = screen.getByRole("main");
     const showroom = screen.getByRole("region", { name: "Showroom" });
-    const line = within(main).getByText("We review every poster’s ID").closest("p");
+    const line = within(main).getByText("Every seller & business ID-reviewed").closest("p");
     expect(line).not.toBeNull();
     expect(showroom.nextElementSibling).toContainElement(line);
     expect(within(line!).getByRole("link", { name: "What we check" })).toHaveAttribute(
       "href",
-      "/trust-safety#badges"
+      "/help/business-verification"
     );
     expect(line!.compareDocumentPosition(screen.getByTestId("promotions-showcase"))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING
     );
     // Said once: nothing else on the page repeats the line.
-    expect(within(main).getAllByText("We review every poster’s ID")).toHaveLength(1);
+    expect(within(main).getAllByText("Every seller & business ID-reviewed")).toHaveLength(1);
   });
 
   it("exposes the three public categories in search metadata and structured data", async () => {

@@ -55,7 +55,7 @@ export function TrialPolicy({
           </p>
         </div>
         <Button asChild variant="trust-verified" className="h-11 w-full rounded-full sm:w-auto">
-          <Link href="/post/create">Post for free</Link>
+          <Link href="/post/create">Create a post</Link>
         </Button>
       </section>
     );
@@ -97,7 +97,7 @@ export function TrialPolicy({
           size="lg"
           className="mt-5 h-12 w-full rounded-full"
         >
-          <Link href="/post/create">Post for free</Link>
+          <Link href="/post/create">Create a post</Link>
         </Button>
         <p className="mt-3 text-center text-xs leading-5 text-muted-foreground">
           <Link

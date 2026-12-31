@@ -297,7 +297,7 @@ function MultiListingPanel() {
  * The offers on the pricing and billing pages (owner's redesign of 28 November
  * 2026): one tab per offer bought online (Individual, Multi-listing), each shown
  * as cards in the billing card look. Business Sponsors are explained and priced
- * on /advertise only. Billing rules (renewal, expiry, refunds) live once in
+ * on /sponsors only. Billing rules (renewal, expiry, refunds) live once in
  * `BillingFaq`.
  */
 export function PricingOffers({

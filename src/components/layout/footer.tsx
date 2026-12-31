@@ -2,31 +2,35 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { BrandLogo } from "../shared/brand-logo";
 import { SaFlagStripe } from "@/components/brand/sa-flag-stripe";
-import { BrandShield } from "@/components/shared/brand-shield";
 import { getServerPublicRuntimeConfig } from "@/lib/public-runtime-config";
 import { OfficialSocialLinks } from "@/components/shared/official-social-links";
-import { FooterGetAppCard } from "@/components/pwa/get-app-card";
 import { PaymentAndIdPartners } from "./payment-and-id-partners";
 
 const footerSections = [
   {
-    title: "Marketplace",
+    title: "Browse",
     links: [
       { href: "/search", label: "Search website" },
       { href: "/mzansi-market", label: "Mzansi Market" },
       { href: "/mzansi-business", label: "Mzansi Business" },
       { href: "/tourism-events", label: "Tourism & Events" },
-      { href: "/sponsors", label: "Business Sponsors" },
-      { href: "/pricing", label: "Pricing" },
-      { href: "/advertise", label: "Advertise" },
+      { href: "/bookmarks", label: "Bookmarks" },
       { href: "/install", label: "Get the app" },
     ],
   },
   {
-    title: "Help & safety",
+    title: "For advertisers",
+    links: [
+      { href: "/advertise", label: "Advertise" },
+      { href: "/pricing", label: "Pricing" },
+      { href: "/help/business-verification", label: "Business verification" },
+      { href: "/sponsors", label: "Business Sponsors" },
+    ],
+  },
+  {
+    title: "Safety",
     links: [
       { href: "/trust-safety", label: "Trust & Safety" },
-      { href: "/help/business-verification", label: "Business verification" },
       { href: "/safety/scam-alerts", label: "Scam alerts" },
       { href: "/safety/meeting-checklist", label: "Meeting safety" },
     ],
@@ -89,12 +93,10 @@ export function Footer({ showPostBand = true }: FooterProps = {}) {
         className="pointer-events-none absolute -top-40 right-[-10%] h-80 w-80 rounded-full bg-brand-green-500/20 blur-3xl"
       />
 
-      <FooterGetAppCard />
-
       {/* Call-to-action band */}
       {showPostBand ? (
         <div className="relative border-b border-white/10">
-          <div className="container-page flex flex-col gap-5 py-10 md:flex-row md:items-center md:justify-between md:py-12">
+          <div className="container-page flex flex-col gap-5 py-7 md:flex-row md:items-center md:justify-between md:py-8">
             <div className="max-w-xl">
               <p className="font-display text-2xl font-bold leading-tight tracking-tight sm:text-3xl">
                 Got something to sell,{" "}
@@ -113,14 +115,6 @@ export function Footer({ showPostBand = true }: FooterProps = {}) {
                 Create a post
                 <ArrowRight aria-hidden="true" className="h-4 w-4" />
               </Link>
-              <Link
-                href="/trust-safety"
-                prefetch={false}
-                className="chip-pop inline-flex h-12 items-center gap-2 rounded-full border border-white/20 px-6 text-sm font-semibold text-white transition-colors hover:border-brand-gold-300/50 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-brand-green-950"
-              >
-                <BrandShield className="h-4 w-4" />
-                How verification works
-              </Link>
             </div>
           </div>
         </div>
@@ -131,8 +125,15 @@ export function Footer({ showPostBand = true }: FooterProps = {}) {
         <h2 className="sr-only">Footer navigation</h2>
         <nav
           aria-label="Company and support"
-          className="flex flex-wrap items-center gap-x-5 border-b border-white/15 md:mb-8 md:pb-3"
+          className="flex flex-wrap items-center gap-x-6 border-b border-white/15 md:mb-8 md:pb-4"
         >
+          <Link
+            href="/"
+            prefetch={false}
+            className="mr-auto hidden min-h-11 items-center md:inline-flex"
+          >
+            <BrandLogo size="sm" tone="inverse" />
+          </Link>
           {[
             ["/about", "About us"],
             ["/safety", "Safety Centre"],
@@ -157,14 +158,7 @@ export function Footer({ showPostBand = true }: FooterProps = {}) {
           </summary>
         </details>
         <div id="footer-directory" className="hidden peer-open:block md:block">
-          <div className="grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-3 lg:grid-cols-[1.4fr_1fr_1fr_1fr_1fr]">
-            {/* Brand */}
-            <div className="col-span-2 space-y-4 sm:col-span-3 lg:col-span-1">
-              <Link href="/" prefetch={false} className="inline-flex items-center">
-                <BrandLogo size="sm" tone="inverse" />
-              </Link>
-            </div>
-
+          <div className="grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-4 lg:grid-cols-[1fr_1fr_1fr_1fr_1.2fr]">
             {footerSections.map((section) => (
               <div key={section.title} className="space-y-3">
                 <h3 className="text-sm font-semibold text-white/85">{section.title}</h3>
@@ -188,7 +182,7 @@ export function Footer({ showPostBand = true }: FooterProps = {}) {
               links={runtimeConfig.officialSocialLinks}
               tone="dark"
               headingLevel={3}
-              className="col-span-2 sm:col-span-3 lg:col-span-1"
+              className="col-span-2 sm:col-span-4 lg:col-span-1"
             />
           </div>
 

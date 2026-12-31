@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Building2, Handshake, Mail, MapPin } from "lucide-react";
+import { ArrowRight, Building2, Check, Handshake, Mail } from "lucide-react";
 import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
 import { InfoHero, SectionHeading } from "@/components/safety/info-hero";
@@ -19,6 +19,29 @@ export const metadata: Metadata = {
   description:
     "Why we built VerifyMzansi in South Africa: a local marketplace and business directory where we review the ID of everyone who posts.",
 };
+
+const OPPORTUNITIES = [
+  {
+    who: "People selling something",
+    what: "Show a car, a couch or a tool properly and speak to buyers yourself.",
+  },
+  {
+    who: "Local businesses and hosts",
+    what: "Let customers see your work, your shop or your rooms, even without a website or a big advertising budget.",
+  },
+  {
+    who: "Customers",
+    what: "Discover what is nearby, see it first, and know that a reviewed person is on the other side.",
+  },
+] as const;
+
+const COMMITMENTS = [
+  "We review the ID of everyone who posts, and we check each post before it goes live.",
+  "Every live post gets a fair turn in the showroom.",
+  "We take no commission, and we don’t come between you and your customer.",
+  "We say plainly what our checks cover and what they don’t. We never promise sales.",
+  "When someone reports a post, we look into it. We can remove posts and restrict accounts.",
+] as const;
 
 export default async function AboutPage() {
   const trustConfig = getTrustPublicConfig();
@@ -41,65 +64,91 @@ export default async function AboutPage() {
                 <Link href="/search">Explore VerifyMzansi</Link>
               </Button>
               <Button asChild variant="outline" size="lg" className={brandOutlineButtonClassName}>
-                <Link href="/trust-safety">How our checks work</Link>
+                <Link href="/advertise">Advertise with us</Link>
               </Button>
             </>
           }
         />
 
         <div className="container-page space-y-14 py-10 sm:space-y-20 sm:py-14">
-          {/* ── Why we built it ─────────────────────────────────── */}
+          {/* ── The problem and the idea ────────────────────────── */}
           <section
             aria-labelledby="story-title"
-            className="hero-panel grid gap-8 p-6 sm:p-8 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)] lg:items-center"
+            className="grid gap-6 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-14"
           >
-            <div className="space-y-4">
-              <SectionHeading
-                id="story-title"
-                title="Why we started VerifyMzansi"
-                lede="Our story began in KwaZulu-Natal."
-              />
-              <p className="max-w-prose text-[15px] leading-7 text-foreground">
-                Across South Africa, everyday people buy cars, book guesthouses, hire plumbers,
-                order celebration cakes, and support local shops online. Yet fake pages and deposit
-                scams have made everyone hesitate — hurting honest small businesses most of all.
+            <SectionHeading
+              id="story-title"
+              title="Why we started"
+              lede="Our story began in KwaZulu-Natal."
+            />
+            <div className="max-w-prose space-y-4 leading-7 text-foreground">
+              <p>
+                Every day South Africans buy cars, book guesthouses, hire plumbers and order cakes
+                from people they have never met. Fake pages and deposit scams have made everyone
+                careful, and honest small businesses pay the price: customers scroll past because
+                they can’t tell who is real.
               </p>
-              <p className="max-w-prose text-[15px] leading-7 text-foreground">
-                VerifyMzansi was started in KwaZulu-Natal with a straightforward idea: make it easy
-                to see that a real, ID-reviewed person stands behind every post, let sellers show
-                their work with photos and short video, and keep the platform affordable and
-                transparent for everyone.
+              <p>
+                So we built one place where a real, ID-reviewed person stands behind every post, and
+                where you can see the car, the room or the workmanship in photos and video before
+                you call.
               </p>
             </div>
+          </section>
 
-            <div className="surface-card space-y-4 p-5 sm:p-6">
-              <div className="flex items-center gap-3">
-                <span className="icon-tile area-market-tile">
-                  <MapPin className="h-5 w-5" aria-hidden="true" />
-                </span>
-                <div>
-                  <p className="text-xs font-semibold text-muted-foreground">
-                    Built in South Africa
-                  </p>
-                  <p className="font-body text-base font-semibold text-foreground">
-                    KwaZulu-Natal &amp; nationwide
-                  </p>
-                </div>
-              </div>
-              <p className="text-sm leading-6 text-muted-foreground">
-                We are launching neighbourhood by neighbourhood — starting in KwaZulu-Natal while
-                staying open to businesses, sellers, and events across all nine provinces.
+          {/* ── Mission and vision ──────────────────────────────── */}
+          <section aria-label="Our mission and vision" className="grid gap-4 md:grid-cols-2">
+            <div className="rounded-3xl bg-gradient-to-br from-brand-green-800 to-brand-green-950 p-6 text-white sm:p-8">
+              <h2 className="text-sm font-semibold text-brand-gold-200">Our mission</h2>
+              <p className="mt-2 font-display text-2xl font-bold leading-snug">
+                To help South Africans find, trust and support local sellers, businesses and hosts.
               </p>
-              <div className="border-t border-border/70 pt-3">
-                <Link
-                  href="/help/showroom"
-                  className="inline-flex items-center gap-1.5 text-sm font-semibold text-link underline underline-offset-4"
-                >
-                  See how our fair showroom works
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </Link>
-              </div>
             </div>
+            <div className="rounded-3xl border border-border bg-card p-6 sm:p-8">
+              <h2 className="text-sm font-semibold text-link">Our vision</h2>
+              <p className="mt-2 font-display text-2xl font-bold leading-snug text-foreground">
+                A South Africa where any honest business, in any town, can win customers by showing
+                its work.
+              </p>
+            </div>
+          </section>
+
+          {/* ── What it opens up ────────────────────────────────── */}
+          <section aria-labelledby="opens-title">
+            <SectionHeading id="opens-title" title="What this opens up" />
+            <dl className="mt-6 grid gap-6 md:grid-cols-3 md:gap-10">
+              {OPPORTUNITIES.map(({ who, what }) => (
+                <div key={who} className="border-t-2 border-brand-gold pt-4">
+                  <dt className="font-body text-lg font-semibold text-foreground">{who}</dt>
+                  <dd className="mt-1 leading-7 text-muted-foreground">{what}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+
+          {/* ── Commitments ─────────────────────────────────────── */}
+          <section
+            aria-labelledby="promise-title"
+            className="hero-panel grid gap-6 p-6 sm:p-8 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-14"
+          >
+            <div>
+              <SectionHeading id="promise-title" title="What we hold ourselves to" />
+              <Link
+                href="/trust-safety"
+                className="mt-3 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-link underline-offset-4 hover:underline"
+              >
+                What we check, and what we don’t
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </div>
+            <ul className="space-y-4">
+              {COMMITMENTS.map((text) => (
+                <li key={text} className="flex gap-3 leading-7 text-foreground">
+                  <Check className="mt-1 h-5 w-5 shrink-0 text-link" aria-hidden="true" />
+                  {text}
+                </li>
+              ))}
+            </ul>
           </section>
 
           {/* ── Company details & contact ────────────────────────── */}
@@ -141,8 +190,7 @@ export default async function AboutPage() {
                   <h2 className="font-display text-xl font-bold text-foreground">Get in touch</h2>
                 </div>
                 <p className="mt-3 text-sm leading-6 text-muted-foreground">
-                  Questions about posting your business, verification, or partnering with us as a
-                  local chamber or sponsor? Reach us directly.
+                  Have a question, an idea or a complaint? We’d like to hear it.
                 </p>
                 <dl className="mt-4 space-y-2 text-sm">
                   {contactRows.map((row) => (

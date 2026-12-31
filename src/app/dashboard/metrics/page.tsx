@@ -1,6 +1,14 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { Eye, TrendingUp, MessageSquare, Package, BarChart3, Shuffle } from "lucide-react";
+import {
+  ArrowRight,
+  BarChart3,
+  Eye,
+  MessageSquare,
+  MousePointerClick,
+  Phone,
+  Shuffle,
+} from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageHeader } from "@/components/layout/page-header";
 import { readEnquiryTotals } from "@/lib/foundation/member-activity";
@@ -29,24 +37,31 @@ export const metadata = {
   description: "Track your post views, enquiries, and performance on VerifyMzansi.",
 };
 
-const ENGAGEMENT_METRICS: ReadonlyArray<[string, string]> = [
-  ["impression", "Appearances in lists"],
-  ["detail_view", "Post opens"],
-  ["whatsapp_click", "WhatsApp clicks"],
-  ["phone_click", "Phone clicks"],
-  ["website_click", "Website clicks"],
-  ["directions_click", "Directions clicks"],
-  ["booking_click", "Booking clicks"],
-  ["ticket_click", "Ticket clicks"],
-  ["order_click", "Order clicks"],
-  ["app_click", "App clicks"],
-  ["social_click", "Social page clicks"],
-  ["showroom_appearance", "Showroom appearances"],
-  ["organisation_directory_appearance", "Organisation directory"],
-  ["search_appearance", "Search appearances"],
-  ["homepage_appearance", "Homepage appearances"],
-  ["share", "Share actions"],
-  ["save", "Saves"],
+/** Taps on a post's contact buttons. A tap is interest, never a confirmed customer. */
+const CONTACT_TAPS: ReadonlyArray<[string, string]> = [
+  ["whatsapp_click", "WhatsApp"],
+  ["phone_click", "Call"],
+  ["website_click", "Website"],
+  ["directions_click", "Directions"],
+  ["booking_click", "Booking"],
+  ["ticket_click", "Tickets"],
+  ["order_click", "Order"],
+  ["app_click", "App"],
+  ["social_click", "Social pages"],
+];
+
+const APPEARANCES: ReadonlyArray<[string, string]> = [
+  ["impression", "Lists"],
+  ["showroom_appearance", "Showrooms"],
+  ["search_appearance", "Search"],
+  ["homepage_appearance", "Homepage"],
+  ["organisation_directory_appearance", "Organisation pages"],
+];
+
+const REACTIONS: ReadonlyArray<[string, string]> = [
+  // The read's "save" figure is the post's likes; bookmarks stay in the visitor's browser.
+  ["save", "Likes"],
+  ["share", "Shares"],
 ];
 
 const SOURCE_LABELS: Record<string, string> = {
@@ -170,118 +185,114 @@ async function loadPerformance() {
   return { performance, engagement, fairShare, counts, enquiries };
 }
 
+/** One group of 30-day figures, busiest first, without the kinds that never happened. */
+function Breakdown({
+  title,
+  rows,
+  total,
+}: {
+  title: string;
+  rows: ReadonlyArray<[string, string]>;
+  total: (key: string) => number;
+}) {
+  const used = rows.filter(([key]) => total(key) > 0).sort(([a], [b]) => total(b) - total(a));
+  return (
+    <section aria-label={title}>
+      <h3 className="text-sm font-semibold">{title}</h3>
+      {used.length === 0 ? (
+        <p className="mt-2 text-sm text-muted-foreground">None yet</p>
+      ) : (
+        <dl className="mt-1 text-sm">
+          {used.map(([key, label]) => (
+            <div key={key} className="flex justify-between gap-3 border-b border-border/60 py-2">
+              <dt>{label}</dt>
+              <dd className="font-semibold tabular-nums">{total(key).toLocaleString("en-ZA")}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </section>
+  );
+}
+
 export default async function MetricsPage() {
   const user = await readFoundationServerUser();
   if (!user) redirect("/login");
 
   const { performance, engagement, fairShare, counts, enquiries } = await loadPerformance();
-  const leadCount = performance.leads;
-  const totalViews = performance.views;
-  const engagedViews = performance.engaged_views;
+  const total = (key: string) => engagement.totals.get(key) ?? 0;
+  const sum = (keys: ReadonlyArray<[string, string]>) =>
+    keys.reduce((count, [key]) => count + total(key), 0);
+  const number = (value: number) => value.toLocaleString("en-ZA");
+  const engagementTotal =
+    sum(CONTACT_TAPS) + sum(APPEARANCES) + sum(REACTIONS) + total("detail_view") + engagement.views;
 
-  const conversionRate =
-    totalViews > 0 ? (((leadCount || 0) / totalViews) * 100).toFixed(1) : "0.0";
-
-  const engagementTotal = [...engagement.totals.values()].reduce((sum, n) => sum + n, 0);
-
-  // Counted views sit next to post opens, the figure they are compared with.
-  const lastThirtyDays = ENGAGEMENT_METRICS.flatMap(([key, label]) => [
-    { key, label, value: engagement.totals.get(key) ?? 0 },
-    ...(key === "phone_click" && enquiries
-      ? [{ key: "enquiries", label: "Enquiries received", value: enquiries.received }]
-      : []),
-    ...(key === "detail_view" ? [{ key: "views", label: "Views", value: engagement.views }] : []),
-  ]);
-
-  const stats = [
+  // From being seen to being contacted, each step its own figure.
+  const journey = [
     {
-      label: "Posts",
-      value: counts?.posts ?? performance.posts,
-      icon: Package,
-      description: `${counts?.live.length ?? performance.live_posts} live`,
+      label: "Appeared",
+      value: number(sum(APPEARANCES)),
+      note: "Times your posts were shown",
+      icon: Eye,
       tone: "area-market-tile",
     },
     {
-      label: "Views, all time",
-      value: totalViews.toLocaleString("en-ZA"),
-      icon: Eye,
-      note: "One view per visitor a day for each post",
-      description: `${engagedViews.toLocaleString("en-ZA")} stayed or interacted`,
+      label: "Viewed",
+      value: number(engagement.views),
+      note: `One per visitor a day for each post. Pages opened ${number(total("detail_view"))} times`,
+      icon: MousePointerClick,
       tone: "area-business-tile",
     },
     {
-      label: "Enquiries",
-      value: leadCount || 0,
-      icon: MessageSquare,
-      description: "Direct contact requests",
-      tone: "bg-brand-gold-100 text-meaning-star dark:bg-brand-gold-400/15",
-    },
-    {
-      label: "Enquiry rate",
-      value: `${conversionRate}%`,
-      icon: TrendingUp,
-      description: "Enquiries per view",
+      label: "Contact taps",
+      value: number(sum(CONTACT_TAPS)),
+      note: "Taps on Call, WhatsApp, website and other buttons",
+      icon: Phone,
       tone: "area-tourism-tile",
     },
+    {
+      label: "Enquiries received",
+      value: enquiries ? number(enquiries.received) : "—",
+      note: enquiries
+        ? `Messages in your inbox. ${number(enquiries.unread)} not read yet`
+        : "Open your inbox to see your messages",
+      icon: MessageSquare,
+      tone: "bg-brand-gold-100 text-meaning-star dark:bg-brand-gold-400/15",
+    },
   ];
+
+  const allTime = [
+    ["Posts", number(counts?.posts ?? performance.posts)],
+    ["Live now", number(counts?.live.length ?? performance.live_posts)],
+    ["Views", number(performance.views)],
+    ["Engaged views", number(performance.engaged_views)],
+    ["Enquiries received", number(performance.leads)],
+  ] as const;
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Performance"
-        description="How your posts are doing."
+        description="How many people saw your posts, and how many got in touch."
         breadcrumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "Performance" }]}
       />
 
-      {/* Stats Grid */}
-      <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {stats.map((stat) => {
-          const Icon = stat.icon;
-          return (
-            <li
-              key={stat.label}
-              className="flex items-center gap-3 rounded-2xl border border-border/70 bg-card p-3.5 elev-xs sm:p-4"
-            >
-              <span
-                aria-hidden="true"
-                className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${stat.tone}`}
-              >
-                <Icon className="h-5 w-5" />
-              </span>
-              <span className="min-w-0">
-                <span className="block font-display text-xl font-bold leading-none tabular-nums sm:text-2xl">
-                  {stat.value}
-                </span>
-                <span className="mt-1 block text-xs font-medium text-muted-foreground sm:text-sm">
-                  {stat.label}
-                  <span className="hidden sm:inline"> ({stat.description.toLowerCase()})</span>
-                </span>
-                {stat.note ? (
-                  <span className="mt-0.5 block text-xs text-muted-foreground">{stat.note}</span>
-                ) : null}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-
       <Card>
         <CardHeader className="pb-4">
-          <CardTitle as="h2" className="flex items-center gap-2 text-lg">
-            <BarChart3 aria-hidden="true" className="h-5 w-5 text-muted-foreground" />
-            Last 30 days
-          </CardTitle>
-          <p className="text-sm text-muted-foreground">
-            A tap on a contact button shows interest. Enquiries count messages received through
-            VerifyMzansi.
-          </p>
-          <Link
-            href="/dashboard/leads"
-            className="inline-flex min-h-11 items-center text-sm font-semibold text-link hover:underline"
-          >
-            {enquiries ? "Open inbox · " + enquiries.unread + " new in this period" : "Open inbox"}{" "}
-            →
-          </Link>
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
+            <CardTitle as="h2" className="text-lg">
+              Last 30 days
+            </CardTitle>
+            <Link
+              href="/dashboard/leads"
+              className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-link underline-offset-4 hover:underline"
+            >
+              {enquiries && enquiries.unread > 0
+                ? `Read ${number(enquiries.unread)} new ${enquiries.unread === 1 ? "enquiry" : "enquiries"}`
+                : "Open your enquiries"}
+              <ArrowRight aria-hidden="true" className="h-4 w-4" />
+            </Link>
+          </div>
         </CardHeader>
         <CardContent>
           {engagementTotal === 0 && !enquiries?.received ? (
@@ -291,29 +302,51 @@ export default async function MetricsPage() {
               </span>
               <p className="mt-3 text-sm font-semibold text-foreground">No activity yet</p>
               <p className="mt-1 text-sm text-muted-foreground">
-                Views and clicks show here once people find your posts.
+                Views and contact taps show here once people find your posts.
               </p>
+              <Link
+                href="/post/create"
+                className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-link underline-offset-4 hover:underline"
+              >
+                Create a post
+              </Link>
             </div>
           ) : (
             <div className="space-y-6">
-              <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                {lastThirtyDays.map(({ key, label, value }) => (
+              <dl
+                aria-label="From seen to contacted"
+                className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+              >
+                {journey.map(({ label, value, note, icon: Icon, tone }) => (
                   <div
-                    key={key}
-                    className="rounded-xl border border-border/70 bg-background/50 p-3"
+                    key={label}
+                    className="flex flex-col rounded-2xl border border-border/70 bg-background/50 p-4"
                   >
-                    <dt className="text-xs text-muted-foreground">{label}</dt>
-                    <dd className="font-display text-xl font-semibold tabular-nums">
-                      {value.toLocaleString("en-ZA")}
-                    </dd>
+                    <dt className="flex items-center gap-2 text-sm font-semibold">
+                      <span
+                        aria-hidden="true"
+                        className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${tone}`}
+                      >
+                        <Icon className="h-4 w-4" />
+                      </span>
+                      {label}
+                    </dt>
+                    <dd className="mt-2 font-display text-3xl font-bold tabular-nums">{value}</dd>
+                    <dd className="mt-1 text-xs leading-5 text-muted-foreground">{note}</dd>
                   </div>
                 ))}
               </dl>
-              <p className="text-xs text-muted-foreground">
-                Views count each visitor once a day per post: on the post&apos;s page, in
-                full-screen, or when its video plays on a card for 2 seconds. Post opens count every
-                time a post&apos;s page was opened, so one visitor can open a post more than once.
+              <p className="text-sm leading-6 text-muted-foreground">
+                A contact tap means someone was interested. It doesn’t mean they called, sent a
+                message or bought something. Enquiries are messages people really sent you through
+                VerifyMzansi.
               </p>
+
+              <div className="grid gap-x-8 gap-y-6 md:grid-cols-3">
+                <Breakdown title="Contact taps" rows={CONTACT_TAPS} total={total} />
+                <Breakdown title="Where you appeared" rows={APPEARANCES} total={total} />
+                <Breakdown title="Reactions" rows={REACTIONS} total={total} />
+              </div>
 
               {engagement.posts.length > 0 ? (
                 <section aria-labelledby="per-post-heading">
@@ -336,12 +369,12 @@ export default async function MetricsPage() {
                         <dl className="mt-2 grid grid-cols-3 gap-2 text-xs">
                           {(
                             [
-                              ["Appearances", post.appearances],
-                              ["Views", post.views],
-                              ["Opens", post.opens],
-                              ["Contact clicks", post.contacts],
-                              ["Saves", post.saves],
-                              ["Share actions", post.shares],
+                              ["Appeared", post.appearances],
+                              ["Viewed", post.views],
+                              ["Opened", post.opens],
+                              ["Contact taps", post.contacts],
+                              ["Likes", post.saves],
+                              ["Shares", post.shares],
                             ] as const
                           ).map(([label, value]) => (
                             <div key={label}>
@@ -383,6 +416,35 @@ export default async function MetricsPage() {
               ) : null}
             </div>
           )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle as="h2" className="text-lg">
+            All time
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-5">
+            {allTime.map(([label, value]) => (
+              <div key={label} className="flex flex-col-reverse">
+                <dt className="text-sm text-muted-foreground">{label}</dt>
+                <dd className="font-display text-2xl font-bold tabular-nums">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <details className="mt-4 text-sm leading-6 text-muted-foreground">
+            <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-foreground">
+              How we count
+            </summary>
+            <p>
+              Views count each visitor once a day per post: on the post&apos;s page, in full-screen,
+              or when its video plays on a card for 2 seconds. Opens count every time a post&apos;s
+              page was opened, so one visitor can open a post more than once. An engaged view is
+              someone who stayed to watch, or who interacted with your post.
+            </p>
+          </details>
         </CardContent>
       </Card>
       {fairShare.length > 0 ? (

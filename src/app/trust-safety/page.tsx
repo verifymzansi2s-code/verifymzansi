@@ -71,7 +71,10 @@ const BADGES: ReadonlyArray<{
 const reportSteps = [
   { title: "Stop the deal", description: "No more money, codes or documents." },
   { title: "Keep evidence", description: "Save chats, links and payment references." },
-  { title: "Report it", description: "Tell us, and SAPS for crimes." },
+  {
+    title: "Report it",
+    description: "Use Report on the post, or tell us. For a crime, call SAPS.",
+  },
 ] as const;
 
 const textLink = "font-semibold text-link underline underline-offset-4";
@@ -138,7 +141,7 @@ export default async function TrustSafetyPage() {
       <main id="main-content" className="flex-1">
         <InfoHero
           title="Trust & Safety"
-          description="Verification helps reduce risk, but it does not replace your own checks."
+          description="What we check, what that means for you, and what to do when something feels wrong. Verification helps reduce risk, but it does not replace your own checks."
           breadcrumbs={[{ label: "Trust & Safety" }]}
           actions={
             <>
@@ -159,7 +162,7 @@ export default async function TrustSafetyPage() {
             <SectionHeading
               id="badges-title"
               title="Three verification badges"
-              lede="Verification badges (called stickers in our Posting Terms) show what we checked. They are signals, not promises."
+              lede="Verification badges (called stickers in our Posting Terms) show what we checked. They are signals, not promises. Tap a badge on any post to see what it means."
             />
 
             <ul className="mt-8 grid gap-4 md:grid-cols-3 lg:gap-6">
@@ -170,23 +173,31 @@ export default async function TrustSafetyPage() {
                     {TRUST_PATCH_COPY[kind].name}
                   </h3>
                   <p className="mt-0.5 text-sm font-medium text-link">{forWho}</p>
-                  <p className="mt-3 text-xs font-semibold text-muted-foreground">How we check</p>
-                  <ol className="mt-1.5 flex-1 space-y-1.5">
-                    {steps.map((step, index) => (
-                      <li key={step} className="flex gap-2.5 text-sm leading-6 text-foreground">
-                        <span
-                          aria-hidden="true"
-                          className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-muted-foreground"
-                        >
-                          {index + 1}
-                        </span>
-                        {step}
-                      </li>
-                    ))}
-                  </ol>
+                  <p className="mt-3 text-sm leading-6 text-foreground">
+                    {TRUST_PATCH_COPY[kind].meaning}
+                  </p>
+                  <div className="mt-4 flex-1 rounded-xl bg-muted/60 p-3.5">
+                    <p className="text-sm font-semibold text-foreground">
+                      What it doesn’t tell you
+                    </p>
+                    <p className="mt-0.5 text-sm leading-6 text-muted-foreground">
+                      {TRUST_PATCH_COPY[kind].limit}
+                    </p>
+                  </div>
+                  <details className="mt-3">
+                    <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-link focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                      How we check
+                      <span className="sr-only">: {TRUST_PATCH_COPY[kind].name}</span>
+                    </summary>
+                    <ol className="list-decimal space-y-1.5 pb-2 pl-5 text-sm leading-6 text-foreground">
+                      {steps.map((step) => (
+                        <li key={step}>{step}</li>
+                      ))}
+                    </ol>
+                  </details>
                   <Link
                     href="/verification"
-                    className="mt-4 inline-flex min-h-10 items-center gap-1.5 self-start text-sm font-semibold text-link underline-offset-4 hover:underline"
+                    className="inline-flex min-h-11 items-center gap-1.5 self-start text-sm font-semibold text-link underline-offset-4 hover:underline"
                   >
                     How to get it
                     <span className="sr-only">: {TRUST_PATCH_COPY[kind].name}</span>
@@ -197,6 +208,7 @@ export default async function TrustSafetyPage() {
             </ul>
 
             <div className="mt-6 space-y-2 text-sm leading-6 text-muted-foreground">
+              <p className="text-foreground">No badge means not checked yet, not a bad sign.</p>
               <p>
                 ID reviewed is done once. CIPC registered and Viewed by VerifyMzansi last 12 months.
               </p>
@@ -206,46 +218,19 @@ export default async function TrustSafetyPage() {
               </p>
               <p>
                 <Link href="/help/business-verification" className={textLink}>
-                  More about the business badges
+                  How to get your business verified
                 </Link>
-              </p>
-            </div>
-          </section>
-
-          {/* ── What you see on a post ───────────────────────────── */}
-          <section
-            aria-labelledby="on-a-post-title"
-            className="grid gap-8 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-14"
-          >
-            <SectionHeading
-              id="on-a-post-title"
-              title="What you see on a post"
-              lede="A post shows only the badges its poster holds. Tap one to see what it means."
-            />
-
-            <div>
-              <ul className="divide-y divide-border/70 overflow-hidden rounded-3xl border border-border/70 bg-card elev-xs">
-                {BADGES.map(({ kind }) => (
-                  <li
-                    key={kind}
-                    className="grid gap-2 px-5 py-4 sm:grid-cols-[13rem_minmax(0,1fr)] sm:items-center sm:gap-5"
-                  >
-                    <TrustPatch kind={kind} size="sm" showName interactive={false} />
-                    <p className="text-sm leading-6 text-muted-foreground">
-                      {TRUST_PATCH_COPY[kind].meaning}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-4 text-sm leading-6 text-foreground">
-                No badge means not checked yet, not a bad sign.
               </p>
             </div>
           </section>
 
           {/* ── Safe dealing ─────────────────────────────────────── */}
           <section aria-labelledby="deal-title">
-            <SectionHeading id="deal-title" title="Before you continue a deal" />
+            <SectionHeading
+              id="deal-title"
+              title="What you still need to check"
+              lede="We review people and posts. We don’t check products, hold your money or guarantee a deal, so take these steps yourself."
+            />
             <div className="mt-6 grid gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
               <ul className="surface-card divide-y divide-border/60">
                 {safetyRules.map((rule) => (

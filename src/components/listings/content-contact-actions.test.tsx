@@ -176,11 +176,15 @@ describe("seller contact actions", () => {
     fireEvent.change(screen.getByLabelText("WhatsApp number (optional)"), {
       target: { value: "0821234567" },
     });
-    const question = screen.getByRole("button", { name: "Availability" });
-    fireEvent.click(question);
-    expect(screen.getByLabelText("Your message")).toHaveValue("Hi, is this still available?");
-    expect(screen.getByLabelText("Your message")).toHaveFocus();
-    expect(screen.getByRole("button", { name: "Collection" })).toBeDisabled();
+    const message = screen.getByLabelText("Your message");
+    fireEvent.click(screen.getByRole("button", { name: "Where can I collect it?" }));
+    expect(message).toHaveValue("Where can I collect it?");
+    fireEvent.click(screen.getByRole("button", { name: "Is this still available?" }));
+    expect(message).toHaveValue("Is this still available?");
+    expect(message).toHaveFocus();
+    // The customer's own words are never replaced, and nothing sends by itself.
+    fireEvent.change(message, { target: { value: "Is this still available? I am in Empangeni." } });
+    expect(screen.queryByRole("group", { name: "Start with a question" })).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("Your message"), {
       target: { value: "Is this still available?" },

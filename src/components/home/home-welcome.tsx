@@ -61,9 +61,11 @@ export function HomeWelcome() {
           </p>
           <p className="mt-4 max-w-[34rem] text-[1.0625rem] leading-7 text-white/80 xl:text-lg xl:leading-8 [@media(max-height:820px)]:mt-2.5 [@media(max-height:820px)]:text-[15px] [@media(max-height:820px)]:leading-6">
             Find local businesses, items for sale, services, stays, and events across South Africa —
-            we review the ID of everyone who posts.
+            where every seller and owner has had their ID reviewed.
           </p>
           <div className="mt-5 flex flex-wrap items-center gap-3 xl:mt-7 [@media(max-height:820px)]:mt-3.5">
+            {/* Gold outline, not filled: the footer band's gold "Post for free" is
+                Home's one main button (group 66). */}
             <Button
               asChild
               size="lg"
@@ -84,7 +86,7 @@ export function HomeWelcome() {
                 brandOutlineButtonClassName
               )}
             >
-              <Link href="/trust-safety#badges" prefetch={false}>
+              <Link href="/help/business-verification" prefetch={false}>
                 <ShieldCheck aria-hidden="true" className="mr-1 h-4 w-4" />
                 What we check
               </Link>

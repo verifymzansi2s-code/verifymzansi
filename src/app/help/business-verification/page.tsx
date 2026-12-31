@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Check } from "lucide-react";
 
 import { CipcDocumentGuide } from "@/components/business-verification/cipc-document-guide";
 import { Footer } from "@/components/layout/footer";
 import { Header } from "@/components/layout/header";
 import { InfoHero, SectionHeading } from "@/components/safety/info-hero";
 import { TrustPatchArt, type TrustPatchKind } from "@/components/trust/trust-patch";
+import { TRUST_PATCH_COPY } from "@/components/trust/trust-patch-copy";
 import { brandGoldButtonClassName } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 
@@ -13,31 +15,70 @@ export const metadata: Metadata = {
   title: "Business verification",
   alternates: { canonical: "/help/business-verification" },
   description:
-    "What the ID reviewed, CIPC registered and Viewed by VerifyMzansi badges mean, and how to get them.",
+    "How to get your business verified on VerifyMzansi: who can apply, the documents you need, how long it takes and what happens next.",
 };
 
-const PATCHES: { kind: TrustPatchKind; name: string; means: string; not: string }[] = [
-  {
-    kind: "id",
-    name: "ID reviewed",
-    means: "We reviewed the phone, ID and selfie of the person who runs the profile.",
-    not: "It doesn't check the business itself.",
-  },
+const ROUTES: {
+  kind: TrustPatchKind;
+  who: string;
+  need: readonly string[];
+  time: string;
+}[] = [
   {
     kind: "cipc",
-    name: "CIPC registered",
-    means:
-      "The company is registered with CIPC and In Business, and the person who runs the profile is a director or a confirmed company representative. We check CIPC's own records, not just the document you send.",
-    not: "It is not a tax, B-BBEE or credit check.",
+    who: "Companies registered with CIPC. Apply as a director, a member or an authorised representative.",
+    need: [
+      "Your own ID, already reviewed on your account",
+      "One original CIPC PDF, sent as you downloaded it",
+      "If you are not a director: a director’s ID, with permission, and a work email on the company’s website domain",
+    ],
+    time: "We usually check documents in one business day.",
   },
   {
     kind: "seen",
-    name: "Viewed by VerifyMzansi",
-    means:
-      "We viewed this business or this specific Market item. Anyone with a reviewed account can book without CIPC registration.",
-    not: "It is not a quality rating or a guarantee.",
+    who: "Any business, and items on Mzansi Market. You don’t need to be registered with CIPC.",
+    need: [
+      "Your own ID, already reviewed on your account",
+      "Your verified number on WhatsApp for a video call, or your ID for a visit",
+      "The business or item ready to show",
+    ],
+    time: "You choose a date and a one-hour slot. We confirm it or suggest another.",
   },
 ];
+
+const STEPS = [
+  {
+    title: "Get your ID reviewed",
+    body: "Phone number, South African ID and a selfie. This comes first for everyone.",
+  },
+  {
+    title: "Choose your check",
+    body: "Open Get verified and choose CIPC registered, Viewed by VerifyMzansi, or both.",
+  },
+  {
+    title: "Send your document or book a time",
+    body: "Upload the CIPC PDF, or pick a slot for the video call or visit.",
+  },
+  {
+    title: "We check and tell you",
+    body: "Follow the progress, and answer any questions from us, on your Get verified page.",
+  },
+] as const;
+
+const OUTCOMES = [
+  {
+    title: "Approved",
+    body: "The badge shows on your business or item. It lasts 12 months, then you can renew it.",
+  },
+  {
+    title: "We need more",
+    body: "We tell you what is missing. Reply, or send the document we ask for.",
+  },
+  {
+    title: "Not approved",
+    body: "We show you the reason. Fix it, then apply again when you are ready.",
+  },
+] as const;
 
 const DOCUMENTS = [
   {
@@ -80,7 +121,7 @@ export default function BusinessVerificationHelpPage() {
       <main id="main-content" className="flex-1">
         <InfoHero
           title="Business verification"
-          description="Apply as a director or authorised representative, or book a viewing for your business or item."
+          description="Who can apply, what you need, and what happens next."
           breadcrumbs={[
             { label: "Help", href: "/help/verification" },
             { label: "Business verification" },
@@ -94,36 +135,95 @@ export default function BusinessVerificationHelpPage() {
 
         <div className="container-page py-10 sm:py-14">
           <div className="max-w-4xl space-y-14">
-            <div>
-              <Link
-                className="font-semibold text-link underline underline-offset-4"
-                href="/trust-safety#badges"
-              >
-                What the badges mean
-              </Link>
-              <details className="mt-4">
-                <summary className="cursor-pointer py-2 font-semibold">
-                  Which checks can I request?
-                </summary>
+            <section aria-labelledby="routes-title">
+              <SectionHeading
+                id="routes-title"
+                title="Who can apply, and what you need"
+                lede={
+                  <>
+                    There are two business checks. You can do one or both.{" "}
+                    <Link
+                      className="font-semibold text-link underline underline-offset-4"
+                      href="/trust-safety#badges"
+                    >
+                      What the badges mean
+                    </Link>
+                  </>
+                }
+              />
+              <ul className="mt-6 grid gap-4 md:grid-cols-2">
+                {ROUTES.map(({ kind, who, need, time }) => (
+                  <li key={kind} className="surface-card flex flex-col p-5 sm:p-6">
+                    <div className="flex items-center gap-3">
+                      <TrustPatchArt kind={kind} size="md" />
+                      <h3 className="font-body text-lg font-semibold">
+                        {TRUST_PATCH_COPY[kind].name}
+                      </h3>
+                    </div>
+                    <p className="mt-3 text-sm leading-6">{who}</p>
+                    <h4 className="mt-4 text-sm font-semibold">What you need</h4>
+                    <ul className="mt-1.5 flex-1 space-y-2">
+                      {need.map((item) => (
+                        <li key={item} className="flex gap-2.5 text-sm leading-6">
+                          <Check className="mt-1 h-4 w-4 shrink-0 text-link" aria-hidden="true" />
+                          {item}
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="mt-4 border-t border-border/60 pt-3 text-sm leading-6 text-muted-foreground">
+                      {time}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </section>
 
-                <ul className="mt-6 grid gap-3 sm:grid-cols-3">
-                  {PATCHES.map((s) => (
-                    <li key={s.name} className="surface-card space-y-2 p-5">
-                      <TrustPatchArt kind={s.kind} size="lg" />
-                      <h3 className="font-body text-base font-semibold">{s.name}</h3>
-                      <p className="text-sm leading-6 text-muted-foreground">{s.means}</p>
-                      <p className="text-[13px] text-muted-foreground">{s.not}</p>
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            </div>
+            <section aria-labelledby="steps-title">
+              <SectionHeading id="steps-title" title="How to apply" />
+              <ol className="mt-6 grid gap-5 sm:grid-cols-2">
+                {STEPS.map(({ title, body }, index) => (
+                  <li key={title} className="flex gap-4">
+                    <span
+                      aria-hidden="true"
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-green/10 font-display font-bold text-link"
+                    >
+                      {index + 1}
+                    </span>
+                    <div>
+                      <h3 className="font-body text-base font-semibold">{title}</h3>
+                      <p className="mt-0.5 text-sm leading-6 text-muted-foreground">{body}</p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </section>
+
+            <section aria-labelledby="after-title">
+              <SectionHeading id="after-title" title="What happens after you apply" />
+              <dl className="mt-6 grid gap-3 md:grid-cols-3">
+                {OUTCOMES.map(({ title, body }) => (
+                  <div key={title} className="surface-card p-5">
+                    <dt className="font-semibold">{title}</dt>
+                    <dd className="mt-1 text-sm leading-6 text-muted-foreground">{body}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="mt-4 text-sm leading-6 text-muted-foreground">
+                Think we got it wrong, or stuck?{" "}
+                <Link
+                  className="font-semibold text-link underline underline-offset-4"
+                  href="/contact?topic=verification_appeal"
+                >
+                  Ask us to look again
+                </Link>
+              </p>
+            </section>
 
             <section aria-labelledby="documents-title" id="documents">
               <SectionHeading
                 id="documents-title"
                 title="CIPC documents we accept"
-                lede="Send one original CIPC PDF and a fresh copy of your ID."
+                lede="Send one of these as the original PDF, with a fresh copy of your ID."
               />
               <ul className="mt-6 grid gap-3 sm:grid-cols-3">
                 {DOCUMENTS.map((d) => (
@@ -198,13 +298,11 @@ export default function BusinessVerificationHelpPage() {
               </ul>
             </section>
 
-            <section aria-labelledby="privacy-title">
-              <SectionHeading
-                id="privacy-title"
-                title="Your privacy"
-                lede="We keep only what we need."
-              />
-              <ul className="mt-4 space-y-2 text-sm leading-6 text-muted-foreground">
+            <details className="surface-card px-5 sm:px-6">
+              <summary className="flex min-h-14 cursor-pointer items-center font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                How we keep your documents private
+              </summary>
+              <ul className="space-y-2 pb-5 text-sm leading-6 text-muted-foreground">
                 <li>
                   Documents are encrypted and seen only by our verification team; every view is
                   logged.
@@ -224,7 +322,7 @@ export default function BusinessVerificationHelpPage() {
                   Renewing Viewed needs a new visit or video call.
                 </li>
               </ul>
-            </section>
+            </details>
           </div>
         </div>
       </main>

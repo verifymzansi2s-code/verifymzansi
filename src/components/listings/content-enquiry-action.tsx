@@ -22,23 +22,12 @@ import { cn } from "@/lib/utils";
 import { useDialogReturnFocus } from "@/hooks/use-dialog-return-focus";
 import type { ContactActionConfig } from "./contact-action-types";
 
+/** Starting points only: the customer can edit the question and always sends it themselves. */
 const QUESTIONS = {
-  listing: [
-    ["Availability", "Hi, is this still available?"],
-    ["Collection", "Hi, where and when could I collect this?"],
-  ],
-  promotion: [
-    ["Tickets", "Hi, are tickets still available?"],
-    ["Times", "Hi, what time does the event start?"],
-  ],
-  business: [
-    ["Availability", "Hi, when are you available?"],
-    ["Quote", "Hi, could you send me a quote?"],
-  ],
-  tourism: [
-    ["Dates", "Hi, are you available this weekend?"],
-    ["Rates", "Hi, what is the rate for two people?"],
-  ],
+  listing: ["Is this still available?", "Where can I collect it?"],
+  promotion: ["Are tickets still available?", "What time does the event start?"],
+  business: ["Can I get a quotation?", "When are you available?"],
+  tourism: ["Are these dates available?", "What are your rates?"],
 } as const;
 
 /** Private enquiries go to the existing recipient inbox; nothing is published on the post. */
@@ -93,6 +82,9 @@ export function ContentEnquiryAction({
       ? QUESTIONS.tourism
       : QUESTIONS[config.reportTargetType];
   const [message, setMessage] = useState("");
+  // Never replaces the customer's own words: the questions show only while the
+  // message is empty or is still an unedited suggestion.
+  const canSuggest = message.trim() === "" || questions.some((question) => question === message);
   const [messageTurnstile, setMessageTurnstile] = useState("");
   const [messageSending, setMessageSending] = useState(false);
   const [messageSent, setMessageSent] = useState(false);
@@ -263,27 +255,29 @@ export function ContentEnquiryAction({
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="contact-message">Your message</Label>
-                <div
-                  className="flex flex-wrap gap-2"
-                  role="group"
-                  aria-label="Start with a question"
-                >
-                  {questions.map(([label, text]) => (
-                    <button
-                      key={label}
-                      type="button"
-                      disabled={message.length > 0}
-                      className="disabled:opacity-50 disabled:no-underline min-h-11 rounded-full border border-border bg-muted px-4 text-sm font-semibold text-link hover:underline"
-                      onClick={() => {
-                        setMessage(text);
-                        setMessageError("");
-                        messageField.current?.focus();
-                      }}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
+                {canSuggest ? (
+                  <div
+                    className="flex flex-wrap gap-2"
+                    role="group"
+                    aria-label="Start with a question"
+                  >
+                    {questions.map((question) => (
+                      <button
+                        key={question}
+                        type="button"
+                        aria-pressed={message === question}
+                        className="min-h-11 rounded-full border border-border bg-muted px-4 text-left text-sm font-semibold text-link transition-colors hover:border-link aria-pressed:border-link focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        onClick={() => {
+                          setMessage(question);
+                          setMessageError("");
+                          messageField.current?.focus();
+                        }}
+                      >
+                        {question}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
                 <Textarea
                   ref={messageField}
                   id="contact-message"

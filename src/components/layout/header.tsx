@@ -16,6 +16,7 @@ import {
   Moon,
   Search,
   LifeBuoy,
+  MessageCircleQuestion,
   Smartphone,
   Tag,
   User,
@@ -548,7 +549,6 @@ function HeaderInner({
                   <LayoutDashboard className="h-4 w-4" />
                   Dashboard
                 </Link>
-
                 <a
                   href="/verification"
                   className="flex min-h-11 items-center gap-2 py-2 text-sm font-medium"
@@ -650,6 +650,15 @@ function HeaderInner({
             >
               <Tag className="h-4 w-4" />
               Pricing
+            </Link>
+            <Link
+              href="/contact"
+              prefetch={false}
+              className="flex min-h-11 items-center gap-2 text-sm font-medium"
+              onClick={() => setMobileOpen(false)}
+            >
+              <MessageCircleQuestion className="h-4 w-4" />
+              Help and contact
             </Link>
             {/* Hidden inside the installed app, where it has nothing left to offer. */}
             <Link

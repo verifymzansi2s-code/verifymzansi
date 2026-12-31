@@ -1,7 +1,7 @@
 "use client";
-import { BookmarkButton } from "@/components/bookmarks/bookmarks";
 
 import { Check, Eye, Flag, Loader2, MapPin, MessageSquare, Phone, Share2 } from "lucide-react";
+import { BookmarkButton } from "@/components/bookmarks/bookmarks";
 import { WhatsAppIcon } from "@/components/icons/social-icons";
 import { ContentLikeButton } from "@/components/listings/content-like-button";
 import { useSharePost } from "@/components/immersive/use-share-post";
@@ -227,6 +227,7 @@ export function ImmersiveActionRail({
         className={RAIL_LINK}
         iconClass={CIRCLE + " " + RING}
         labelClass="viewer-action-label"
+        tabIndex={active ? 0 : -1}
       />
       <ReportDialog
         targetId={slide.id}

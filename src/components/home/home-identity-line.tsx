@@ -11,12 +11,12 @@ export function HomeIdentityLine() {
     <div className="flex justify-center px-4 py-2.5">
       <p className="inline-flex h-9 max-w-full items-center gap-1.5 rounded-full border border-border/70 bg-card pl-3.5 text-xs font-medium text-foreground shadow-xs">
         <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-link" aria-hidden="true" />
-        <span className="truncate">We review every poster’s ID</span>
+        <span className="truncate">Every seller &amp; business ID-reviewed</span>
         <span className="shrink-0 text-slate-500 dark:text-white/60" aria-hidden="true">
           ·
         </span>
         <Link
-          href="/trust-safety#badges"
+          href="/help/business-verification"
           prefetch={false}
           className="inline-flex h-full shrink-0 items-center rounded-r-full pr-3.5 font-semibold text-link underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >

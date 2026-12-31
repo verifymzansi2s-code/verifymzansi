@@ -1,64 +1,141 @@
-import { render, screen, fireEvent } from "@testing-library/react";
-import { beforeEach, it, expect, vi } from "vitest";
-import { BookmarkButton, BookmarkList } from "./bookmarks";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, it, expect, vi } from "vitest";
+import type { ReactElement } from "react";
+import { BookmarkButton } from "./bookmarks";
+import { BookmarkList } from "./bookmark-list";
+
 const notify = vi.hoisted(() => vi.fn());
 vi.mock("@/hooks/use-toast", () => ({ toast: notify }));
+
+const KEY = "verifymzansi.bookmarks.v1";
 const item = "/listing/3823297a-02fc-4c5e-a3e0-dc34a8830001";
+const shop = "/mzansi-business/3823297a-02fc-4c5e-a3e0-dc34a8830003";
 const host = "/tourism-events/3823297a-02fc-4c5e-a3e0-dc34a8830002";
+const fetchMock = vi.fn();
+const store = (posts: unknown) => localStorage.setItem(KEY, JSON.stringify(posts));
+const hrefs = () =>
+  JSON.parse(localStorage.getItem(KEY) ?? "[]").map((p: { href: string }) => p.href);
+/** Presses the Undo of the last message. */
+const undo = () => {
+  const action = notify.mock.lastCall![0].action as ReactElement<{ onClick: () => void }>;
+  action.props.onClick();
+};
+
 beforeEach(() => {
   localStorage.clear();
   notify.mockClear();
+  fetchMock.mockReset().mockResolvedValue({ ok: false });
+  vi.stubGlobal("fetch", fetchMock);
 });
-it("bookmarks without signing in and reopens the selected post after a remount", () => {
+afterEach(() => vi.unstubAllGlobals());
+
+it("saves without signing in and is still there after the page is opened again", () => {
   const { unmount } = render(
     <>
       <BookmarkButton href={item + "?from=feed"} title="Bike" />
       <BookmarkButton href={host} title="Travel" />
-      <BookmarkList />
     </>
   );
   const [bike, travel] = screen.getAllByRole("button", { name: "Bookmark this post" });
   fireEvent.click(bike!);
   expect(bike).toHaveAttribute("aria-pressed", "true");
-  expect(notify).toHaveBeenCalledWith(expect.objectContaining({ title: "Saved to this browser" }));
+  expect(bike).toHaveTextContent("Saved");
+  expect(notify).toHaveBeenCalledWith(
+    expect.objectContaining({ title: "Bookmark saved in this browser" })
+  );
   fireEvent.click(travel!);
   unmount();
   render(<BookmarkList />);
   expect(screen.getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual([host, item]);
-  fireEvent.click(screen.getByRole("button", { name: "Remove bookmark for Bike" }));
-  expect(screen.queryByText("Bike")).toBeNull();
-  expect(screen.getByText("Travel")).toBeInTheDocument();
 });
-it("keeps every bookmark separate from likes, rejects outside links and follows storage changes", () => {
+
+it("puts a removed bookmark, or all of them, back where they were", async () => {
+  store([
+    { href: item, title: "Bike" },
+    { href: shop, title: "Shop" },
+    { href: host, title: "Travel" },
+  ]);
+  render(<BookmarkList />);
+  fireEvent.click(screen.getByRole("button", { name: "Remove bookmark: Shop" }));
+  expect(hrefs()).toEqual([item, host]);
+  undo();
+  expect(hrefs()).toEqual([item, shop, host]);
+  fireEvent.click(await screen.findByRole("button", { name: "Remove all" }));
+  expect(await screen.findByText("No bookmarks yet")).toBeInTheDocument();
+  expect(notify).toHaveBeenLastCalledWith(
+    expect.objectContaining({ title: "3 bookmarks removed" })
+  );
+  undo();
+  expect(hrefs()).toEqual([item, shop, host]);
+});
+
+it("keeps more than 100, ignores outside links and stays separate from likes", () => {
   localStorage.setItem("likes", JSON.stringify([{ title: "Liked", href: item }]));
-  render(
-    <>
-      <BookmarkButton href={item} title="Bike" />
-      <BookmarkList />
-    </>
-  );
+  render(<BookmarkList />);
   expect(screen.getByText("No bookmarks yet")).toBeInTheDocument();
-  localStorage.setItem(
-    "verifymzansi.bookmarks.v1",
-    JSON.stringify([
-      { href: "https://example.org", title: "Unsafe" },
-      ...Array.from({ length: 108 }, (_, i) => ({
-        href: item.slice(0, -3) + String(i).padStart(3, "0"),
-        title: "Bike " + i,
-      })),
-    ])
-  );
+  store([
+    { href: "https://example.org", title: "Unsafe" },
+    ...Array.from({ length: 108 }, (_, i) => ({
+      href: item.slice(0, -3) + String(i).padStart(3, "0"),
+      title: "Bike " + i,
+    })),
+  ]);
   fireEvent(window, new Event("storage"));
-  expect(screen.getAllByRole("link")).toHaveLength(108);
+  expect(screen.getByText("108 bookmarks")).toBeInTheDocument();
   expect(screen.queryByText("Unsafe")).toBeNull();
-  expect(screen.getByRole("button", { name: "Remove bookmark" })).toHaveAttribute(
-    "aria-pressed",
-    "true"
-  );
-  localStorage.clear();
-  fireEvent(window, new Event("storage"));
-  expect(screen.getByText("No bookmarks yet")).toBeInTheDocument();
+  expect(screen.getAllByRole("link")).toHaveLength(20);
+  fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+  expect(screen.getAllByRole("link")).toHaveLength(40);
 });
+
+it("shows the picture and price of a live post and says when a post has ended", async () => {
+  store([
+    { href: item, title: "Bike" },
+    { href: shop, title: "Shop" },
+  ]);
+  fetchMock.mockResolvedValue({
+    ok: true,
+    json: async () => ({
+      slides: [
+        {
+          ref: "l:" + item.split("/")[2],
+          slide: {
+            title: "Bike, as new",
+            media: [],
+            headline: {
+              figure: { value: "R900" },
+              meta: [{ icon: "location", text: "Empangeni" }],
+            },
+          },
+        },
+        { ref: "b:" + shop.split("/")[2], slide: null },
+      ],
+    }),
+  });
+  render(<BookmarkList />);
+  expect(await screen.findByText("R900 · Empangeni")).toBeInTheDocument();
+  expect(screen.getByText("This post has ended or was removed")).toBeInTheDocument();
+  expect(screen.getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual([item]);
+  expect(screen.getByRole("button", { name: "Remove bookmark: Shop" })).toBeInTheDocument();
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+it("never calls a post ended when the details could not be loaded", async () => {
+  store([{ href: item, title: "Bike" }]);
+  fetchMock.mockRejectedValue(new Error("offline"));
+  render(<BookmarkList />);
+  await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+  expect(screen.queryByText(/has ended/)).toBeNull();
+  expect(screen.getByRole("link", { name: /Bike/ })).toHaveAttribute("href", item);
+});
+
+it("recovers from damaged storage", () => {
+  localStorage.setItem(KEY, "{not json");
+  render(<BookmarkButton href={item} title="Bike" />);
+  fireEvent.click(screen.getByRole("button"));
+  expect(hrefs()).toEqual([item]);
+});
+
 it("does not claim a bookmark was saved when storage fails", () => {
   const fail = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
     throw Error("quota");
@@ -68,6 +145,18 @@ it("does not claim a bookmark was saved when storage fails", () => {
     fireEvent.click(screen.getByRole("button"));
     expect(screen.getByRole("button")).toHaveAttribute("aria-pressed", "false");
     expect(notify).toHaveBeenCalledWith(expect.objectContaining({ variant: "destructive" }));
+  } finally {
+    fail.mockRestore();
+  }
+});
+
+it("explains blocked storage on the page", () => {
+  const fail = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+    throw Error("denied");
+  });
+  try {
+    render(<BookmarkList />);
+    expect(screen.getByRole("alert")).toHaveTextContent("Bookmarks are switched off");
   } finally {
     fail.mockRestore();
   }
