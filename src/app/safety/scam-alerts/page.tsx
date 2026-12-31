@@ -214,7 +214,7 @@ export default function ScamAlertsPage() {
         </div>
       </main>
 
-      <Footer />
+      <Footer showPostBand={false} />
     </div>
   );
 }

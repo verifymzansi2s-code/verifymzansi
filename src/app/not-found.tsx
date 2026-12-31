@@ -27,7 +27,7 @@ export default function NotFound() {
           showNextSteps
         />
       </StatePanelPage>
-      <Footer />
+      <Footer showPostBand={false} />
     </div>
   );
 }

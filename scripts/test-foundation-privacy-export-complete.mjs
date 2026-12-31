@@ -131,7 +131,8 @@ try {
       );
       const secret = {
         session: randomUUID(),
-        hmac: `${tag}-hmac`.padEnd(42, "x") + "A",
+        // Unique per run: the checks run again after later updates, on the same copy.
+        hmac: randomBytes(32).toString("base64url"),
         cipher: randomBytes(13).toString("hex"),
         reason: "high_risk",
         staffPhone: "+27820000999",

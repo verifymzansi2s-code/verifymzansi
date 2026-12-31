@@ -54,7 +54,7 @@ export async function HomeSponsorsSection() {
             </Link>
           </Button>
           <Button asChild variant="outline" className="h-11 rounded-full px-5">
-            <Link href="/advertise#programmes" prefetch={false}>
+            <Link href="/sponsors#programmes" prefetch={false}>
               Become a Business Sponsor
             </Link>
           </Button>

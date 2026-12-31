@@ -200,7 +200,7 @@ export default async function OrganisationInvitePage({
           </div>
         </section>
       </main>
-      <Footer />
+      <Footer showPostBand={false} />
     </div>
   );
 }

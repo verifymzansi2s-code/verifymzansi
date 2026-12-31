@@ -1,6 +1,8 @@
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const readTotals = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/foundation/member-activity", () => ({ readEnquiryTotals: readTotals }));
 vi.mock("@/lib/foundation/server-session", () => ({
   readFoundationServerUser: vi.fn(async () => ({ id: "member-1" })),
   readFoundationServerSession: vi.fn(async () => ({
@@ -27,31 +29,64 @@ vi.mock("@/lib/foundation/post-performance", () => ({
   })),
 }));
 
+import { readFoundationPostPerformance } from "@/lib/foundation/post-performance";
 import MetricsPage from "./page";
 
 describe("Performance page", () => {
-  it("shows card labels in full and says how all-time views are counted", async () => {
+  beforeEach(() => readTotals.mockResolvedValue({ received: 3, unread: 2 }));
+
+  it("keeps being seen, viewed, tapped and contacted as four separate figures", async () => {
     render(await MetricsPage());
-    const views = screen.getByText("Views, all time").closest("li")!;
-    expect(views).toHaveTextContent("40");
-    expect(views).toHaveTextContent("One view per visitor a day for each post");
-    expect(screen.getByText("Views, all time")).not.toHaveClass("truncate");
+    const journey = screen.getByLabelText("From seen to contacted");
+    const steps = [...journey.querySelectorAll("dt")].map((term) => term.textContent);
+    expect(steps).toEqual(["Appeared", "Viewed", "Contact taps", "Enquiries received"]);
+    const value = (label: string) =>
+      within(journey).getByText(label).closest("dt")!.nextElementSibling?.textContent;
+    expect(value("Appeared")).toBe("90");
+    expect(value("Viewed")).toBe("18");
+    expect(value("Contact taps")).toBe("5");
+    expect(value("Enquiries received")).toBe("3");
+    expect(journey).toHaveTextContent("Pages opened 25 times");
   });
 
-  it("puts the 30-day views next to post opens, as two separate figures", async () => {
+  it("never presents a contact tap as a customer, and links to the inbox", async () => {
     const { container } = render(await MetricsPage());
-    const figures = [...container.querySelectorAll("dl")][0]!;
-    const labels = [...figures.querySelectorAll("dt")].map((term) => term.textContent);
-    expect(labels.slice(0, 4)).toEqual([
-      "Appearances in lists",
-      "Post opens",
-      "Views",
-      "WhatsApp clicks",
-    ]);
-    expect(labels.filter((label) => label === "Views")).toHaveLength(1);
-    const value = (label: string) =>
-      within(figures).getByText(label).nextElementSibling?.textContent;
-    expect(value("Post opens")).toBe("25");
-    expect(value("Views")).toBe("18");
+    expect(container).toHaveTextContent(/It doesn’t mean they called, sent a message or bought/);
+    expect(container).not.toHaveTextContent(/enquiry rate/i);
+    expect(screen.getByRole("link", { name: "Open your enquiries" })).toHaveAttribute(
+      "href",
+      "/dashboard/leads"
+    );
+  });
+
+  it("calls likes likes, because bookmarks stay in the visitor's browser", async () => {
+    render(await MetricsPage());
+    expect(screen.queryByText("Saves")).toBeNull();
+  });
+
+  it("shows all-time views and says how they are counted", async () => {
+    render(await MetricsPage());
+    expect(screen.getByText("Views").nextElementSibling).toHaveTextContent("40");
+    expect(screen.getByText(/Views count each visitor once a day per post/)).toBeInTheDocument();
+  });
+
+  it("never says there is no activity when the enquiry count could not be read", async () => {
+    readTotals.mockRejectedValueOnce(new Error("unavailable"));
+    vi.mocked(readFoundationPostPerformance).mockResolvedValueOnce({
+      posts: 1,
+      live_posts: 1,
+      views: 0,
+      engaged_views: 0,
+      leads: 0,
+      last_30_days: { unique_viewers: 0 },
+      top_posts: [],
+      sources: [],
+      showroom_turns: [],
+    } as never);
+    render(await MetricsPage());
+    expect(screen.queryByText("No activity yet")).toBeNull();
+    expect(screen.getByLabelText("From seen to contacted")).toHaveTextContent(
+      "Open your enquiries to see your messages"
+    );
   });
 });

@@ -163,7 +163,7 @@ export default async function OrganisationDashboardPage({
           <div className="mt-3 flex flex-wrap gap-2">
             <Link
               className="inline-flex min-h-11 items-center rounded-md border px-3 font-medium"
-              href="/advertise#programmes"
+              href="/sponsors#programmes"
             >
               See programme prices
             </Link>

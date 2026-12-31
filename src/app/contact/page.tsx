@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useCallback } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useHydrated } from "@/hooks/use-hydrated";
-import { BadgeHelp, CheckCircle2, Clock, FileLock2, Flag, Loader2, Mail, Send } from "lucide-react";
+import { CheckCircle2, ChevronDown, Clock, Loader2, Mail, Send } from "lucide-react";
 import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
 import { InfoHero } from "@/components/safety/info-hero";
@@ -61,19 +61,95 @@ const contactCategories = [
   },
 ] as const;
 
-const HELP_LINKS = [
-  { href: "/safety", label: "Safety Centre", icon: Flag },
-  { href: "/help/verification", label: "Verification help", icon: BadgeHelp },
-  { href: "/dsar", label: "POPIA data request", icon: FileLock2 },
-] as const;
+type Topic = (typeof contactCategories)[number]["value"];
+
+/** Answers by problem. `topic` is the form topic to use when the links don't solve it. */
+const HELP: ReadonlyArray<{
+  problem: string;
+  answer: string;
+  links: ReadonlyArray<readonly [label: string, href: string]>;
+  topic: Topic;
+}> = [
+  {
+    problem: "I can’t get into my account",
+    answer: "Reset your password first. If you no longer have your email or number, message us.",
+    links: [["Reset my password", "/forgot-password"]],
+    topic: "general_support",
+  },
+  {
+    problem: "I need help with a post",
+    answer: "See how posting works, or manage a post you already have.",
+    links: [
+      ["How to advertise", "/advertise"],
+      ["My posts", "/dashboard/listings"],
+    ],
+    topic: "general_support",
+  },
+  {
+    problem: "My ID or business check is stuck",
+    answer: "Most problems are a blurry photo, a blocked camera or an edited document.",
+    links: [
+      ["ID check help", "/help/verification"],
+      ["Business verification", "/help/business-verification"],
+    ],
+    topic: "verification_appeal",
+  },
+  {
+    problem: "I have a payment question",
+    answer: "Find out about prices, free posts, plan end dates and refunds.",
+    links: [
+      ["How billing works", "/pricing#billing-faq"],
+      ["Refunds in the Terms", "/terms#refunds"],
+    ],
+    topic: "payment_refund",
+  },
+  {
+    problem: "Something looks like a scam",
+    answer: "Don’t pay or share codes. Use Report on the post, or send us the link.",
+    links: [
+      ["Common scams", "/safety/scam-alerts"],
+      ["Safety Centre", "/safety"],
+    ],
+    topic: "fraud_report",
+  },
+  {
+    problem: "My post or account was restricted",
+    answer: "Sign in to see the decision and ask someone else on our team to look again.",
+    links: [["Decisions and appeals", "/appeals"]],
+    topic: "general_support",
+  },
+  {
+    problem: "Something on the site isn’t working",
+    answer: "Tell us which page you were on, what you tapped and which phone or browser you use.",
+    links: [],
+    topic: "general_support",
+  },
+  {
+    problem: "I want to sponsor businesses or work with you",
+    answer: "Read how sponsorship works, then send us your idea.",
+    links: [["Business Sponsors", "/sponsors"]],
+    topic: "organisation_proposal",
+  },
+  {
+    problem: "I want to see or delete my information",
+    answer: "Use our privacy request form so that we can protect your information.",
+    links: [
+      ["Privacy request form", "/dsar"],
+      ["Privacy Policy", "/privacy"],
+    ],
+    topic: "privacy_popia",
+  },
+];
+
+const helpLink =
+  "inline-flex min-h-11 items-center rounded-sm font-semibold text-link underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 export default function ContactPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const hydrated = useHydrated();
-  const [categoryChoice, setCategory] = useState<
-    (typeof contactCategories)[number]["value"] | null
-  >(null);
+  const [categoryChoice, setCategory] = useState<Topic | null>(null);
+  const formRef = useRef<HTMLDivElement>(null);
   const topic = hydrated ? new URLSearchParams(window.location.search).get("topic") : null;
   const category =
     categoryChoice ??
@@ -95,6 +171,19 @@ export default function ContactPage() {
     setTurnstileToken(token);
     setTurnstileUnavailable(false);
   }, []);
+
+  // A link that already names the topic (Report a problem, Become a sponsor)
+  // goes straight to the form.
+  const topicLinked = contactCategories.some((item) => item.value === topic);
+  useEffect(() => {
+    if (topicLinked) formRef.current?.scrollIntoView();
+  }, [topicLinked]);
+  function writeAbout(choice: Topic) {
+    setCategory(choice);
+    formRef.current?.scrollIntoView();
+    const first = !name.trim() ? "name" : !email.trim() ? "email" : "message";
+    document.getElementById(first)?.focus({ preventScroll: true });
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -160,13 +249,58 @@ export default function ContactPage() {
 
       <main id="main-content" className="flex-1">
         <InfoHero
-          title="Contact us"
-          description="Pick a topic and we'll route it to the right team."
+          title="How can we help?"
+          description="Find your answer below, or send us a message."
           breadcrumbs={[{ label: "Contact" }]}
+          tone="neutral"
         />
 
         <div className="container-page py-8 sm:py-12">
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)] lg:gap-10">
+          <section aria-labelledby="help-title" className="mb-10 sm:mb-14">
+            <h2 id="help-title" className="section-title">
+              What do you need help with?
+            </h2>
+            <ul className="mt-5 grid items-start gap-x-4 gap-y-2.5 md:grid-cols-2 lg:grid-cols-3">
+              {HELP.map(({ problem, answer, links, topic: about }) => (
+                <li key={problem}>
+                  <details name="help" className="group surface-card">
+                    <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-4 py-3 font-semibold hover:text-link focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+                      {problem}
+                      <ChevronDown
+                        aria-hidden="true"
+                        className="h-5 w-5 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
+                      />
+                    </summary>
+                    <div className="px-4 pb-4 text-sm leading-6">
+                      <p className="text-muted-foreground">{answer}</p>
+                      <div className="mt-1 flex flex-wrap gap-x-5">
+                        {links.map(([label, href]) => (
+                          <Link key={href} href={href} prefetch={false} className={helpLink}>
+                            {label}
+                          </Link>
+                        ))}{" "}
+                        {/* The receipt keeps the topic it was sent with. */}
+                        {!isSubmitting && !isSubmitted && (
+                          <button
+                            type="button"
+                            className={helpLink}
+                            onClick={() => writeAbout(about)}
+                          >
+                            Send us a message
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </details>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <div
+            ref={formRef}
+            className="grid scroll-mt-28 gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)] lg:gap-10"
+          >
             {isSubmitted ? (
               <section
                 aria-labelledby="contact-success-title"
@@ -287,9 +421,8 @@ export default function ContactPage() {
                       id="category"
                       name="category"
                       value={category}
-                      onChange={(e) =>
-                        setCategory(e.target.value as (typeof contactCategories)[number]["value"])
-                      }
+                      onChange={(e) => setCategory(e.target.value as Topic)}
+                      disabled={isSubmitting}
                       aria-describedby="category-hint"
                       className="h-11 w-full rounded-xl border border-input bg-muted px-3 py-2 text-base ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:text-sm"
                     >
@@ -416,26 +549,6 @@ export default function ContactPage() {
                 </p>
               </div>
 
-              <div className="surface-card p-5 sm:p-6">
-                <h2 className="font-body text-base font-semibold text-foreground">Quick help</h2>
-                <ul className="mt-3 divide-y divide-border/60">
-                  {HELP_LINKS.map(({ href, label, icon: Icon }) => (
-                    <li key={href}>
-                      <Link
-                        href={href}
-                        className="flex min-h-12 items-center gap-3 py-2 text-sm font-medium text-foreground transition-colors hover:text-link focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        <Icon
-                          className="h-4 w-4 shrink-0 text-muted-foreground"
-                          aria-hidden="true"
-                        />
-                        {label}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
               <div className="rounded-2xl border border-brand-red/25 bg-brand-red-50 p-5 text-sm leading-6 text-foreground dark:border-brand-red/30 dark:bg-brand-red-950/30">
                 <p className="font-semibold text-foreground">In danger right now?</p>
                 <p className="mt-0.5">
@@ -462,7 +575,7 @@ export default function ContactPage() {
         </div>
       </main>
 
-      <Footer />
+      <Footer showPostBand={false} />
     </div>
   );
 }

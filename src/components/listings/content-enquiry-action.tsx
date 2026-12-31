@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect, type ReactNode } from "react";
+import { useRef, useState, useCallback, useEffect, type ReactNode } from "react";
 import { Loader2, CheckCircle, MessageSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,6 +21,14 @@ import { withCsrfHeaders } from "@/lib/utils/csrf-client";
 import { cn } from "@/lib/utils";
 import { useDialogReturnFocus } from "@/hooks/use-dialog-return-focus";
 import type { ContactActionConfig } from "./contact-action-types";
+
+/** Starting points only: the customer can edit the question and always sends it themselves. */
+const QUESTIONS = {
+  listing: ["Is this still available?", "Where can I collect it?"],
+  promotion: ["Are tickets still available?", "What time does the event start?"],
+  business: ["Can I get a quotation?", "When are you available?"],
+  tourism: ["Are these dates available?", "What are your rates?"],
+} as const;
 
 /** Private enquiries go to the existing recipient inbox; nothing is published on the post. */
 export function ContentEnquiryAction({
@@ -68,14 +76,24 @@ export function ContentEnquiryAction({
       cancelled = true;
     };
   }, [messageOpen]);
-  const [message, setMessage] = useState("");
+  const messageField = useRef<HTMLTextAreaElement>(null);
+  const questions =
+    config.reportTargetType === "business" && config.sharePath.startsWith("/tourism-events/")
+      ? QUESTIONS.tourism
+      : QUESTIONS[config.reportTargetType];
+  const [message, setMessage] = useState(""); // Never replaces the customer's own words: the questions show only while the
+  // message is empty or is a suggestion nobody has typed in since.
+  const [suggested, setSuggested] = useState(false);
+  const canSuggest = message.trim() === "" || suggested;
   const [messageTurnstile, setMessageTurnstile] = useState("");
   const [messageSending, setMessageSending] = useState(false);
   const [messageSent, setMessageSent] = useState(false);
   const [messageError, setMessageError] = useState("");
+  const [securityError, setSecurityError] = useState("");
 
   const handleMessageTurnstile = useCallback((token: string) => {
     setMessageTurnstile(token);
+    setSecurityError("");
   }, []);
 
   async function handleSendMessage() {
@@ -135,6 +153,7 @@ export function ContentEnquiryAction({
     rememberOpener(event?.currentTarget);
     setMessageSent(false);
     setMessageError("");
+    setSecurityError("");
     setMessageOpen(true);
   }
   return (
@@ -239,12 +258,40 @@ export function ContentEnquiryAction({
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="contact-message">Your message</Label>
+                {canSuggest ? (
+                  <div
+                    className="flex flex-wrap gap-2"
+                    role="group"
+                    aria-label="Start with a question"
+                  >
+                    {questions.map((question) => (
+                      <button
+                        key={question}
+                        type="button"
+                        aria-pressed={message === question}
+                        className="min-h-11 rounded-full border border-border bg-muted px-4 text-left text-sm font-semibold text-link transition-colors hover:border-link aria-pressed:border-link focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        onClick={() => {
+                          setMessage(question);
+                          setSuggested(true);
+                          setMessageError("");
+                          messageField.current?.focus();
+                        }}
+                      >
+                        {question}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
                 <Textarea
+                  ref={messageField}
                   id="contact-message"
                   placeholder={config.messagePlaceholder}
                   rows={3}
                   value={message}
-                  onChange={(e) => setMessage(e.target.value)}
+                  onChange={(e) => {
+                    setMessage(e.target.value);
+                    setSuggested(false);
+                  }}
                   maxLength={1000}
                 />
                 <p className="text-xs text-muted-foreground text-right tabular-nums">
@@ -253,27 +300,29 @@ export function ContentEnquiryAction({
                     : `${message.trim().length}/1000`}
                 </p>
               </div>
-
               <TurnstileWidget
                 key={captchaAttempt}
                 onSuccess={handleMessageTurnstile}
                 onExpire={() => setMessageTurnstile("")}
                 onError={(error) => {
                   setMessageTurnstile("");
-                  setMessageError(error);
+                  setSecurityError(error);
                 }}
                 onUnavailable={() =>
-                  setMessageError("Security check failed to load. Refresh the page and try again.")
+                  setSecurityError("Security check failed to load. Refresh the page and try again.")
                 }
                 size="flexible"
-              />
-
+              />{" "}
+              {securityError && (
+                <p role="alert" className="text-sm text-destructive">
+                  {securityError}
+                </p>
+              )}
               {messageError && (
                 <p role="alert" className="text-sm text-destructive">
                   {messageError}
                 </p>
               )}
-
               <DialogFooter>
                 <DialogClose asChild>
                   <Button type="button" variant="ghost" size="sm" className="h-11 px-4 sm:h-10">

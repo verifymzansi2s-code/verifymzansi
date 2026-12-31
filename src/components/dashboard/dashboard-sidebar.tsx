@@ -4,6 +4,7 @@ import { BrandShield } from "@/components/shared/brand-shield";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Bookmark,
   LayoutDashboard,
   ShoppingBag,
   MessageSquare,
@@ -35,6 +36,7 @@ export const DASHBOARD_MANAGE_NAV: DashboardNavItem[] = [
     label: "My posts",
     alsoActiveFor: ["/dashboard/businesses", "/dashboard/tourism-events"],
   },
+  { href: "/bookmarks", icon: Bookmark, label: "Bookmarks" },
   { href: "/dashboard/slots", icon: Layers, label: "My slots" },
   { href: "/dashboard/leads", icon: MessageSquare, label: "Enquiries" },
   { href: "/dashboard/metrics", icon: BarChart3, label: "Performance" },
