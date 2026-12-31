@@ -23,11 +23,13 @@ begin
   if internal.posting_route_related(new.gathered_by,new.approved_by) then
     raise exception 'another staff member must do this' using errcode='42501',detail='posting_route_staff_not_allowed'; end if;
   if not exists(select 1 from auth.mfa_factors f where f.user_id=new.owner_id and f.factor_type='totp' and f.status='verified') then
-    raise exception 'the owner must set up an authenticator app first' using errcode='PT409',detail='posting_route_second_step'; end if;
+    raise exception 'the account has no second sign-in step yet' using errcode='PT409',detail='posting_route_second_step'; end if;
   if internal.public_email_domain(split_part(new.sign_in_email,'@',2)) then
     raise exception 'a company email address is required' using errcode='PT409',detail='posting_route_company_email'; end if;
   perform internal.record_posting_route_id_holds(new.owner_id);
-  if exists(select 1 from private.posting_route_id_holds h where h.owner_id=new.owner_id and h.cleared_at is null)
+  -- A banned, suspended or closed account gets none: its ban recorded no blocks.
+  if not exists(select 1 from private.current_account_access a where a.id=new.owner_id)
+    or exists(select 1 from private.posting_route_id_holds h where h.owner_id=new.owner_id and h.cleared_at is null)
     or internal.phone_number_banned_for(new.owner_id,new.phone)
     or internal.posting_route_blocked('registration_number',new.registration_number)
     or internal.posting_route_blocked('email_domain',split_part(new.sign_in_email,'@',2)) then

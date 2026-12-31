@@ -38,8 +38,8 @@ with functions(signature,reviewed,applied,definer,member,volatility) as (values
       ('internal.posting_route_held(uuid)',null::text,'e98df664905322e16ddd10df2020f5b4',false,'','s'),
       ('internal.propose_posting_route_block_release(uuid,text)',null::text,'e7ee8448d197f21d64ec02a21b164661',false,'','v'),
       ('internal.review_posting_route_block_release(uuid,timestamp with time zone,boolean)',null::text,'d115ef24b52f420a86348c7bf45db8db',false,'','v'),
-      ('internal.posting_route_permission_guard()',null::text,'0b73c068056930460171612da4539c99',false,'','v'),
-      ('internal.posting_route_identity_guard()',null::text,'e7c9dcde95cba7cab41e7cbb469e4929',false,'','v'),
+      ('internal.posting_route_permission_guard()',null::text,'177d61f5321a8e2c6a4f34fde691b1f9',false,'','v'),
+      ('internal.posting_route_identity_guard()',null::text,'a3f82b8913dc7d695ed67eac1476b09b',false,'','v'),
       ('internal.posting_route_fact_guard()',null::text,'1a2f4306723bf8ef19216525a014f909',false,'','v'),
       ('internal.posting_route_id_refused()',null::text,'f663fb83290f458d4d5361cf9ff8f6a2',false,'','v'),
       ('internal.posting_route_ban_effect()',null::text,'91e5a44a53649d858e2b2aee383dd2ec',false,'','v')

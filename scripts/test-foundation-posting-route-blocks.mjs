@@ -587,6 +587,17 @@ await runTwoAdminUpdateCheck(
         assert.equal(blocks(plain), "");
       }
     );
+    await check("a banned or suspended account gets no approval and no confirmed person", () => {
+      for (const kind of ["ban", "suspension"]) {
+        const person = ready("already-stopped");
+        const id = ban(person, kind);
+        fails(approvalSql(person), "PT409", NOT_CLEAR);
+        json(liftSql(id));
+        person.permission = q(approvalSql(person));
+        ban(person, kind);
+        fails(identitySql(person, fingerprintOf(person.id)), "PT409", NOT_CLEAR);
+      }
+    });
     await check("a number another person proves now stays free", () => {
       const person = shop("reused");
       const holder = withoutId("blocks-holder");

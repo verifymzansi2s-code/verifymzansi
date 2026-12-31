@@ -15,8 +15,8 @@
 -- 16 new internal functions, without any grant, and 7 triggers:
 -- 5. An approval needs two staff members with the right capability, a current
 --    accepted ID review each and nothing that links them to the account, to its
---    partner or to one another; an owner with an authenticator app; and no
---    refused ID check, ban or block. An ended approval stays ended.
+--    partner or to one another; an owner in good standing with an authenticator
+--    app; and no refused ID check, ban or block. An ended approval stays ended.
 -- 6. A ban of an account with an approval records its blocks; lifting the ban
 --    lifts them. Two staff members can release one block.
 -- 7. The same person is never accepted twice, by an ID review and an approval,
@@ -111,8 +111,8 @@ begin
       ('internal.posting_route_held(uuid)',null::text,'e98df664905322e16ddd10df2020f5b4',false,'','s'),
       ('internal.propose_posting_route_block_release(uuid,text)',null::text,'e7ee8448d197f21d64ec02a21b164661',false,'','v'),
       ('internal.review_posting_route_block_release(uuid,timestamp with time zone,boolean)',null::text,'d115ef24b52f420a86348c7bf45db8db',false,'','v'),
-      ('internal.posting_route_permission_guard()',null::text,'0b73c068056930460171612da4539c99',false,'','v'),
-      ('internal.posting_route_identity_guard()',null::text,'e7c9dcde95cba7cab41e7cbb469e4929',false,'','v'),
+      ('internal.posting_route_permission_guard()',null::text,'177d61f5321a8e2c6a4f34fde691b1f9',false,'','v'),
+      ('internal.posting_route_identity_guard()',null::text,'a3f82b8913dc7d695ed67eac1476b09b',false,'','v'),
       ('internal.posting_route_fact_guard()',null::text,'1a2f4306723bf8ef19216525a014f909',false,'','v'),
       ('internal.posting_route_id_refused()',null::text,'f663fb83290f458d4d5361cf9ff8f6a2',false,'','v'),
       ('internal.posting_route_ban_effect()',null::text,'91e5a44a53649d858e2b2aee383dd2ec',false,'','v')
@@ -498,11 +498,13 @@ begin
   if internal.posting_route_related(new.gathered_by,new.approved_by) then
     raise exception 'another staff member must do this' using errcode='42501',detail='posting_route_staff_not_allowed'; end if;
   if not exists(select 1 from auth.mfa_factors f where f.user_id=new.owner_id and f.factor_type='totp' and f.status='verified') then
-    raise exception 'the owner must set up an authenticator app first' using errcode='PT409',detail='posting_route_second_step'; end if;
+    raise exception 'the account has no second sign-in step yet' using errcode='PT409',detail='posting_route_second_step'; end if;
   if internal.public_email_domain(split_part(new.sign_in_email,'@',2)) then
     raise exception 'a company email address is required' using errcode='PT409',detail='posting_route_company_email'; end if;
   perform internal.record_posting_route_id_holds(new.owner_id);
-  if exists(select 1 from private.posting_route_id_holds h where h.owner_id=new.owner_id and h.cleared_at is null)
+  -- A banned, suspended or closed account gets none: its ban recorded no blocks.
+  if not exists(select 1 from private.current_account_access a where a.id=new.owner_id)
+    or exists(select 1 from private.posting_route_id_holds h where h.owner_id=new.owner_id and h.cleared_at is null)
     or internal.phone_number_banned_for(new.owner_id,new.phone)
     or internal.posting_route_blocked('registration_number',new.registration_number)
     or internal.posting_route_blocked('email_domain',split_part(new.sign_in_email,'@',2)) then
@@ -523,6 +525,11 @@ begin
   if not exists(select 1 from private.posting_route_permissions r where r.id=new.permission_id and r.owner_id=new.owner_id
       and r.route='shop_visit' and r.ended_at is null) then
     raise exception 'an open shop approval of this account is required' using errcode='23514'; end if;
+  -- After a ban nothing is confirmed any more: the ban could not block it. Bans
+  -- are approved under this same lock.
+  perform internal.lock_evidence_subject(new.owner_id);
+  if not exists(select 1 from private.current_account_access a where a.id=new.owner_id) then
+    raise exception 'this approval cannot be given' using errcode='PT409',detail='posting_route_not_clear'; end if;
   -- The lock of both ID acceptances, so the same person is never accepted twice.
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(new.identity_hmac,2701));
   if internal.posting_route_identity_clash(new.owner_id,new.identity_hmac) is not null

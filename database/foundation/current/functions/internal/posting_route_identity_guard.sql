@@ -11,6 +11,11 @@ begin
   if not exists(select 1 from private.posting_route_permissions r where r.id=new.permission_id and r.owner_id=new.owner_id
       and r.route='shop_visit' and r.ended_at is null) then
     raise exception 'an open shop approval of this account is required' using errcode='23514'; end if;
+  -- After a ban nothing is confirmed any more: the ban could not block it. Bans
+  -- are approved under this same lock.
+  perform internal.lock_evidence_subject(new.owner_id);
+  if not exists(select 1 from private.current_account_access a where a.id=new.owner_id) then
+    raise exception 'this approval cannot be given' using errcode='PT409',detail='posting_route_not_clear'; end if;
   -- The lock of both ID acceptances, so the same person is never accepted twice.
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(new.identity_hmac,2701));
   if internal.posting_route_identity_clash(new.owner_id,new.identity_hmac) is not null
