@@ -3,9 +3,11 @@ import {
   canonicalCacheOrigin,
   defaultWorkerCache,
   syncWorkerWaitUntil,
+  type DeletableEdgeCacheStore,
   type EdgeCacheStore,
   type EdgeWaitUntilFn,
 } from "../cache/worker-edge-cache";
+import { isFreshEnough, noteDataReadAt } from "../cache/public-data-age";
 
 /**
  * Short-TTL Cloudflare edge data-tier cache (`caches.default`) for strictly
@@ -25,6 +27,8 @@ import {
  * - `null` responses from single-entity existence lookups (`get_public_post`,
  *   `get_public_organisation`) are never cached so newly published records
  *   appear immediately.
+ * - Each entry keeps the time it was read, and the caches above count their own
+ *   limits from it (public-data-age.ts).
  * - Outside Cloudflare Workers (Node, Vitest, local dev), passes straight
  *   through to `innerFetch` with zero overhead.
  */
@@ -59,6 +63,8 @@ const SKIP_NULL_RESULT_RPCS: ReadonlySet<string> = new Set([
 ]);
 
 const RPC_PATH_PATTERN = /^\/rest\/v1\/rpc\/([a-z][a-z0-9_]{0,62})$/;
+/** When the entry was read from the database (milliseconds). */
+const READ_AT_HEADER = "x-data-read-at";
 const MAX_CACHEABLE_REQUEST_BODY_BYTES = 8 * 1024;
 const MAX_CACHEABLE_RESPONSE_BYTES = 512 * 1024;
 
@@ -159,7 +165,7 @@ async function buildCacheKey(
 
   return {
     key: new Request(
-      `${canonicalCacheOrigin()}/__internal/public-rpc-cache/v1/${rpcName}/${fingerprint}`,
+      `${canonicalCacheOrigin()}/__internal/public-rpc-cache/v2/${rpcName}/${fingerprint}`,
       {
         method: "GET",
       }
@@ -182,11 +188,16 @@ export function createCachedPublicRpcFetch(
 
     try {
       const hit = await cache.match(spec.key);
-      if (hit) return hit;
+      const hitReadAt = Number(hit?.headers.get(READ_AT_HEADER) ?? Number.NaN);
+      if (hit && isFreshEnough(hitReadAt, spec.ttl * 1000)) {
+        noteDataReadAt(hitReadAt);
+        return hit;
+      }
     } catch {
       // Cache lookup failures must never break a live read.
     }
 
+    const readAt = Date.now();
     const response = await innerFetch(input, init);
     if (response.status !== 200) return response;
 
@@ -212,6 +223,7 @@ export function createCachedPublicRpcFetch(
       headers: {
         "Content-Type": contentType,
         "Cache-Control": `public, max-age=${spec.ttl}`,
+        [READ_AT_HEADER]: String(readAt),
       },
     });
 
@@ -223,5 +235,24 @@ export function createCachedPublicRpcFetch(
     else await putPromise;
 
     return response;
+  };
+}
+
+/**
+ * A fetch that reads nothing: it removes the cached answer the same request
+ * would have been given, then answers 503. Running the usual readers with it
+ * clears exactly the entries they use, without repeating how they build them.
+ */
+export function createPublicRpcEvictionFetch(
+  options: { cache?: DeletableEdgeCacheStore | null } = {}
+): typeof fetch {
+  return async (input: RequestInfo | URL, init?: RequestInit) => {
+    const cache =
+      options.cache !== undefined
+        ? options.cache
+        : (defaultWorkerCache() as DeletableEdgeCacheStore | null);
+    const spec = cache?.delete ? await buildCacheKey(input, init) : null;
+    if (spec) await cache!.delete!(spec.key).catch(() => false);
+    return Response.json({ message: "cache entry cleared" }, { status: 503 });
   };
 }

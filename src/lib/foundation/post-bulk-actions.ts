@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { handleFoundationOwnerRoute } from "@/lib/foundation/owner-route";
 import { createLogger } from "../utils/logger";
+import { forgetPublicPosts } from "./forget-public-post";
 
 const log = createLogger("OwnerPostBulkActions");
 
@@ -103,6 +104,7 @@ export function handlePostBulkAction(request: NextRequest) {
       );
       if (result.error) throw result.error;
       const answer = resultSchema.parse(result.data);
+      await forgetPublicPosts(answer.results.filter((r) => r.ok).map((r) => r.id));
       return {
         action: answer.action,
         results: answer.results.map((r) =>

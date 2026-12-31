@@ -20,23 +20,27 @@ export async function GET(request: NextRequest) {
   const limited = openFeedRequest(request, "feed:direct", 30);
   if (limited) return limited;
 
-  return withPublicApiEdgeCache(request, async () => {
-    try {
-      const sequence = await foundationDirectSequence(ref);
-      if (!sequence) return feedError(404, "Post not found");
-      return NextResponse.json(
-        {
-          v: 1,
-          refs: sequence.refs.map(encodeRef),
-          terminal: sequence.exhausted ? "exhausted" : "source_limit",
-        },
-        { headers: PUBLIC_FEED_CACHE }
-      );
-    } catch (error) {
-      log.error("Direct sequence failed", {
-        error: error instanceof Error ? error.message : "unknown",
-      });
-      return feedError(500, "Could not load recommendations");
-    }
-  });
+  return withPublicApiEdgeCache(
+    request,
+    async () => {
+      try {
+        const sequence = await foundationDirectSequence(ref);
+        if (!sequence) return feedError(404, "Post not found");
+        return NextResponse.json(
+          {
+            v: 1,
+            refs: sequence.refs.map(encodeRef),
+            terminal: sequence.exhausted ? "exhausted" : "source_limit",
+          },
+          { headers: PUBLIC_FEED_CACHE }
+        );
+      } catch (error) {
+        log.error("Direct sequence failed", {
+          error: error instanceof Error ? error.message : "unknown",
+        });
+        return feedError(500, "Could not load recommendations");
+      }
+    },
+    { params: ["ref"] }
+  );
 }

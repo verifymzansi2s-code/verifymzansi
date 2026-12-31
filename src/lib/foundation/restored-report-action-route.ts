@@ -10,10 +10,27 @@ import {
   FoundationStaffCommandError,
 } from "./staff-command";
 import { createLogger } from "../utils/logger";
+import { forgetPublicPost } from "./forget-public-post";
+import type { FoundationAuthenticatedApi } from "./authenticated-api";
 const log = createLogger("NativeReportAction");
 const inputSchema = adminFlaggingActionSchema
   .safeExtend({ foundation: nativeReportReviewSchema })
   .strict();
+const reviewedPost = z.object({ post: z.object({ id: z.uuid() }).nullish() });
+/** The post a claimed report is about, read before hiding it (the hide answer
+ * does not name it, and a closed report can no longer be read). Only used to
+ * clear cached copies: any failure gives null and never stops the action. */
+async function reportedPostId(
+  api: FoundationAuthenticatedApi,
+  claim: { p_report_id: string; p_claim_generation: string; p_claim_nonce: string }
+) {
+  try {
+    const { data, error } = await api.rpc("staff_review_report", claim, { get: false });
+    return error ? null : (reviewedPost.parse(data).post?.id ?? null);
+  } catch {
+    return null;
+  }
+}
 export function handleRestoredReportAction(request: NextRequest) {
   return handleFoundationOwnerRoute({
     request,
@@ -37,6 +54,14 @@ export function handleRestoredReportAction(request: NextRequest) {
           422,
           "Reload the report and inspect the current content before hiding it."
         );
+      const hiddenPost =
+        input.action === "hide"
+          ? await reportedPostId(api, {
+              p_report_id: input.reportId,
+              p_claim_generation: scope.claimGeneration,
+              p_claim_nonce: scope.claimNonce,
+            })
+          : null;
       const result = await settleStaffCommand(
         api.rpc(
           "execute_frontend_report_action_v2",
@@ -80,6 +105,7 @@ export function handleRestoredReportAction(request: NextRequest) {
           503,
           "The restriction proposal could not be confirmed. Reload reports."
         );
+      if (hiddenPost) await forgetPublicPost(hiddenPost);
       const messages = {
         dismissed: "Report dismissed.",
         applied: "Action applied.",

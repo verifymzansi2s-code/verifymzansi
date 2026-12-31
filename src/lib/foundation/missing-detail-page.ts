@@ -6,6 +6,7 @@ import {
   invalidatePublicEdgeDataCache,
   withPublicEdgeDataCache,
 } from "@/lib/cache/public-ssr-data-cache";
+import { perServerCopy, withDataAge } from "@/lib/cache/public-data-age";
 import { foundationServerPublicApi } from "./server-public";
 
 /**
@@ -17,11 +18,12 @@ import { foundationServerPublicApi } from "./server-public";
  *   (no public post of that page's kinds, no listed organisation). The page
  *   still makes its own, finer check.
  * - false when a read fails or is slow: the page renders as before.
- * - answers that a post or organisation exists are kept for a minute per
- *   server instance, so a busy post costs one extra read a minute, not one per
- *   view. A post that goes offline within that minute shows the page's "not
- *   available" design with 200 until the answer expires, as before. Missing
- *   answers are not kept: a new post is found at once.
+ * - answers that a post or organisation exists are kept for a minute, counted
+ *   from the database read, so a busy post costs one extra read a minute, not
+ *   one per view. A post that leaves the site through this server is forgotten
+ *   at once (forget-public-post.ts); elsewhere its page shows the "not
+ *   available" design with 200 until the answer expires. Missing answers are
+ *   not kept: a new post is found at once.
  */
 export interface MissingDetailPageReads {
   postKind(id: string): Promise<"listing" | "business" | "event" | null>;
@@ -39,7 +41,10 @@ const POST_PAGE_KINDS: Record<"listing" | "business" | "tourism", readonly strin
   tourism: ["business", "event"],
 };
 
-const remembered = new Map<string, { value: string; until: number }>();
+const remembered = perServerCopy(
+  "detail-pages",
+  () => new Map<string, { value: string; until: number }>()
+);
 
 const defaultReads: MissingDetailPageReads = {
   async postKind(id) {
@@ -98,14 +103,17 @@ export async function isMissingDetailPage(
     if (page.area === "organisation") {
       const key = `organisation:${page.slug}`;
       if (recall(key, now())) return false;
-      const listed = useEdgeCache
-        ? await withPublicEdgeDataCache(
-            `detail-exists:${key}`,
-            () => withinTimeout(() => reads.organisationListed(page.slug)),
-            { ttlSeconds: 60, shouldCache: (v) => v === true }
+      const startedAt = now();
+      const read = () => withinTimeout(() => reads.organisationListed(page.slug));
+      const { value: listed, readAt } = useEdgeCache
+        ? await withDataAge(ANSWER_TTL_MS, () =>
+            withPublicEdgeDataCache(`detail-exists:${key}`, read, {
+              ttlSeconds: 60,
+              shouldCache: (v) => v === true,
+            })
           )
-        : await withinTimeout(() => reads.organisationListed(page.slug));
-      if (listed) remember(key, "listed", now());
+        : { value: await read(), readAt: startedAt };
+      if (listed) remember(key, "listed", readAt);
       return !listed;
     }
 
@@ -113,15 +121,19 @@ export async function isMissingDetailPage(
     const key = `post:${idLower}`;
     let kind = recall(key, now());
     if (kind === null) {
-      kind = useEdgeCache
-        ? await withPublicEdgeDataCache(
-            `detail-exists:${key}`,
-            () => withinTimeout(() => reads.postKind(page.id)),
-            { ttlSeconds: 60, shouldCache: (v) => v !== null }
+      const startedAt = now();
+      const read = () => withinTimeout(() => reads.postKind(page.id));
+      const answer = useEdgeCache
+        ? await withDataAge(ANSWER_TTL_MS, () =>
+            withPublicEdgeDataCache(`detail-exists:${key}`, read, {
+              ttlSeconds: 60,
+              shouldCache: (v) => v !== null,
+            })
           )
-        : await withinTimeout(() => reads.postKind(page.id));
+        : { value: await read(), readAt: startedAt };
+      kind = answer.value;
       if (kind === null) return true;
-      remember(key, kind, now());
+      remember(key, kind, answer.readAt);
     }
     return !POST_PAGE_KINDS[page.area].includes(kind);
   } catch {
@@ -129,20 +141,25 @@ export async function isMissingDetailPage(
   }
 }
 
-/** A post this server instance just deleted: forget that it existed, so its
- * address answers 404 at once here rather than after the minute. */
-export function forgetDetailPagePost(id: string) {
+/** Forgets that a post exists, so its address answers 404 at once here rather
+ * than after the minute. Use forgetPublicPost, which clears every layer. */
+export async function forgetDetailPagePost(id: string) {
   const idLower = id.toLowerCase();
+  await Promise.all(
+    [
+      `detail-exists:post:${idLower}`,
+      `public-detail:totals|${idLower}`,
+      `public-detail:plain|${idLower}`,
+      `public-seen:${idLower}`,
+      `public-stickers:plain|${idLower}`,
+      `public-stickers:expiry|${idLower}`,
+      `public-storefront:${idLower}`,
+      `public-storefront-seller:${idLower}`,
+      `public-affiliations:${idLower}`,
+    ].map((key) => invalidatePublicEdgeDataCache(key))
+  );
+  // Last, so a visit meanwhile cannot refill it from an entry not yet cleared.
   remembered.delete(`post:${idLower}`);
-  invalidatePublicEdgeDataCache(`detail-exists:post:${idLower}`);
-  invalidatePublicEdgeDataCache(`public-detail:totals|${idLower}`);
-  invalidatePublicEdgeDataCache(`public-detail:plain|${idLower}`);
-  invalidatePublicEdgeDataCache(`public-seen:${idLower}`);
-  invalidatePublicEdgeDataCache(`public-stickers:plain|${idLower}`);
-  invalidatePublicEdgeDataCache(`public-stickers:expiry|${idLower}`);
-  invalidatePublicEdgeDataCache(`public-storefront:${idLower}`);
-  invalidatePublicEdgeDataCache(`public-storefront-seller:${idLower}`);
-  invalidatePublicEdgeDataCache(`public-affiliations:${idLower}`);
 }
 
 /** Tests only: forget remembered answers. */

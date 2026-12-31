@@ -6,6 +6,8 @@ import { createFoundationRouteContext } from "./request-route";
 import { checkRateLimit } from "../utils/rate-limit";
 vi.mock("./request-route", () => ({ createFoundationRouteContext: vi.fn() }));
 vi.mock("./runtime-connection", () => ({ readFoundationRuntimeConnection: () => ({}) }));
+const forgetPublicPost = vi.hoisted(() => vi.fn());
+vi.mock("./forget-public-post", () => ({ forgetPublicPost }));
 vi.mock("../utils/rate-limit", () => ({
   checkRateLimit: vi.fn(),
   getClientRateLimitIdentity: () => ({ key: "fixture" }),
@@ -56,6 +58,7 @@ it("sends the represented revision and exact live lease to the native decision o
   const response = await handleRestoredModerationDecision(request(body()), false);
   expect(response.status).toBe(200);
   expect(await response.json()).toMatchObject({ success: true, id, status: "live" });
+  expect(forgetPublicPost).toHaveBeenCalledExactlyOnceWith(id);
   expect(rpc).toHaveBeenNthCalledWith(
     2,
     "moderate_post",
@@ -85,6 +88,8 @@ it("accepts the real merged acknowledgement for a live edit without inventing a 
   );
   expect(response.status).toBe(200);
   expect(await response.json()).toMatchObject({ status: "merged", post_revision: 14 });
+  // The live post changed, not the edit that was merged into it.
+  expect(forgetPublicPost).toHaveBeenCalledExactlyOnceWith(original);
 });
 it("refuses a changed revision, program or original/edit identity before mutation", async () => {
   for (const input of [

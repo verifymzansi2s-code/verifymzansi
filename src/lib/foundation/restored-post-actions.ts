@@ -6,7 +6,7 @@ import { createLogger } from "../utils/logger";
 import { hasDatabaseReason } from "./error-reasons";
 import { videoLengthRefusalMessage } from "./video-length-refusal";
 import { foundationArea, foundationKind, restoredAreaSchema } from "./areas";
-import { forgetDetailPagePost } from "./missing-detail-page";
+import { forgetPublicPost } from "./forget-public-post";
 const log = createLogger("OwnerPostActions");
 const common = {
   operationId: z.uuid(),
@@ -146,7 +146,8 @@ export function handleRestoredPostAction(
         })
         .parse(result.data);
       if (ack.id !== id.toLowerCase()) throw new Error("Post action changed");
-      if (ack.status === "deleted") forgetDetailPagePost(ack.id);
+      // Deleted, paused, sold or back in review: it leaves its public page now.
+      await forgetPublicPost(ack.id);
       return ack;
     },
   });

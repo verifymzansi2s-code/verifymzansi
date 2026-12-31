@@ -1,4 +1,7 @@
 export type EdgeCacheStore = Pick<Cache, "match" | "put">;
+export type DeletableEdgeCacheStore = EdgeCacheStore & {
+  delete?: (request: RequestInfo | URL) => Promise<boolean>;
+};
 export type EdgeWaitUntilFn = (promise: Promise<unknown>) => void;
 
 export function defaultWorkerCache(): EdgeCacheStore | null {

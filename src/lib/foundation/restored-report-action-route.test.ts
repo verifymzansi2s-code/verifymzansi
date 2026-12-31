@@ -6,6 +6,8 @@ import { createFoundationRouteContext } from "./request-route";
 import { checkRateLimit } from "../utils/rate-limit";
 vi.mock("./request-route", () => ({ createFoundationRouteContext: vi.fn() }));
 vi.mock("./runtime-connection", () => ({ readFoundationRuntimeConnection: () => ({}) }));
+const forgetPublicPost = vi.hoisted(() => vi.fn());
+vi.mock("./forget-public-post", () => ({ forgetPublicPost }));
 vi.mock("../utils/rate-limit", () => ({
   checkRateLimit: vi.fn(),
   getClientRateLimitIdentity: () => ({ key: "fixture" }),
@@ -119,6 +121,8 @@ it("requires and forwards the represented content revision before hiding", async
     422
   );
   expect(rpc).not.toHaveBeenCalled();
+  const postId = "44444444-4444-4444-8444-444444444444";
+  rpc.mockResolvedValueOnce({ data: { id: reportId, post: { id: postId } }, error: null });
   rpc.mockResolvedValueOnce({
     data: { report_id: reportId, action: "hide", status: "applied" },
     error: null,
@@ -131,7 +135,15 @@ it("requires and forwards the represented content revision before hiding", async
     })
   );
   expect(response.status).toBe(200);
-  expect(rpc).toHaveBeenCalledExactlyOnceWith(
+  expect(rpc).toHaveBeenCalledTimes(2);
+  expect(rpc).toHaveBeenNthCalledWith(
+    1,
+    "staff_review_report",
+    { p_report_id: reportId, p_claim_generation: "3", p_claim_nonce: nonce },
+    { get: false }
+  );
+  expect(rpc).toHaveBeenNthCalledWith(
+    2,
     "execute_frontend_report_action_v2",
     expect.objectContaining({
       p_action: "hide",
@@ -141,6 +153,35 @@ it("requires and forwards the represented content revision before hiding", async
     }),
     { get: false }
   );
+});
+it("clears the hidden post's cached copies, and hides even when its id cannot be read", async () => {
+  const postId = "44444444-4444-4444-8444-444444444444";
+  const hide = () =>
+    handleRestoredReportAction(
+      request({
+        ...body(),
+        action: "hide",
+        foundation: { ...body().foundation, expectedPostRevision: 9 },
+      })
+    );
+  const applied = { data: { report_id: reportId, action: "hide", status: "applied" }, error: null };
+  rpc
+    .mockResolvedValueOnce({ data: { id: reportId, post: { id: postId } }, error: null })
+    .mockResolvedValueOnce(applied);
+  expect((await hide()).status).toBe(200);
+  expect(forgetPublicPost).toHaveBeenCalledExactlyOnceWith(postId);
+
+  forgetPublicPost.mockClear();
+  rpc.mockRejectedValueOnce(new Error("reply lost")).mockResolvedValueOnce(applied);
+  expect((await hide()).status).toBe(200);
+  expect(forgetPublicPost).not.toHaveBeenCalled();
+
+  // A refused hide leaves the post, and its copies, as they were.
+  rpc
+    .mockResolvedValueOnce({ data: { id: reportId, post: { id: postId } }, error: null })
+    .mockResolvedValueOnce({ data: null, error: { code: "PT409" } });
+  expect((await hide()).status).toBe(409);
+  expect(forgetPublicPost).not.toHaveBeenCalled();
 });
 it("passes the suspension term and accepts only a decision-bound proposal", async () => {
   const input = { ...body(), action: "suspend", durationDays: 3 };

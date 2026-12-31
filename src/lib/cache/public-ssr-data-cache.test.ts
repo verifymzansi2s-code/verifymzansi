@@ -141,9 +141,13 @@ describe("withPublicEdgeDataCache", () => {
 
   it("ignores expired entries even if the underlying cache retained them past TTL", async () => {
     const cache = memoryCache();
-    const expiredBody = JSON.stringify({ v: 1, exp: Date.now() - 1000, data: { stale: true } });
+    const expiredBody = JSON.stringify({
+      v: 2,
+      readAt: Date.now() - 31_000,
+      data: { stale: true },
+    });
     await cache.put(
-      new Request("https://verifymzansi.com/__internal/public-ssr-cache/v1/stale-key"),
+      new Request("https://verifymzansi.com/__internal/public-ssr-cache/v2/stale-key"),
       new Response(expiredBody, {
         status: 200,
         headers: { "Content-Type": "application/json" },

@@ -21,6 +21,7 @@ import { normalizeProvinceName, resolveCityName } from "@/lib/constants/sa-provi
 import { resolveIpGeolocation } from "@/lib/services/ip-geolocation";
 import type { CarouselItem } from "@/components/showrooms/showroom-card-carousel";
 import { withPublicEdgeDataCache } from "@/lib/cache/public-ssr-data-cache";
+import { isFreshEnough, noteDataReadAt, withDataAge } from "@/lib/cache/public-data-age";
 import { createLogger } from "@/lib/utils/logger";
 
 const log = createLogger("ShowroomFeed");
@@ -37,10 +38,10 @@ const SHOWROOM_LIMITS: Record<ShowroomSurface, number> = {
 
 /** Each server copy remembers a showroom order with its card presentations
  * (or that reading it failed) for a minute per showroom and area, so the
- * database sees at most one fair-order read per showroom and area a minute.
- * So a logo or chosen frame the owner removes can still show for up to about
- * 66 s (a minute's memory of an answer that can take up to FAIR_READ_MS to
- * come); accepted for a showroom. */
+ * database sees about one fair-order read per showroom and area a minute. The
+ * minute counts from the database read through every cache
+ * (public-data-age.ts), so a logo or chosen frame the owner removes can still
+ * show for up to a minute; accepted for a showroom. */
 const CACHE_MS = 60_000;
 /** Longest waits for the fair order and then for the newest posts. A database
  * that does not answer leaves the page's loading cards up for at most both
@@ -158,36 +159,40 @@ async function fairCards(
   area: Area,
   key: string
 ): Promise<CachedShowroomCard[] | null> {
-  const now = Date.now();
   const kept = orders.get(key);
-  if (kept && now - kept.at < CACHE_MS) return kept.cards;
+  if (kept && isFreshEnough(kept.at, CACHE_MS)) {
+    noteDataReadAt(kept.at);
+    return kept.cards;
+  }
   const request = { showroom: surface, ...area };
-  const cards = await withPublicEdgeDataCache<CachedShowroomCard[] | null>(
-    `showroom:${key}`,
-    async () => {
-      try {
-        const api = foundationServerPublicApi({ timeoutMs: FAIR_READ_MS });
+  const { value: cards, readAt } = await withDataAge(CACHE_MS, () =>
+    withPublicEdgeDataCache<CachedShowroomCard[] | null>(
+      `showroom:${key}`,
+      async () => {
         try {
-          return await loadFoundationPresentedShowroom(api, request);
+          const api = foundationServerPublicApi({ timeoutMs: FAIR_READ_MS });
+          try {
+            return await loadFoundationPresentedShowroom(api, request);
+          } catch (error) {
+            if (error instanceof FoundationPostsUnavailableError) throw error;
+            log.warn("Fair showroom cards refused their presentations; showing them without", {
+              surface,
+              error: error instanceof Error ? error.message : "Unknown error",
+            });
+            return await loadFoundationShowroom(api, request);
+          }
         } catch (error) {
-          if (error instanceof FoundationPostsUnavailableError) throw error;
-          log.warn("Fair showroom cards refused their presentations; showing them without", {
+          log.warn("Fair showroom unavailable; showing the newest posts for a minute", {
             surface,
             error: error instanceof Error ? error.message : "Unknown error",
           });
-          return await loadFoundationShowroom(api, request);
+          return null;
         }
-      } catch (error) {
-        log.warn("Fair showroom unavailable; showing the newest posts for a minute", {
-          surface,
-          error: error instanceof Error ? error.message : "Unknown error",
-        });
-        return null;
-      }
-    },
-    { ttlSeconds: 60, shouldCache: (value) => value !== null }
+      },
+      { ttlSeconds: 60, shouldCache: (value) => value !== null }
+    )
   );
-  remember(orders, key, { at: now, cards }, CACHE_ENTRIES);
+  remember(orders, key, { at: readAt, cards }, CACHE_ENTRIES);
   return cards;
 }
 

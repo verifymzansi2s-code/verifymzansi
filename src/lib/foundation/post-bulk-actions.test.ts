@@ -1,7 +1,19 @@
 /** @vitest-environment node */
-import { describe, expect, it } from "vitest";
-import { postBulkActionInput, postBulkRefusal } from "./post-bulk-actions";
+import { NextRequest, type NextResponse } from "next/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { handlePostBulkAction, postBulkActionInput, postBulkRefusal } from "./post-bulk-actions";
+import { createFoundationRouteContext } from "./request-route";
 import { importRowPayload, postImportInput, postImportRefusal } from "./post-imports";
+
+const forgetPublicPosts = vi.hoisted(() => vi.fn());
+vi.mock("./forget-public-post", () => ({ forgetPublicPosts }));
+vi.mock("./request-route", () => ({ createFoundationRouteContext: vi.fn() }));
+vi.mock("./runtime-connection", () => ({ readFoundationRuntimeConnection: () => ({}) }));
+vi.mock("../utils/rate-limit", () => ({
+  checkRateLimit: async () => ({ limited: false }),
+  getClientRateLimitIdentity: () => ({ key: "fixture" }),
+}));
+afterEach(() => vi.unstubAllEnvs());
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
@@ -26,6 +38,43 @@ describe("bulk post actions (plan B4)", () => {
         ],
       }).success
     ).toBe(false);
+  });
+  it("clears the cached copies of the posts it changed, and only those", async () => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://verifymzansi.com");
+    const rpc = vi.fn(async () => ({
+      data: {
+        action: "pause",
+        results: [
+          { id: id(1), ok: true, result: { status: "paused" } },
+          { id: id(2), ok: false, code: "PT409", reason: null },
+        ],
+      },
+      error: null,
+    }));
+    vi.mocked(createFoundationRouteContext).mockReturnValue({
+      authenticate: async () => ({ rpc }),
+      authenticateCaller: async () => ({ api: { rpc }, accountId: id(9) }),
+      respond: (r: NextResponse) => r,
+    } as unknown as ReturnType<typeof createFoundationRouteContext>);
+    const csrf = "c".repeat(64);
+    const response = await handlePostBulkAction(
+      new NextRequest("https://verifymzansi.com/api/content/bulk", {
+        method: "POST",
+        headers: {
+          origin: "https://verifymzansi.com",
+          "content-type": "application/json",
+          cookie: `vm_csrf=${csrf}`,
+          "x-csrf-token": csrf,
+        },
+        body: JSON.stringify({
+          operationId: id(999),
+          action: "pause",
+          posts: [1, 2].map((n) => ({ id: id(n), expectedRevision: 1 })),
+        }),
+      })
+    );
+    expect(response.status).toBe(200);
+    expect(forgetPublicPosts).toHaveBeenCalledExactlyOnceWith([id(1)]);
   });
   it("says why one post was not changed", () => {
     expect(postBulkRefusal("PT423", null)).toMatch(/team reviews/);

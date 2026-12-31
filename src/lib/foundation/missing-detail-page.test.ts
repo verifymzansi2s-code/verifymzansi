@@ -124,7 +124,7 @@ describe("isMissingDetailPage", () => {
     const postKind = vi.fn(async () => "listing" as const);
     const page = { area: "listing" as const, id: POST.toUpperCase() };
     expect(await isMissingDetailPage(page, reads({ postKind }))).toBe(false);
-    forgetDetailPagePost(POST);
+    await forgetDetailPagePost(POST);
     // Read again (not the remembered "exists"): the post is gone now.
     expect(await isMissingDetailPage(page, reads())).toBe(true);
   });
