@@ -26,6 +26,12 @@ import type {
   PromotionDetailRecord,
 } from "@/components/listings/promotion-detail-content";
 import { withPublicEdgeDataCache } from "../cache/public-ssr-data-cache";
+import {
+  isFreshEnough,
+  noteDataReadAt,
+  perServerCopy,
+  withDataAge,
+} from "../cache/public-data-age";
 import { createLogger } from "../utils/logger";
 import { isPlaywrightTestMode } from "../supabase/playwright-mode";
 import { readFoundationProgrammeShowcases } from "./organisation-sponsorships";
@@ -34,6 +40,17 @@ import {
   readFoundationPublicOrganisation,
 } from "./organisations";
 const log = createLogger("HomePublicPosts");
+
+/** React's per-render `cache`, for a read other caches are built on: whoever
+ * reuses its answer in the same render also learns how old the data is. */
+function cachedPublicRead<T>(read: (id: string) => Promise<T>) {
+  const once = cache((id: string) => withDataAge(Infinity, () => read(id)));
+  return async (id: string) => {
+    const { value, readAt } = await once(id);
+    noteDataReadAt(readAt);
+    return value;
+  };
+}
 
 /** Public identities only; deduplicate the home strip/section within a render
  * and bound concurrent detail reads while retaining the approved directory order. */
@@ -86,7 +103,10 @@ type HomeRows = Awaited<ReturnType<typeof readRestoredCollection>>["rows"];
 const HOME_POOL_SIZE = 48;
 /** Each server copy remembers an area's posts for a minute, as the showroom does. */
 const HOME_POOL_MS = 60_000;
-const homePools = new Map<string, { at: number; rows: HomeRows }>();
+const homePools = perServerCopy(
+  "home-pools",
+  () => new Map<string, { at: number; rows: HomeRows }>()
+);
 
 /** `count` of the rows in a random order: every row is equally likely to be
  * picked and to stand in any place (a partial Fisher-Yates shuffle). */
@@ -111,31 +131,28 @@ export async function restoredHomeCollection(
   const stable = isPlaywrightTestMode();
   const key = `${collection}|${tourism}`;
   const kept = homePools.get(key);
-  if (kept && !stable && Date.now() - kept.at < HOME_POOL_MS)
+  if (kept && !stable && isFreshEnough(kept.at, HOME_POOL_MS)) {
+    noteDataReadAt(kept.at);
     return { data: equalTurns(kept.rows, limit), error: null };
+  }
   const params = new URLSearchParams({ limit: String(stable ? limit : HOME_POOL_SIZE) });
   if (tourism) params.set("category", "tourism_hospitality");
   try {
-    const rows = stable
-      ? (
-          await readRestoredCollection(foundationServerPublicApi(), collection, params, {
-            withStickers: false,
-            withEngagement: false,
-          })
-        ).rows
-      : await withPublicEdgeDataCache(
-          `home-pool:${key}`,
-          async () =>
-            (
-              await readRestoredCollection(foundationServerPublicApi(), collection, params, {
-                withStickers: false,
-                withEngagement: false,
-              })
-            ).rows,
-          { ttlSeconds: 60, shouldCache: (items) => items.length > 0 }
-        );
-    if (stable) return { data: rows, error: null };
-    homePools.set(key, { at: Date.now(), rows });
+    const read = async () =>
+      (
+        await readRestoredCollection(foundationServerPublicApi(), collection, params, {
+          withStickers: false,
+          withEngagement: false,
+        })
+      ).rows;
+    if (stable) return { data: await read(), error: null };
+    const { value: rows, readAt } = await withDataAge(HOME_POOL_MS, () =>
+      withPublicEdgeDataCache(`home-pool:${key}`, read, {
+        ttlSeconds: 60,
+        shouldCache: (items) => items.length > 0,
+      })
+    );
+    homePools.set(key, { at: readAt, rows });
     return { data: equalTurns(rows, limit), error: null };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Posts unavailable";
@@ -158,25 +175,40 @@ type PublicDetail = NonNullable<Awaited<ReturnType<typeof readRestoredPublicDeta
  * its order 60 s). Public reads only: no visitor's session or cookie is part
  * of the read, so every visitor may be given the same answer. Only found posts
  * are kept and failed reads never are: a new post shows at once, and a removed,
- * suspended or expired one leaves its page within 30 s. Each visit gets its own
+ * suspended or expired one leaves its page within 30 s, counted from the
+ * database read through every cache (public-data-age.ts). Each visit gets its own
  * copy. The browser test copy reads afresh (its tests remove and reopen posts). */
 const DETAIL_MS = 30_000;
 const DETAIL_ENTRIES = 500;
-const details = new Map<string, { at: number; post: PublicDetail }>();
+const details = perServerCopy(
+  "public-details",
+  () => new Map<string, { at: number; post: PublicDetail }>()
+);
+const detailKeys = (id: string) => [`totals|${id.toLowerCase()}`, `plain|${id.toLowerCase()}`];
+
+/** Forgets a post this server copy remembers, after it changed or left the site. */
+export function forgetRememberedPublicDetail(id: string) {
+  for (const key of detailKeys(id)) details.delete(key);
+}
 
 async function rememberedPublicDetail(id: string, withEngagement: boolean) {
   const read = () => readRestoredPublicDetail(foundationServerPublicApi(), id, { withEngagement });
   if (isPlaywrightTestMode()) return read();
-  const key = `${withEngagement ? "totals" : "plain"}|${id.toLowerCase()}`;
+  const key = detailKeys(id)[withEngagement ? 0 : 1]!;
   const kept = details.get(key);
-  if (kept && Date.now() - kept.at < DETAIL_MS) return structuredClone(kept.post);
-  const post = await withPublicEdgeDataCache(`public-detail:${key}`, read, {
-    ttlSeconds: 30,
-    shouldCache: (value) => value !== null,
-  });
+  if (kept && isFreshEnough(kept.at, DETAIL_MS)) {
+    noteDataReadAt(kept.at);
+    return structuredClone(kept.post);
+  }
+  const { value: post, readAt } = await withDataAge(DETAIL_MS, () =>
+    withPublicEdgeDataCache(`public-detail:${key}`, read, {
+      ttlSeconds: 30,
+      shouldCache: (value) => value !== null,
+    })
+  );
   details.delete(key);
   if (post) {
-    details.set(key, { at: Date.now(), post: structuredClone(post) });
+    details.set(key, { at: readAt, post: structuredClone(post) });
     if (details.size > DETAIL_ENTRIES) details.delete(details.keys().next().value!);
   }
   return post;
@@ -190,13 +222,13 @@ export function resetPublicDetailMemoryForTests() {
 
 /** A publicly live post without its view and like totals (the feed reads
  * those for all its slides at once). */
-export const restoredPublicDetailWithoutTotals = cache(async (id: string) => {
+export const restoredPublicDetailWithoutTotals = cachedPublicRead(async (id: string) => {
   if (!z.uuid().safeParse(id).success) return null;
   return rememberedPublicDetail(id, false);
 });
 
 /** A publicly live post as its page shows it, with its totals. */
-export const restoredPublicDetail = cache(async (id: string) => {
+export const restoredPublicDetail = cachedPublicRead(async (id: string) => {
   if (!z.uuid().safeParse(id).success) return null;
   return rememberedPublicDetail(id, true);
 });
@@ -297,7 +329,7 @@ export const restoredBusinessDetail = cache(async (id: string) => {
  * The storefront a public business or listing belongs to (item 17b), or null
  * when the read fails, so the page renders as without a storefront.
  */
-const loadPublicStorefront = cache(async (id: string) => {
+const loadPublicStorefront = cachedPublicRead(async (id: string) => {
   const load = () => readFoundationStorefront(foundationServerPublicApi(), id);
   if (isPlaywrightTestMode()) return load();
   return withPublicEdgeDataCache(`public-storefront:${id.toLowerCase()}`, load, {

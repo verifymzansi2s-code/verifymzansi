@@ -5,13 +5,10 @@ import {
   canonicalCacheOrigin,
   defaultWorkerCache,
   syncWorkerWaitUntil,
-  type EdgeCacheStore,
+  type DeletableEdgeCacheStore,
   type EdgeWaitUntilFn,
 } from "./worker-edge-cache";
-
-type DeletableEdgeCacheStore = EdgeCacheStore & {
-  delete?: (request: RequestInfo | URL) => Promise<boolean>;
-};
+import { isFreshEnough, noteDataReadAt, withDataAge } from "./public-data-age";
 
 export interface PublicEdgeDataCacheOptions<T> {
   ttlSeconds: number;
@@ -21,7 +18,7 @@ export interface PublicEdgeDataCacheOptions<T> {
 }
 
 const MAX_EDGE_DATA_BYTES = 256 * 1024;
-const CACHE_PATH_PREFIX = "/__internal/public-ssr-cache/v1/";
+const CACHE_PATH_PREFIX = "/__internal/public-ssr-cache/v2/";
 
 function buildDataCacheKey(cacheKey: string): Request {
   const origin = canonicalCacheOrigin("https://verifymzansi.com");
@@ -37,6 +34,10 @@ function buildDataCacheKey(cacheKey: string): Request {
  * London database. HTML responses continue to render fresh per-request CSP
  * nonces and CSRF tokens untouched.
  *
+ * `ttlSeconds` counts from when the data was read from the database, not from
+ * when it was stored here (see public-data-age.ts), so this cache never adds
+ * its time to that of the caches below it.
+ *
  * Safety invariants:
  * - Never used for signed-in, session-scoped, or private data.
  * - Bypassed in Playwright test mode and outside Workers (Node/Vitest/local).
@@ -51,18 +52,24 @@ export async function withPublicEdgeDataCache<T>(
   const cache = options.cache !== undefined ? options.cache : defaultWorkerCache();
   if (!cache) return produce();
 
+  const ttl = Math.max(1, Math.floor(options.ttlSeconds));
   const requestKey = buildDataCacheKey(cacheKey);
   try {
     const hit = await cache.match(requestKey);
     if (hit && hit.ok) {
-      const envelope = (await hit.json()) as { v?: unknown; exp?: unknown; data?: T } | null;
+      const envelope = (await hit.json()) as {
+        v?: unknown;
+        readAt?: unknown;
+        data?: T;
+      } | null;
       if (
         envelope &&
-        envelope.v === 1 &&
-        typeof envelope.exp === "number" &&
-        Date.now() < envelope.exp &&
+        envelope.v === 2 &&
+        typeof envelope.readAt === "number" &&
+        isFreshEnough(envelope.readAt, ttl * 1000) &&
         "data" in envelope
       ) {
+        noteDataReadAt(envelope.readAt);
         return envelope.data as T;
       }
     }
@@ -70,16 +77,17 @@ export async function withPublicEdgeDataCache<T>(
     // Cache read/parse errors must never break public page rendering.
   }
 
-  const value = await produce();
+  const { value, readAt } = await withDataAge(ttl * 1000, produce);
   const allowed = options.shouldCache
     ? options.shouldCache(value)
     : value !== null && value !== undefined;
   if (!allowed) return value;
 
-  const ttl = Math.max(1, Math.floor(options.ttlSeconds));
+  const secondsLeft = Math.ceil((readAt + ttl * 1000 - Date.now()) / 1000);
+  if (secondsLeft <= 0) return value;
   let serialized: string;
   try {
-    serialized = JSON.stringify({ v: 1, exp: Date.now() + ttl * 1000, data: value });
+    serialized = JSON.stringify({ v: 2, readAt, data: value });
   } catch {
     return value;
   }
@@ -90,7 +98,7 @@ export async function withPublicEdgeDataCache<T>(
     status: 200,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": `public, s-maxage=${ttl}, max-age=${ttl}`,
+      "Cache-Control": `public, s-maxage=${secondsLeft}, max-age=${secondsLeft}`,
       "Content-Length": String(bytes.byteLength),
     },
   });
@@ -107,19 +115,25 @@ export async function withPublicEdgeDataCache<T>(
 
 /**
  * Best-effort invalidation for a public edge-cached data entry (e.g. when a
- * post is deleted on this isolate).
+ * post is deleted) in this data centre; elsewhere its age limit applies.
+ * Resolves once it is gone, and never rejects.
  */
 export function invalidatePublicEdgeDataCache(
   cacheKey: string,
   options: { cache?: DeletableEdgeCacheStore | null; waitUntil?: EdgeWaitUntilFn | null } = {}
-): void {
+): Promise<void> {
   const cache =
     options.cache !== undefined
       ? options.cache
       : (defaultWorkerCache() as DeletableEdgeCacheStore | null);
-  if (!cache || typeof cache.delete !== "function") return;
-  const delPromise = cache.delete(buildDataCacheKey(cacheKey)).catch(() => false);
+  if (!cache || typeof cache.delete !== "function") return Promise.resolve();
+  const delPromise = cache.delete(buildDataCacheKey(cacheKey)).then(
+    () => undefined,
+    () => {
+      // Best effort: an entry that could not be cleared keeps its age limit.
+    }
+  );
   const waitUntil = options.waitUntil !== undefined ? options.waitUntil : syncWorkerWaitUntil();
   if (waitUntil) waitUntil(delPromise);
-  else void delPromise;
+  return delPromise;
 }

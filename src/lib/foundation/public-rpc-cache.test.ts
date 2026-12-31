@@ -60,7 +60,7 @@ describe("createCachedPublicRpcFetch", () => {
     expect(await second.json()).toEqual({ items: [{ id: "1" }] });
     const storedKey = put.mock.calls[0]![0] as Request;
     expect(storedKey.url).toMatch(
-      /^https:\/\/verifymzansi\.com\/__internal\/public-rpc-cache\/v1\/search_post_cards\/[a-f0-9]{64}$/
+      /^https:\/\/verifymzansi\.com\/__internal\/public-rpc-cache\/v2\/search_post_cards\/[a-f0-9]{64}$/
     );
     const stored = put.mock.calls[0]![1] as Response;
     expect(stored.headers.get("cache-control")).toBe(

@@ -25,24 +25,28 @@ export async function GET(request: NextRequest) {
   const limited = openFeedRequest(request, "feed:slides", 120);
   if (limited) return limited;
 
-  return withPublicApiEdgeCache(request, async () => {
-    try {
-      const slides = await foundationFeedSlides(refs as FeedRef[]);
-      return NextResponse.json(
-        {
-          v: 1,
-          slides: (refs as FeedRef[]).map((ref) => ({
-            ref: refKey(ref),
-            slide: slides.get(refKey(ref)) ?? null,
-          })),
-        },
-        { headers: PUBLIC_FEED_CACHE }
-      );
-    } catch (error) {
-      log.error("Slide load failed", {
-        error: error instanceof Error ? error.message : "unknown",
-      });
-      return feedError(500, "Could not load posts");
-    }
-  });
+  return withPublicApiEdgeCache(
+    request,
+    async () => {
+      try {
+        const slides = await foundationFeedSlides(refs as FeedRef[]);
+        return NextResponse.json(
+          {
+            v: 1,
+            slides: (refs as FeedRef[]).map((ref) => ({
+              ref: refKey(ref),
+              slide: slides.get(refKey(ref)) ?? null,
+            })),
+          },
+          { headers: PUBLIC_FEED_CACHE }
+        );
+      } catch (error) {
+        log.error("Slide load failed", {
+          error: error instanceof Error ? error.message : "unknown",
+        });
+        return feedError(500, "Could not load posts");
+      }
+    },
+    { params: ["refs"] }
+  );
 }

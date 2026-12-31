@@ -6,6 +6,8 @@ import { createFoundationRouteContext } from "./request-route";
 import { checkRateLimit } from "../utils/rate-limit";
 vi.mock("./request-route", () => ({ createFoundationRouteContext: vi.fn() }));
 vi.mock("./runtime-connection", () => ({ readFoundationRuntimeConnection: () => ({}) }));
+const forgetPublicPost = vi.hoisted(() => vi.fn());
+vi.mock("./forget-public-post", () => ({ forgetPublicPost }));
 vi.mock("../utils/rate-limit", () => ({
   checkRateLimit: vi.fn(),
   getClientRateLimitIdentity: () => ({ key: "fixture" }),
@@ -63,6 +65,19 @@ it("sends only the represented post, revision, intent and program to the owner-b
     },
     { get: false }
   );
+});
+it.each(["deleted", "paused", "sold", "pending_moderation"])(
+  "clears the post's cached copies once it is %s",
+  async (status) => {
+    rpc.mockResolvedValueOnce({ data: { id, status, success: true }, error: null });
+    expect((await handleRestoredPostAction(request(), "delete")).status).toBe(200);
+    expect(forgetPublicPost).toHaveBeenCalledExactlyOnceWith(id);
+  }
+);
+it("leaves the cached copies alone when the action is refused", async () => {
+  rpc.mockResolvedValueOnce({ data: null, error: { code: "PT409" } });
+  await handleRestoredPostAction(request(), "delete");
+  expect(forgetPublicPost).not.toHaveBeenCalled();
 });
 it("rejects missing revisions, forged subjects and CSRF before any command", async () => {
   expect(

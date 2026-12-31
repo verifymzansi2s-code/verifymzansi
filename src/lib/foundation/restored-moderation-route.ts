@@ -4,6 +4,7 @@ import { z } from "zod";
 import { handleFoundationOwnerRoute } from "./owner-route";
 import { nativeContentReviewSchema } from "../admin/native-content-review";
 import { createLogger } from "../utils/logger";
+import { forgetPublicPost } from "./forget-public-post";
 import {
   FoundationStaffCommandError,
   settleStaffCommand,
@@ -98,6 +99,8 @@ export function handleRestoredModerationDecision(request: NextRequest, isEdit: b
         (isEdit ? result.edit_of !== context.edit_of : result.edit_of !== undefined)
       )
         throw new FoundationStaffCommandError(503, "Reload the queue to confirm the decision.");
+      // An approved edit changes the live post it belongs to.
+      await forgetPublicPost(result.edit_of ?? id);
       return { success: true, ...result };
     },
   });
