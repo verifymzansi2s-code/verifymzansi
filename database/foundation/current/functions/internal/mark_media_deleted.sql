@@ -10,6 +10,13 @@ AS $function$
 begin
   if p_claim_token is null then raise exception 'cleanup claim token required' using errcode='22023'; end if;
   if exists(select 1 from private.media_objects where id=p_object_id and state='deleted' and cleanup_token=p_claim_token) then return true; end if;
+  -- A video removed while it is copied or moved: a file may still be stored, so
+  -- it stays queued until that claim ends, and is then deleted once more.
+  if exists(select 1 from private.media_objects where id=p_object_id and state='cleanup_required'
+      and cleanup_token=p_claim_token and (withheld_move_until>statement_timestamp()
+        or (copy_token is not null and copy_lease_until>statement_timestamp()))) then
+    return false;
+  end if;
   update private.media_objects set state = 'deleted', deleted_at = statement_timestamp()
   where id = p_object_id and state = 'cleanup_required' and cleanup_token=p_claim_token
     and cleanup_lease_until>statement_timestamp();

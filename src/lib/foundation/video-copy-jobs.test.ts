@@ -310,24 +310,30 @@ describe("finishVideoCopies", () => {
     expect(storage.deleteManyFromR2).not.toHaveBeenCalled();
   });
 
-  it("removed: deletes and purges the copies under the database's key", async () => {
-    expect(await finish("removed", "done").result).toBe("removed");
-    const copies = [`${key}.light.mp4`];
-    expect(storage.deleteManyFromR2).toHaveBeenCalledWith("verifymzansi-public", copies);
-    expect(edge.purge).toHaveBeenCalledWith(copies, expect.any(AbortSignal));
-  });
-
-  it.each(["done", "failed", "busy"] as const)(
-    "removed during a conversion job (%s): deletes the file at the video's address too",
-    async (outcome) => {
-      // The converted file may have been stored there even when a later step
-      // failed (its purge, say); the original is private.
-      expect(await finish("removed", outcome, { light: false, hd: true }).result).toBe("removed");
+  // `hd` is false for a kept upload, whose cleaned copy also goes to the
+  // video's own address; and a job that failed may have stored a file first.
+  it.each([
+    ["done", false],
+    ["done", true],
+    ["failed", true],
+    ["busy", false],
+  ] as const)(
+    "removed (%s, conversion: %s): deletes and purges the copies and the video's own address",
+    async (outcome, hd) => {
+      expect(await finish("removed", outcome, { light: false, hd }).result).toBe("removed");
       const keys = [`${key}.light.mp4`, key];
       expect(storage.deleteManyFromR2).toHaveBeenCalledWith("verifymzansi-public", keys);
       expect(edge.purge).toHaveBeenCalledWith(keys, expect.any(AbortSignal));
     }
   );
+
+  it("removed: still purges and ends when storage or the purge fails (media clean-up follows)", async () => {
+    storage.deleteManyFromR2.mockRejectedValueOnce(new Error("busy"));
+    edge.purge.mockClear();
+    edge.purge.mockRejectedValueOnce(new Error("refused"));
+    expect(await finish("removed").result).toBe("removed");
+    expect(edge.purge).toHaveBeenCalledOnce();
+  });
 
   it.each(["failed", "gave_up"])(
     "%s: deletes nothing (recorded copies keep playing; a later attempt replaces what this one stored)",

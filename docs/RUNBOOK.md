@@ -1265,6 +1265,17 @@ file is gone from the public bucket, but Cloudflare's cache may still show it,
 so the takedown is not recorded as done and is tried again until the secret is
 back.
 
+**Cached copies of removed media are not cleared.** `ALERT edge purge failing`
+in the website's log, with Cloudflare's answer: `not set up`, 400, 401 or 403
+means the secret `MEDIA_CACHE_PURGE_TOKEN` or `MEDIA_CACHE_ZONE_ID` is missing,
+wrong or revoked; anything else is usually short. The files are gone from
+storage and wait in the clean-up queue (`edgePurge: "failed"`, `unpurged`).
+Every hourly run tries again, so once the cause is fixed nothing else is needed;
+a run clears up to about 25 files. Until then the waiting files still count
+towards their owner's storage space, a closed account is fully removed only
+after its files are done, and the staff operations page counts files waiting
+longer than a day.
+
 ### Rolling back the video copies job
 
 The job has four parts: the website (`verifymzansi`), the Worker

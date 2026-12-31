@@ -97,6 +97,28 @@ preflight then reports the database ahead, and a forward fix is preferred.
   fails) and `pnpm db:foundation:lint` (plpgsql_check; no new errors, no more
   warnings than `../lint-baseline.json`). CI runs all four.
 
+## Media clean-up: a removed file is finished only when it is gone, 31 December 2026
+
+`20261231170000_media_cleanup_retry_order.sql` is pending. Three replaced
+bodies; no table, command, argument, result type or grant changes.
+`internal.claim_media_cleanup` takes files by the time they were let go, and one
+tried before an hour later for every try (at most 24), so files that keep
+failing cannot hold up the others and still get their turn. A video removed
+while it is copied, or moved after a takedown, stays queued until that claim is
+over (`internal.mark_media_deleted` answers false), and a clean-up under way
+when it ends cannot finish the video (`internal.media_object_transition_guard`),
+so whatever was stored after the deletion is deleted by a later run. The website
+that merges with it keeps a removed file in this queue until its cached copies
+are cleared.
+
+**Order:** apply first, then merge. The website in use works with it unchanged.
+Read-only preflight:
+`../preflight/20261231170000_media_cleanup_retry_order.check.sql` ("update not
+applied" before, "already applied" after). Rollback:
+`../rollback/20261231170000_media_cleanup_retry_order.down.sql`; go back to an
+earlier website version first. Behaviour test:
+`scripts/test-foundation-media-cleanup-retry-order.mjs`.
+
 ## Posting routes: the posting check, 31 December 2026
 
 `20261231002500_posting_route_gate.sql` is applied. Every check that asks "may
@@ -11420,5 +11442,7 @@ Dates and times must be real (CI rejects, for example, `2026-02-30`).
   `update not applied; approvals: 0; open routes: 0`, after:
   `already applied; approvals: 0; open routes: 0`; production then matched the
   full replay (except the known schema grant difference)
+- `20261231170000_media_cleanup_retry_order.sql`: pending; apply first, then
+  merge
 
 <!-- applied-register:end -->
