@@ -28,9 +28,17 @@ begin
   select * into plan from private.plan_versions v
     where v.id=p_plan_id and v.retired_at is null and v.is_public and internal.individual_slot_plan(v.plan_code);
   if not found then raise exception 'this slot is not on sale' using errcode='22023'; end if;
-  fingerprint := internal.current_verified_identity(actor);
+  -- An accepted ID review, or a running approval on an open posting route.
+  fingerprint := internal.posting_permission_key(actor, null);
   if fingerprint is null then
     raise exception 'your ID review must be accepted before you buy a slot' using errcode='PT412';
+  end if;
+  -- Days are sold only up to the end of a posting route approval, with 2 hours
+  -- for the payment itself.
+  if clock_timestamp() + make_interval(days => plan.duration_days) + interval '2 hours'
+      > internal.slot_approval_ends(actor) then
+    raise exception 'your approval to post ends before this slot would'
+      using errcode='PT409', detail='posting_approval_ends_first';
   end if;
   -- E3 (20261114154823): while the person's Multi-listing package runs, posts
   -- use its places; Individual slots can be bought again in its last 7 days.

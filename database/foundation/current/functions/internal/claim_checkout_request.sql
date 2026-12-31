@@ -82,6 +82,14 @@ begin
         using errcode='PT409', detail='package_invoice_unpaid';
     end if;
   end if;
+  -- An account that posts on a posting route approval pays only for days that
+  -- approval still covers, also when Ozow's page is already open: the payment
+  -- could not be delivered. An accepted ID review sets no end.
+  if pay.product_kind='plan' and not internal.slot_payment_within_approval(pay.id,
+      case when pay.checkout_url is null then interval '2 hours' else interval '0' end) then
+    raise exception 'your approval to post ends before this slot would'
+      using errcode='PT409', detail='posting_approval_ends_first';
+  end if;
   -- Final guard (20261117082020): a new Ozow request is never created above
   -- the most Ozow accepts in one payment; every checkout refuses first.
   if pay.checkout_url is null and pay.amount_cents > internal.online_payment_max_cents() then

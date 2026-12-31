@@ -209,6 +209,13 @@ const SLOT_CHECKOUT_REFUSALS: Readonly<
     "SLOT_LIMIT_REACHED",
   ],
 };
+/** Days are never sold beyond the end of an account's approval to post
+ * (20261231141500_posting_route_slots.sql). */
+const APPROVAL_ENDS_FIRST = [
+  409,
+  "Your approval to post ends before these days would, so you have not been charged. Contact us to renew your approval first.",
+  "APPROVAL_ENDS_FIRST",
+] as const;
 /** The renewal checkout's refusals (api.start_slot_renewal_checkout). */
 const RENEWAL_CHECKOUT_REFUSALS: Readonly<
   Record<string, readonly [status: 400 | 403 | 404 | 409, message: string, code: string]>
@@ -407,51 +414,57 @@ async function command(
   const { data, error } = await billingRpc(api).rpc(name, args);
   const refusal = !error
     ? null
-    : (name === "start_slot_checkout" || name === "start_slot_renewal_checkout") &&
+    : (name === "start_slot_checkout" ||
+          name === "start_slot_renewal_checkout" ||
+          name === "claim_checkout_request") &&
         error.code === "PT409" &&
-        hasDatabaseReason(error, "package_active")
-      ? PACKAGE_ACTIVE
-      : name === "start_slot_checkout"
-        ? SLOT_CHECKOUT_REFUSALS[error.code ?? ""]
-        : name === "start_slot_renewal_checkout"
-          ? error.code === "PT409" && hasDatabaseReason(error, "renewal_not_open")
-            ? RENEWAL_NOT_OPEN
-            : RENEWAL_CHECKOUT_REFUSALS[error.code ?? ""]
-          : name === "start_package_checkout"
-            ? error.code === "PT409" && hasDatabaseReason(error, "package_invoice_unpaid")
-              ? PACKAGE_INVOICE_UNPAID
-              : error.code === "PT409" && !hasDatabaseReason(error, "package_active")
-                ? null
-                : PACKAGE_CHECKOUT_REFUSALS[error.code ?? ""]
-            : name === "start_package_add_checkout"
-              ? packageAddRefusal(error)
-              : name === "start_package_renewal_checkout"
-                ? packageRenewalRefusal(error)
-                : name === "manage_plan_member"
-                  ? packageTeamRefusal(error)
-                  : name === "cancel_my_package_renewal" &&
-                      error.code === "PT409" &&
-                      hasDatabaseReason(error, "package_renewal_not_waiting")
-                    ? ([
-                        409,
-                        "No renewal of this package is waiting to start.",
-                        "RENEWAL_NOT_WAITING",
-                      ] as const)
-                    : // A package checkout is not sent to Ozow beside a package or an
-                      // unpaid package invoice (update 20261119151152), nor an add
-                      // whose package ended, has fewer than 7 days left or whose
-                      // price is older than 30 minutes (P4b): the checkout's words.
-                      name === "claim_checkout_request" && error.code === "PT409"
-                      ? hasDatabaseReason(error, "package_invoice_unpaid")
-                        ? PACKAGE_INVOICE_UNPAID
-                        : hasDatabaseReason(error, "package_active")
-                          ? PACKAGE_CHECKOUT_REFUSALS.PT409
-                          : hasDatabaseReason(error, "package_busy")
-                            ? PACKAGE_BUSY
-                            : hasDatabaseReason(error, "package_renewal_closed")
-                              ? PACKAGE_RENEWAL_CLOSED
-                              : (packageAddRefusal(error) ?? null)
-                      : null;
+        hasDatabaseReason(error, "posting_approval_ends_first")
+      ? APPROVAL_ENDS_FIRST
+      : (name === "start_slot_checkout" || name === "start_slot_renewal_checkout") &&
+          error.code === "PT409" &&
+          hasDatabaseReason(error, "package_active")
+        ? PACKAGE_ACTIVE
+        : name === "start_slot_checkout"
+          ? SLOT_CHECKOUT_REFUSALS[error.code ?? ""]
+          : name === "start_slot_renewal_checkout"
+            ? error.code === "PT409" && hasDatabaseReason(error, "renewal_not_open")
+              ? RENEWAL_NOT_OPEN
+              : RENEWAL_CHECKOUT_REFUSALS[error.code ?? ""]
+            : name === "start_package_checkout"
+              ? error.code === "PT409" && hasDatabaseReason(error, "package_invoice_unpaid")
+                ? PACKAGE_INVOICE_UNPAID
+                : error.code === "PT409" && !hasDatabaseReason(error, "package_active")
+                  ? null
+                  : PACKAGE_CHECKOUT_REFUSALS[error.code ?? ""]
+              : name === "start_package_add_checkout"
+                ? packageAddRefusal(error)
+                : name === "start_package_renewal_checkout"
+                  ? packageRenewalRefusal(error)
+                  : name === "manage_plan_member"
+                    ? packageTeamRefusal(error)
+                    : name === "cancel_my_package_renewal" &&
+                        error.code === "PT409" &&
+                        hasDatabaseReason(error, "package_renewal_not_waiting")
+                      ? ([
+                          409,
+                          "No renewal of this package is waiting to start.",
+                          "RENEWAL_NOT_WAITING",
+                        ] as const)
+                      : // A package checkout is not sent to Ozow beside a package or an
+                        // unpaid package invoice (update 20261119151152), nor an add
+                        // whose package ended, has fewer than 7 days left or whose
+                        // price is older than 30 minutes (P4b): the checkout's words.
+                        name === "claim_checkout_request" && error.code === "PT409"
+                        ? hasDatabaseReason(error, "package_invoice_unpaid")
+                          ? PACKAGE_INVOICE_UNPAID
+                          : hasDatabaseReason(error, "package_active")
+                            ? PACKAGE_CHECKOUT_REFUSALS.PT409
+                            : hasDatabaseReason(error, "package_busy")
+                              ? PACKAGE_BUSY
+                              : hasDatabaseReason(error, "package_renewal_closed")
+                                ? PACKAGE_RENEWAL_CLOSED
+                                : (packageAddRefusal(error) ?? null)
+                        : null;
   if (refusal) throw new FoundationBillingCommandError(...refusal);
   if (error)
     throw new FoundationBillingCommandError(
@@ -526,7 +539,8 @@ const mySlotsSchema = z.strictObject({
     held: z.number().int().nonnegative(),
     pending: z.number().int().nonnegative(),
     renewed_ahead: z.number().int().nonnegative(),
-    limit: z.number().int().min(4).max(25),
+    // 4 with an ID review (staff may raise it); 1 or 5 for other approvals.
+    limit: z.number().int().min(1).max(25),
     limit_ends_at: instant.nullable(),
   }),
 });

@@ -10,8 +10,10 @@ AS $function$
 declare actor uuid:=internal.price_draft_actor(); verified text; fingerprint text; counted jsonb; raise_ends timestamptz;
   result jsonb;
 begin
-  verified:=internal.current_verified_identity(actor);
-  fingerprint:=coalesce(verified, internal.individual_slot_identity(actor));
+  -- "verified" says whether the member may buy: an accepted ID review, or a
+  -- running approval on an open posting route.
+  verified:=internal.posting_permission_key(actor, null);
+  fingerprint:=coalesce(verified, internal.slot_limit_key(actor));
   counted:=internal.individual_slots_counted(fingerprint, actor, null);
   select l.ends_at into raise_ends from private.individual_slot_limits l
     where l.identity_hmac=fingerprint and l.revoked_at is null and l.ends_at>clock_timestamp();

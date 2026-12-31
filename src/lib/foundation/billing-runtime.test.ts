@@ -1319,6 +1319,13 @@ describe("My slots", () => {
     expect(await readFoundationMySlots(api)).toEqual({ slots: [slot], individual });
     expect(rpc).toHaveBeenCalledExactlyOnceWith("get_my_slots_v2", {});
   });
+  it.each([1, 5])("reads a limit of %i", async (limit) => {
+    rpc.mockResolvedValueOnce({
+      data: { slots: [slot], individual: { ...individual, limit } },
+      error: null,
+    });
+    expect((await readFoundationMySlots(api)).individual.limit).toBe(limit);
+  });
   it("reads a renewal waiting to start", async () => {
     const upcoming = {
       ...slot,
@@ -1473,6 +1480,22 @@ describe("the Multi-listing package checkout (P4a)", () => {
     );
     await expect(refused).rejects.toMatchObject({ status: 409, code: "PACKAGE_ACTIVE" });
     await expect(refused).rejects.toThrow(/cannot be bought or renewed until its last 7 days/);
+  });
+  it("tells the member when an approval to post ends before the days they would buy", async () => {
+    rpc.mockResolvedValueOnce({
+      data: null,
+      error: { code: "PT409", details: "posting_approval_ends_first" },
+    });
+    const refused = startFoundationSlotCheckout(
+      api,
+      owner,
+      { planId: product, slots: 1, expectedTotalCents: 6900, coolingOffConsent: true },
+      "https://verifymzansi.com",
+      service
+    );
+    await expect(refused).rejects.toMatchObject({ status: 409, code: "APPROVAL_ENDS_FIRST" });
+    await expect(refused).rejects.toThrow(/you have not been charged/);
+    expect(createOzowHostedPayment).not.toHaveBeenCalled();
   });
 });
 

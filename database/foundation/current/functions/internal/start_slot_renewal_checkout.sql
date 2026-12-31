@@ -33,7 +33,8 @@ begin
   select * into plan from private.plan_versions v
     where v.id=p_plan_id and v.retired_at is null and v.is_public and internal.individual_slot_plan(v.plan_code);
   if not found then raise exception 'this slot is not on sale' using errcode='22023'; end if;
-  fingerprint := internal.current_verified_identity(actor);
+  -- An accepted ID review, or a running approval on an open posting route.
+  fingerprint := internal.posting_permission_key(actor, null);
   if fingerprint is null then
     raise exception 'your ID review must be accepted before you renew a slot' using errcode='PT412';
   end if;
@@ -68,6 +69,13 @@ begin
       where internal.slot_chain_last_end(x.id) > clock_timestamp() + internal.slot_renewal_window()) then
     raise exception 'a slot can be renewed from % before it ends', internal.slot_renewal_window()
       using errcode='PT409', detail='renewal_not_open';
+  end if;
+  -- Days are sold only up to the end of a posting route approval, with 2 hours
+  -- for the payment itself.
+  if (select greatest(clock_timestamp(), max(internal.slot_chain_last_end(x.id))) from unnest(p_entitlement_ids) x(id))
+      + make_interval(days => plan.duration_days) + interval '2 hours' > internal.slot_approval_ends(actor) then
+    raise exception 'your approval to post ends before the renewed slot would'
+      using errcode='PT409', detail='posting_approval_ends_first';
   end if;
   total := plan.price_cents * slots;
   -- Above the most Ozow accepts in one payment: renew fewer slots at a time.

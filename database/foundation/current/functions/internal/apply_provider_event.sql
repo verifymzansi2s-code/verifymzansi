@@ -118,7 +118,7 @@ begin
         -- reconciliation. A renewal of a held slot adds no slot (so it is
         -- delivered even to a person now over their limit), but the slots
         -- renewed ahead stay within the limit.
-        fingerprint := internal.individual_slot_identity(pay.owner_id);
+        fingerprint := internal.slot_limit_key(pay.owner_id);
         if fingerprint is not null then
           perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('individual-slots:'||fingerprint, 707));
         end if;
@@ -131,7 +131,10 @@ begin
           -- E3 (20261114154823): no Individual slot or renewal is delivered
           -- while the person's package runs (until its last 7 days), even
           -- from a checkout opened before it: reconciliation, then a refund.
-          and not internal.slot_package_blocks_individual(fingerprint, pay.owner_id);
+          and not internal.slot_package_blocks_individual(fingerprint, pay.owner_id)
+          -- Never days beyond a posting route approval, or after it was
+          -- paused, stopped or closed: reconciliation, then a refund.
+          and internal.slot_payment_within_approval(pay.id, interval '0');
       end if;
     end if;
     fulfillable := coalesce(fulfillable,false);

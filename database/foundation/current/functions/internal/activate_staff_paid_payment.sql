@@ -111,7 +111,7 @@ begin
         -- Within the person's Individual slot limit (every account of the
         -- identity, each slot once; a renewal of a held slot adds none, and
         -- the slots renewed ahead stay within the limit).
-        fingerprint := internal.individual_slot_identity(pay.owner_id);
+        fingerprint := internal.slot_limit_key(pay.owner_id);
         if fingerprint is not null then
           perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('individual-slots:'||fingerprint, 707));
         end if;
@@ -127,6 +127,11 @@ begin
         if internal.slot_package_blocks_individual(fingerprint, pay.owner_id) then
           raise exception 'the person''s Multi-listing package runs; refund this payment' using errcode='PT409',
             detail='package_active';
+        end if;
+        -- Never days beyond a posting route approval, or while it does not run.
+        if not internal.slot_payment_within_approval(pay.id, interval '0') then
+          raise exception 'the account''s approval to post does not cover these days; refund this payment'
+            using errcode='PT409', detail='posting_approval_ends_first';
         end if;
       end if;
       made := internal.issue_slot_line_entitlements(pay.id);

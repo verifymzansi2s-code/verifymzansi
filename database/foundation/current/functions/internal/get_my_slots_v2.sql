@@ -8,11 +8,19 @@ CREATE OR REPLACE FUNCTION internal.get_my_slots_v2()
  SET search_path TO 'pg_catalog'
 AS $function$
 declare actor uuid:=internal.price_draft_actor(); verified text; fingerprint text; counted jsonb; raise_ends timestamptz;
+  approval_ends timestamptz; shortest integer;
   result jsonb;
 begin
-  verified:=internal.current_verified_identity(actor);
-  fingerprint:=coalesce(verified, internal.individual_slot_identity(actor));
+  -- "verified" says whether the member may buy: an accepted ID review, or a
+  -- running approval on an open posting route.
+  verified:=internal.posting_permission_key(actor, null);
+  fingerprint:=coalesce(verified, internal.slot_limit_key(actor));
   counted:=internal.individual_slots_counted(fingerprint, actor, null);
+  -- With a posting route approval a slot can be renewed only while the
+  -- shortest term on sale still fits in it.
+  approval_ends:=internal.slot_approval_ends(actor);
+  select min(p.duration_days) into shortest from private.plan_versions p
+    where p.retired_at is null and p.is_public and internal.individual_slot_plan(p.plan_code);
   select l.ends_at into raise_ends from private.individual_slot_limits l
     where l.identity_hmac=fingerprint and l.revoked_at is null and l.ends_at>clock_timestamp();
   select jsonb_build_object(
@@ -32,7 +40,9 @@ begin
           -- the end of its unbroken run of renewed periods.
           'renewable', coalesce(internal.individual_slot_plan(v.plan_code), false) and l.status='open'
             and pay.status='complete' and internal.slot_chain_held(e.id)
-            and internal.slot_chain_last_end(e.id)<=clock_timestamp()+internal.slot_renewal_window(),
+            and internal.slot_chain_last_end(e.id)<=clock_timestamp()+internal.slot_renewal_window()
+            and (approval_ends is null or coalesce(internal.slot_chain_last_end(e.id)
+              +make_interval(days=>shortest)+interval '2 hours'<=approval_ends, false)),
           'renew_opens_at', case when coalesce(internal.individual_slot_plan(v.plan_code), false) and l.status='open'
               and pay.status='complete' and internal.slot_chain_held(e.id)
             then internal.slot_chain_last_end(e.id)-internal.slot_renewal_window() end,

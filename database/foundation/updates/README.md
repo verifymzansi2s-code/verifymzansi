@@ -97,6 +97,45 @@ preflight then reports the database ahead, and a forward fix is preferred.
   fails) and `pnpm db:foundation:lint` (plpgsql_check; no new errors, no more
   warnings than `../lint-baseline.json`). CI runs all four.
 
+## Posting routes: slots and payment, 31 December 2026
+
+`20261231141500_posting_route_slots.sql` is not applied yet. An account with a
+running approval on an open posting route may buy and renew Individual slots: 1
+at a time for a shop, 5 for a company, and only days that end inside its
+approval. Both routes stay off, so nobody's slots, limits, prices or payments
+change. Three new internal functions without any grant and ten replaced bodies;
+no table, command, argument, result field or grant changes.
+
+- `internal.slot_limit_key(uuid)`: what an account's Individual slots are
+  counted under: its accepted ID review, else its route approval, else the last
+  ID review it had. `internal.individual_slot_identity(uuid)` is unchanged.
+- `internal.slot_approval_ends(uuid)` and
+  `internal.slot_payment_within_approval(uuid,interval)`: until when days may be
+  sold. There is no end for an accepted ID review or for an account without any
+  approval.
+- `internal.individual_slot_limit(text)` gives the limit of an approval. The two
+  slot checkouts, `internal.claim_checkout_request(uuid,uuid)`,
+  `internal.apply_provider_event(jsonb)` and
+  `internal.activate_staff_paid_payment(uuid,text)` check the end (`PT409`,
+  `posting_approval_ends_first`). Money that arrives for days the approval no
+  longer covers is recorded and goes to reconciliation, for a refund.
+- `internal.get_my_slots()`, `internal.get_my_slots_v2()`,
+  `internal.get_my_intro_trial()` and
+  `internal.get_my_frontend_posting_allowance_v2(text)` show the same. The free
+  week, packages, invoices, free credits and raised limits still need an
+  accepted ID review.
+
+**Order:** after `20261231002500_posting_route_gate.sql`; apply first, then
+merge. The website in use works with it unchanged; the new one also reads a
+limit below 4. Read-only preflight:
+`../preflight/20261231141500_posting_route_slots.check.sql` ("update not
+applied" before, "already applied" after). It refuses over any body, setting or
+grant other than the reviewed ones. Rollback:
+`../rollback/20261231141500_posting_route_slots.down.sql`, which refuses once an
+approval, a history entry or a setting other than `off` exists. While this
+update is applied, the rollback of the posting check update refuses. Behaviour
+test: `scripts/test-foundation-posting-route-slots.mjs`.
+
 ## Posting routes: the posting check, 31 December 2026
 
 `20261231002500_posting_route_gate.sql` is applied. Every check that asks "may
@@ -11420,5 +11459,6 @@ Dates and times must be real (CI rejects, for example, `2026-02-30`).
   `update not applied; approvals: 0; open routes: 0`, after:
   `already applied; approvals: 0; open routes: 0`; production then matched the
   full replay (except the known schema grant difference)
+- `20261231141500_posting_route_slots.sql`: pending; apply before the merge.
 
 <!-- applied-register:end -->
