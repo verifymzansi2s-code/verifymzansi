@@ -202,7 +202,7 @@ export const REVIEWED_IDENTITY_MD5 = createHash("md5")
   .update(/\$function\$([\s\S]*)\$function\$/.exec(REVIEWED_IDENTITY_SQL)[1])
   .digest("hex");
 /** An update that applies only over the reviewed body of the ID check. */
-const PINS_IDENTITY = new RegExp(`'${IDENTITY.replace(/[.()]/g, "\\$&")}','([0-9a-f]{32})'`);
+const PINS_IDENTITY = /'internal\.current_verified_identity\(uuid\)','([0-9a-f]{32})'/;
 
 /**
  * The step's SQL. Many behaviour checks replace the ID check with a stand-in
