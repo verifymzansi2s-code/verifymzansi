@@ -329,6 +329,34 @@ describe("finishVideoCopies", () => {
     }
   );
 
+  it("removed: sends a failed purge again, and raises an alert when all three fail", async () => {
+    vi.useFakeTimers();
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const alerts = () =>
+      error.mock.calls.filter(([line]) => String(line).includes("ALERT a removed video"));
+    try {
+      edge.purge.mockClear();
+      edge.purge.mockRejectedValueOnce(new Error("refused"));
+      const second = finish("removed").result;
+      await vi.runAllTimersAsync();
+      expect(await second).toBe("removed");
+      expect(edge.purge).toHaveBeenCalledTimes(2);
+      expect(alerts()).toHaveLength(0);
+
+      edge.purge.mockClear();
+      for (let i = 0; i < 3; i++) edge.purge.mockRejectedValueOnce(new Error("refused"));
+      const none = finish("removed").result;
+      await vi.runAllTimersAsync();
+      expect(await none).toBe("removed");
+      expect(edge.purge).toHaveBeenCalledTimes(3);
+      expect(alerts()).toHaveLength(1);
+      expect(String(alerts()[0]![0])).toContain(key);
+    } finally {
+      error.mockClear();
+      vi.useRealTimers();
+    }
+  });
+
   it.each(["failed", "gave_up"])(
     "%s: deletes nothing (recorded copies keep playing; a later attempt replaces what this one stored)",
     async (status) => {

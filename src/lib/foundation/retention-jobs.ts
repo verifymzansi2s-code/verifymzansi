@@ -21,7 +21,8 @@ const log = createLogger("RetentionJobs");
  *   either plan, leaving room for error reporting and the framework.
  * - mediaClaimPerRound: 100 objects x 4 keys = 400 keys, so one round needs
  *   one R2 batch request (limit 1,000 keys). With 40 subrequests a run
- *   reaches 27 to 35 objects; the cap matters only if the budget is raised.
+ *   reaches about 25 to 35 objects (a round takes at most 25 once the edge
+ *   purge is set up); the cap matters only if the budget is raised.
  * - runMs: no new round starts after 20 s.
  * - deadlineMs: every database and storage call shares one 40 s deadline, so
  *   the run answers before the cron Worker gives up on it at 45 s.
@@ -144,14 +145,15 @@ const purgedKeys = (row: { object_key: string }) => [
   row.object_key,
   ...videoCopyKeys(row.object_key),
 ];
-/** Objects one purge request covers (media host key + light copy + app proxy prefix = 3 prefixes). */
-const PURGE_OBJECT_LIMIT = Math.floor(PURGE_PREFIX_LIMIT / 3);
+/** Objects one purge request covers (key + light copy, each on the media host and the app proxy = 4 prefixes). */
+const PURGE_OBJECT_LIMIT = Math.floor(PURGE_PREFIX_LIMIT / 4);
 /**
  * Purge requests one round may send (each is one subrequest, reserved before
- * the claim). After that many failures, or one setup error, the round's
- * deletions are acknowledged anyway: the stored objects are gone and a
- * cached copy expires with its cache lifetime, while unacknowledged rows
- * would be claimed again first on every run and stop all media cleanup.
+ * the claim). After that many failures, or one setup error, nothing of the
+ * round is acknowledged: its rows stay in the queue and a later run clears
+ * them, however long the fault lasts. They cannot hold up other removals: the
+ * claim takes a row that was tried before after the ones that were not
+ * (20261231170000_media_cleanup_retry_order.sql).
  */
 const PURGE_ATTEMPTS = 3;
 /** Waits before the second and third purge requests. */
@@ -217,11 +219,8 @@ export function cloudflareEdgePurge(env = process.env): EdgePurge | null {
     async purge(objectKeys, signal) {
       const prefixes = objectKeys.map((key) => `${host}/${key}`);
       if (proxyPrefixHost) {
-        for (const key of objectKeys) {
-          if (!key.endsWith(".light.mp4")) {
-            prefixes.push(`${proxyPrefixHost}/api/media/serve/${key}`);
-          }
-        }
+        // The light copy by name too, not only through its video's prefix.
+        for (const key of objectKeys) prefixes.push(`${proxyPrefixHost}/api/media/serve/${key}`);
       }
       const response = await fetch(
         `https://api.cloudflare.com/client/v4/zones/${zone}/purge_cache`,
@@ -506,10 +505,11 @@ async function cleanEvidence({
  * the rest for the next run. Once the edge purge is set up, the round's
  * deleted objects are purged from the edge cache (one request) before they
  * are acknowledged. A purge that fails is sent again (at most three requests
- * a round); after a setup error (HTTP 400, 401 or 403) or three failures the
- * deletions are acknowledged anyway with an ALERT log line, so a lasting
- * purge fault cannot stop media cleanup. If the run has no time left to try
- * three times, nothing is acknowledged and the run stops. Rows it cannot
+ * a round); after a setup error (HTTP 400, 401 or 403) or three failures an
+ * ALERT log line says so. Until a purge succeeds nothing of the round is
+ * acknowledged and the run stops: a removed file is finished only once its
+ * cached copies are cleared too. Every run raises the alert again while the
+ * fault lasts, and staff operations counts the waiting files. Rows it cannot
  * finish keep their claim and are claimed again after the lease ends
  * (deleting a missing object again is harmless).
  */
@@ -544,7 +544,7 @@ async function cleanMedia({
     purgeFailed: false,
     /** HTTP status of the last failed purge; null when no reply came. */
     purgeStatus: null as number | null,
-    /** Acknowledged without a purge after the purge kept failing. */
+    /** Deleted from storage but kept in the queue because the purge failed. */
     unpurged: 0,
   };
   const purgeCost = edgePurge ? PURGE_ATTEMPTS : 0;
@@ -556,7 +556,7 @@ async function cleanMedia({
     const perRow = result.batchFallback ? MEDIA_DELETES_PER_OBJECT + 1 : 1;
     const limit = Math.min(
       limits.mediaClaimPerRound,
-      // Each object takes three prefixes of the one purge request.
+      // Each object takes four prefixes of the one purge request.
       edgePurge ? PURGE_OBJECT_LIMIT : limits.mediaClaimPerRound,
       Math.floor((budget.remaining - fixed) / perRow)
     );
@@ -689,19 +689,15 @@ async function cleanMedia({
       if (purged) result.purged += deleted.length;
       else {
         result.purgeFailed = true;
-        if (setupError || attempts === PURGE_ATTEMPTS) {
-          // Acknowledge anyway: the objects are already deleted from storage.
-          if (result.unpurged === 0)
-            log.error(
-              `ALERT edge purge failing (HTTP ${result.purgeStatus ?? "none"}); removed media acknowledged without a purge`,
-              { setupError, attempts }
-            );
-          result.unpurged += deleted.length;
-        } else {
-          // No time left to try three times: the next run sends them again.
-          result.failed += deleted.length;
-          deleted.length = 0;
-        }
+        if (setupError || attempts === PURGE_ATTEMPTS)
+          log.error(
+            `ALERT edge purge failing (HTTP ${result.purgeStatus ?? "none"}); removed media waits in the queue until a purge succeeds`,
+            { setupError, attempts, waiting: deleted.length }
+          );
+        // Not acknowledged: a later run deletes (harmless) and purges them again.
+        result.unpurged += deleted.length;
+        result.failed += deleted.length;
+        deleted.length = 0;
       }
     }
 

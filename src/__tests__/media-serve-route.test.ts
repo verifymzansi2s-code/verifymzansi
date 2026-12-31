@@ -437,6 +437,7 @@ describe("GET /api/media/serve/[...key]", () => {
         put: vi.fn(async (req: Request, res: Response) => {
           store.set(req.url, res);
         }),
+        delete: vi.fn(async (req: Request) => store.delete(req.url)),
       };
       vi.stubGlobal("caches", { default: cache });
       const ctxSym = Symbol.for("__cloudflare-context__");
@@ -460,21 +461,25 @@ describe("GET /api/media/serve/[...key]", () => {
               }),
           },
         });
+        // Asked once more after the cache write: the same file is still there.
+        mockSend.mockResolvedValueOnce({ ETag: '"etag-edge-1"' });
 
         const params = { params: Promise.resolve({ key: ["media", "edge-photo.jpg"] }) };
         const first = await GET(createRequest(), params);
         expect(first.status).toBe(200);
         expect(first.headers.get("X-Media-Edge-Cache")).toBe("MISS");
-        expect(mockSend).toHaveBeenCalledTimes(1);
         expect(cache.put).toHaveBeenCalledTimes(1);
         expect(waitUntil).toHaveBeenCalledTimes(1);
+        await waitUntil.mock.calls[0]![0];
+        expect(mockSend).toHaveBeenCalledTimes(2);
+        expect(cache.delete).not.toHaveBeenCalled();
         await first.arrayBuffer();
 
         // Second request hits the edge cache and never calls S3.
         const second = await GET(createRequest(), params);
         expect(second.status).toBe(200);
         expect(second.headers.get("X-Media-Edge-Cache")).toBe("HIT");
-        expect(mockSend).toHaveBeenCalledTimes(1);
+        expect(mockSend).toHaveBeenCalledTimes(2);
 
         // Conditional If-None-Match on an edge-cached item returns 304 without S3,
         // carries baseline security headers, and cancels the unused cached body stream.
@@ -495,11 +500,68 @@ describe("GET /api/media/serve/[...key]", () => {
         expect(third.headers.get("Referrer-Policy")).toBe("strict-origin-when-cross-origin");
         expect(third.headers.get("Content-Security-Policy")).toContain("sandbox");
         expect(cancelCachedBody).toHaveBeenCalledTimes(1);
-        expect(mockSend).toHaveBeenCalledTimes(1);
+        expect(mockSend).toHaveBeenCalledTimes(2);
       } finally {
         if (prevCtx === undefined) delete globalRecord[ctxSym];
         else globalRecord[ctxSym] = prevCtx;
       }
+    });
+
+    describe("a file removed or replaced while it was being read", () => {
+      const id = "11111111-1111-4111-8111-111111111111";
+      const missing = () => Object.assign(new Error("missing"), { name: "NotFound" });
+      const file = (etag: string) => ({
+        ContentType: "image/webp",
+        ContentLength: 3,
+        ETag: etag,
+        Body: { transformToWebStream: () => new Response("abc").body },
+      });
+      /** One request on an empty cache; `after` is what storage answers after the write. */
+      const readThenCheck = async (name: string, reads: unknown[], after: unknown[]) => {
+        const store = new Map<string, Response>();
+        const cache = {
+          match: vi.fn(async () => undefined),
+          put: vi.fn(async (req: Request, res: Response) => void store.set(req.url, res)),
+          delete: vi.fn(async (req: Request) => store.delete(req.url)),
+        };
+        vi.stubGlobal("caches", { default: cache });
+        for (const answer of [...reads, ...after])
+          if (answer instanceof Error) mockSend.mockRejectedValueOnce(answer);
+          else mockSend.mockResolvedValueOnce(answer);
+        const res = await GET(createRequest(), {
+          params: Promise.resolve({ key: ["media", name] }),
+        });
+        // The visitor's answer never waits for, or depends on, the check.
+        expect(res.status).toBe(200);
+        expect(await res.text()).toBe("abc");
+        await vi.waitFor(() => expect(mockSend).toHaveBeenCalledTimes(reads.length + after.length));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(cache.put).toHaveBeenCalledOnce();
+        return store.size;
+      };
+
+      it("keeps the entry when the same file is still stored", async () => {
+        expect(await readThenCheck(id, [file('"a"')], [{ ETag: '"a"' }])).toBe(1);
+      });
+      it("deletes the entry when the file is gone", async () => {
+        expect(await readThenCheck(id, [file('"a"')], [missing()])).toBe(0);
+      });
+      it("deletes the entry when another file took its place", async () => {
+        expect(await readThenCheck(id, [file('"a"')], [{ ETag: '"b"' }])).toBe(0);
+      });
+      it("deletes the entry when storage does not answer the check", async () => {
+        expect(await readThenCheck(id, [file('"a"')], [new Error("timeout")])).toBe(0);
+      });
+      it("keeps the original served for a photo copy that was never made", async () => {
+        const name = `${id}.w800.webp`;
+        const after = [missing(), { ETag: '"a"' }];
+        expect(await readThenCheck(name, [missing(), file('"a"')], after)).toBe(1);
+      });
+      it("deletes that entry too once the original is gone", async () => {
+        const name = `${id}.w800.webp`;
+        const after = [missing(), missing()];
+        expect(await readThenCheck(name, [missing(), file('"a"')], after)).toBe(0);
+      });
     });
 
     it("never caches 404 errors or ?download= attachments in caches.default", async () => {

@@ -49,6 +49,9 @@ const LIGHT_SHORT_SIDE = 540;
 /** A copy must last at least this share of its video (a size cap can cut one short). */
 const MIN_LENGTH_SHARE = 0.95;
 const PURGE_TIMEOUT_MS = 15_000;
+/** A removed video's purge: one request, and the waits before the next ones. */
+const REMOVED_PURGE_TIMEOUT_MS = 5_000;
+const REMOVED_PURGE_WAITS_MS = [1_000, 3_000];
 
 const claimedJob = z.strictObject({
   object_id: z.uuid(),
@@ -344,12 +347,28 @@ export async function storeVideoCover(
  * A video removed while it was copied: deletes its copies and, for an `hd`
  * job, the file at its own address too (this job may have stored the
  * converted or cleaned file there); purges them (media
- * clean-up deletes the rest with the video).
+ * clean-up deletes the rest with the video). The claim is over by now, so no
+ * later run comes back to this purge: a failed one is sent again here, and an
+ * ALERT names the video when all three fail.
  */
 async function removeCopies(objectKey: string, converted: boolean, environment: NodeJS.ProcessEnv) {
   const keys = [...videoCopyKeys(objectKey), ...(converted ? [objectKey] : [])];
   await deleteManyFromR2(publicBucket(environment), keys);
-  await purgeKeys(keys, environment);
+  const purge = cloudflareEdgePurge(environment);
+  if (!purge) return;
+  for (const wait of [0, ...REMOVED_PURGE_WAITS_MS]) {
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+    try {
+      await purge.purge(keys, AbortSignal.timeout(REMOVED_PURGE_TIMEOUT_MS));
+      return;
+    } catch {
+      log.warn("Removed video's edge purge failed", { keys: keys.length });
+    }
+  }
+  log.error("ALERT a removed video's cached copies were not cleared; see RUNBOOK", {
+    alert: "removed_video_not_purged",
+    objectKey,
+  });
 }
 
 /**

@@ -97,6 +97,23 @@ preflight then reports the database ahead, and a forward fix is preferred.
   fails) and `pnpm db:foundation:lint` (plpgsql_check; no new errors, no more
   warnings than `../lint-baseline.json`). CI runs all four.
 
+## Media clean-up: tried files go behind the others, 31 December 2026
+
+`20261231170000_media_cleanup_retry_order.sql` is pending. One replaced body,
+`internal.claim_media_cleanup`; no table, command, argument, result field or
+grant changes. Only the order changes: a removed file that was tried before
+moves back an hour for every try (at most 24), so files that keep failing cannot
+hold up the others, and their turn still comes. The website that merges with it
+keeps a removed file in this queue until its cached copies are cleared.
+
+**Order:** apply first, then merge. The website in use works with it unchanged.
+Read-only preflight:
+`../preflight/20261231170000_media_cleanup_retry_order.check.sql` ("update not
+applied" before, "already applied" after). Rollback:
+`../rollback/20261231170000_media_cleanup_retry_order.down.sql`; go back to an
+earlier website version first. Behaviour test:
+`scripts/test-foundation-media-cleanup-retry-order.mjs`.
+
 ## Posting routes: the posting check, 31 December 2026
 
 `20261231002500_posting_route_gate.sql` is applied. Every check that asks "may
@@ -11420,5 +11437,7 @@ Dates and times must be real (CI rejects, for example, `2026-02-30`).
   `update not applied; approvals: 0; open routes: 0`, after:
   `already applied; approvals: 0; open routes: 0`; production then matched the
   full replay (except the known schema grant difference)
+- `20261231170000_media_cleanup_retry_order.sql`: pending; apply first, then
+  merge
 
 <!-- applied-register:end -->

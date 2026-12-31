@@ -698,14 +698,67 @@ function buildEdgeCacheRequest(request: NextRequest, key: string): Request {
   return new Request(`${origin}/api/media/serve/${key}`, { method: "GET" });
 }
 
+/** The stored object's ETag ("" when storage names none), or null when it is not there. */
+async function storedEtag(key: string): Promise<string | null> {
+  const r2 = await getR2Binding();
+  if (r2) return (await r2.head(key))?.etag ?? null;
+  try {
+    const head = await getClient().send(
+      new HeadObjectCommand({
+        Bucket: process.env.R2_PUBLIC_BUCKET || "verifymzansi-public",
+        Key: key,
+      })
+    );
+    return head.ETag ?? "";
+  } catch (error) {
+    if (error instanceof Error && (error.name === "NoSuchKey" || error.name === "NotFound")) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+/**
+ * Whether storage still holds the file this answer was made from: the same
+ * version at the key, or, for a photo copy that was never made, the original
+ * photo served in its place.
+ */
+async function stillStored(key: string, servedEtag: string): Promise<boolean> {
+  const current = await storedEtag(key);
+  if (current !== null) return current === servedEtag;
+  const original = originalKeyForVariant(key);
+  return original !== null && (await storedEtag(original)) === servedEtag;
+}
+
 /**
  * Persist a response into the Cloudflare edge cache without delaying the client
  * response when Workers `ctx.waitUntil` is available.
+ *
+ * A file can be removed or replaced, and its cached copies purged, between the
+ * storage read and this write; the write would then bring the old file back
+ * for the cache's whole lifetime. So storage is asked once more after the
+ * write, and the entry is deleted again unless the same file is still there
+ * (or when storage does not answer). Removal deletes from storage before it
+ * purges, so a file removed after this check is covered by that purge. The
+ * delete reaches this data centre only, which is where the write went.
  */
-function putInEdgeCache(cache: Cache, cacheKey: Request, response: Response): void {
-  const write = cache.put(cacheKey, response).catch(() => {
-    // Edge cache write errors must never fail media delivery.
-  });
+function putInEdgeCache(cache: Cache, cacheKey: Request, response: Response, key: string): void {
+  const servedEtag = response.headers.get("ETag") ?? "";
+  const write = (async () => {
+    try {
+      await cache.put(cacheKey, response);
+    } catch {
+      // Edge cache write errors must never fail media delivery.
+      return;
+    }
+    const keep = await stillStored(key, servedEtag).catch(() => false);
+    if (keep) return;
+    try {
+      await cache.delete(cacheKey);
+    } catch {
+      logger.warn("Late media cache entry not deleted; it expires on its own", { key });
+    }
+  })();
   // Use OpenNext's already-bound Cloudflare execution context when present.
   const contextSymbol = Symbol.for("__cloudflare-context__");
   const globalScope = globalThis as Record<PropertyKey, unknown>;
@@ -799,7 +852,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ key
     response.status === 200 &&
     response.headers.get("Cache-Control")?.startsWith("public,")
   ) {
-    putInEdgeCache(edgeCache, cacheKey, response.clone());
+    putInEdgeCache(edgeCache, cacheKey, response.clone(), key);
     response.headers.set("X-Media-Edge-Cache", "MISS");
   }
   return response;
