@@ -13,3 +13,8 @@ reason = "braces 3.0.3 ships with the reviewed upstream fix backported (patches/
 id = "GHSA-fc5q-39xc-vjpf"
 ignoreUntil = 2027-01-31T00:00:00Z
 reason = "picomatch ReDoS through crafted glob patterns (2.3.2, 4.0.4, 4.0.7; no fixed release on 2026-11-17, when the advisory was widened to 4.0.7). It needs an attacker to supply the glob pattern. picomatch reaches this repository only through build and development tools (tailwindcss via chokidar, micromatch and sucrase/tinyglobby; @sentry/nextjs's build-time @rollup/plugin-commonjs; eslint-config-next; jscpd; vite), which match the repository's own fixed globs. No code in src/ or workers/ uses picomatch, micromatch, anymatch, fast-glob or tinyglobby, and no visitor input reaches a glob. Owner-approved exception (2026-11-17). Remove once picomatch publishes a fixed release."
+
+[[IgnoredVulns]]
+id = "GHSA-w4g8-mp59-hhc3"
+ignoreUntil = 2027-01-31T00:00:00Z
+reason = "glob 15.0.5, low severity: a custom ignore object with a childrenIgnored() method can be bypassed. Text ignore patterns still filter results correctly. glob is a build and development tool here, used only by @opennextjs/cloudflare, @sentry/nextjs's build plugins and scripts/minimatch-compat.test.mjs, which pass text patterns or no ignore; none passes an ignore object, and no visitor input reaches a glob. The fix (15.0.14, 25 December 2026) was younger than the 7-day release-age rule and needs a newer minimatch than the reviewed, patched 11.0.25. Remove when glob and minimatch are next updated."
