@@ -99,7 +99,7 @@ preflight then reports the database ahead, and a forward fix is preferred.
 
 ## Media clean-up: a removed file is finished only when it is gone, 31 December 2026
 
-`20261231170000_media_cleanup_retry_order.sql` is pending. Three replaced
+`20261231170000_media_cleanup_retry_order.sql` is applied. Three replaced
 bodies; no table, command, argument, result type or grant changes.
 `internal.claim_media_cleanup` takes files by the time they were let go, and one
 tried before an hour later for every try (at most 24), so files that keep
@@ -11442,7 +11442,10 @@ Dates and times must be real (CI rejects, for example, `2026-02-30`).
   `update not applied; approvals: 0; open routes: 0`, after:
   `already applied; approvals: 0; open routes: 0`; production then matched the
   full replay (except the known schema grant difference)
-- `20261231170000_media_cleanup_retry_order.sql`: pending; apply first, then
-  merge
+- `20261231170000_media_cleanup_retry_order.sql`: applied 2026-12-31 18:25 UTC;
+  the same way, before the merge; read-only preflight before:
+  `update not applied; removals waiting: 0; tried more than once: 0`, after:
+  `already applied; removals waiting: 0; tried more than once: 0`; production
+  then matched the full replay (except the known schema grant difference)
 
 <!-- applied-register:end -->
