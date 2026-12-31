@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.unmock("./outcome-beacon");
+
 const sendBeacon = vi.fn((_url: string, _body: Blob) => true);
 
 beforeEach(() => {
