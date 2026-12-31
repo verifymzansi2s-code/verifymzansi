@@ -99,12 +99,10 @@ preflight then reports the database ahead, and a forward fix is preferred.
 
 ## Posting routes: the posting check, 31 December 2026
 
-`20261231002500_posting_route_gate.sql` is pending: it has NOT been applied to
-staging or production (see the [applied register](#applied-register)). Every
-check that asks "may this account post?" now also accepts a running approval on
-an open posting route. Both routes stay off, so nobody's right to post changes.
-Four replaced bodies; no table, command, argument, result field or grant
-changes.
+`20261231002500_posting_route_gate.sql` is applied. Every check that asks "may
+this account post?" now also accepts a running approval on an open posting
+route. Both routes stay off, so nobody's right to post changes. Four replaced
+bodies; no table, command, argument, result field or grant changes.
 
 - `internal.posting_permission_key(uuid,uuid)`: an accepted ID review comes
   first, whatever the post. For an approval with a post, the post must be the
@@ -143,8 +141,8 @@ base update refuses. Behaviour test:
 
 ## Incoming enquiry counts, 30 December 2026
 
-Pending owner approval. Apply before deploying the website. An authenticated
-read returns the member's incoming enquiry counts for the last 30 Johannesburg
+`20261230183001_member_enquiry_totals.sql` is applied. An authenticated read
+returns the member's incoming enquiry counts for the last 30 Johannesburg
 calendar days. No data is copied. Run the matching read-only preflight before
 and after applying. The rollback removes only the new reads after the website
 has stopped using them. The member activity suite runs against disposable
@@ -11413,7 +11411,14 @@ Dates and times must be real (CI rejects, for example, `2026-02-30`).
   12:06 UTC; the same way; read-only preflight before: `update not applied`,
   after: `already applied`; production then matched the full replay (except the
   known schema grant difference)
-- `20261230183001_member_enquiry_totals.sql`: pending
-- `20261231002500_posting_route_gate.sql`: pending
+- `20261230183001_member_enquiry_totals.sql`: applied 2026-12-31 04:25 UTC; the
+  same way; read-only preflight before: `update not applied`, after:
+  `already applied`; production then matched the full replay (except the known
+  schema grant difference)
+- `20261231002500_posting_route_gate.sql`: applied 2026-12-31 09:27 UTC; the
+  same way, staging first; read-only preflight before:
+  `update not applied; approvals: 0; open routes: 0`, after:
+  `already applied; approvals: 0; open routes: 0`; production then matched the
+  full replay (except the known schema grant difference)
 
 <!-- applied-register:end -->
