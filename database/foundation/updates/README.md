@@ -99,8 +99,8 @@ preflight then reports the database ahead, and a forward fix is preferred.
 
 ## Incoming enquiry counts, 30 December 2026
 
-Pending owner approval. Apply before deploying the website. An authenticated
-read returns the member's incoming enquiry counts for the last 30 Johannesburg
+`20261230183001_member_enquiry_totals.sql` is applied. An authenticated read
+returns the member's incoming enquiry counts for the last 30 Johannesburg
 calendar days. No data is copied. Run the matching read-only preflight before
 and after applying. The rollback removes only the new reads after the website
 has stopped using them. The member activity suite runs against disposable
@@ -11368,7 +11368,9 @@ Dates and times must be real (CI rejects, for example, `2026-02-30`).
   12:06 UTC; the same way; read-only preflight before: `update not applied`,
   after: `already applied`; production then matched the full replay (except the
   known schema grant difference)
-
-- `20261230183001_member_enquiry_totals.sql`: pending
+- `20261230183001_member_enquiry_totals.sql`: applied 2026-12-31 04:25 UTC; the
+  same way; read-only preflight before: `update not applied`, after:
+  `already applied`; production then matched the full replay (except the known
+  schema grant difference)
 
 <!-- applied-register:end -->
