@@ -14,7 +14,8 @@ with bodies as (
     (select md5(replace(p.prosrc,E'\r\n',E'\n')) from pg_proc p where p.oid=to_regprocedure(e.signature)) as body
   from (values
     ('internal.claim_media_cleanup(integer)','dd45ba4c07c79461448f6663a5a16b1b','af3d55b6b5aa55af12cdb9a616232567'),
-    ('internal.mark_media_deleted(uuid,uuid)','c34a29cb6652b4242891a07056ed574c','e0f02147f14d0abb23a1c5fc18ba5ea1')
+    ('internal.mark_media_deleted(uuid,uuid)','c34a29cb6652b4242891a07056ed574c','096b9fbfcd4a8d16400ba8a448309228'),
+    ('internal.media_object_transition_guard()','b8d3afafd620d3f303ef7054bf70176b','a79ba8a6930e64c1add224a0c85287e1')
   ) as e(signature,reviewed,updated)
 ), waiting as (
   select count(*) as total, count(*) filter (where m.cleanup_attempt > 1) as tried

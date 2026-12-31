@@ -25,13 +25,16 @@ import {
 const UPDATE = "20261231170000_media_cleanup_retry_order.sql";
 const CLAIM = "internal.claim_media_cleanup(integer)";
 const MARK = "internal.mark_media_deleted(uuid,uuid)";
+const GUARD = "internal.media_object_transition_guard()";
 const REVIEWED = {
   [CLAIM]: "dd45ba4c07c79461448f6663a5a16b1b",
   [MARK]: "c34a29cb6652b4242891a07056ed574c",
+  [GUARD]: "b8d3afafd620d3f303ef7054bf70176b",
 };
 const UPDATED = {
   [CLAIM]: "af3d55b6b5aa55af12cdb9a616232567",
-  [MARK]: "e0f02147f14d0abb23a1c5fc18ba5ea1",
+  [MARK]: "096b9fbfcd4a8d16400ba8a448309228",
+  [GUARD]: "a79ba8a6930e64c1add224a0c85287e1",
 };
 const LABEL = "media cleanup retry order";
 const COUNTS = "removals waiting: \\d+; tried more than once: \\d+$";
@@ -77,7 +80,7 @@ await runTwoAdminUpdateCheck(SETUP, async (run) => {
   });
   await checkPreflightBeforeApply(kit, database, check, {
     label: LABEL,
-    signatures: [CLAIM, MARK],
+    signatures: [CLAIM, MARK, GUARD],
     notApplied: NOT_APPLIED,
     rows: 2,
   });
@@ -87,19 +90,16 @@ await runTwoAdminUpdateCheck(SETUP, async (run) => {
     notApplied: NOT_APPLIED,
   });
 
-  await check("both functions have the update's bodies and keep their grants", () => {
+  await check("the functions have the update's bodies and keep their grants", () => {
     for (const [signature, md5] of Object.entries(UPDATED)) {
       assert.equal(functionBodyMd5(kit, signature), md5, signature);
       for (const role of ["anon", "authenticated"])
+        assert.equal(q(`select has_function_privilege('${role}','${signature}','execute');`), "f");
+      if (signature !== GUARD)
         assert.equal(
-          q(`select has_function_privilege('${role}','${signature}','execute');`),
-          "f",
-          role
+          q(`select has_function_privilege('service_role','${signature}','execute');`),
+          "t"
         );
-      assert.equal(
-        q(`select has_function_privilege('service_role','${signature}','execute');`),
-        "t"
-      );
     }
   });
 
@@ -164,6 +164,52 @@ await runTwoAdminUpdateCheck(SETUP, async (run) => {
     assert.equal(second.object_id, id);
     assert.equal(mark(second), "t");
     assert.equal(q(`select state from private.media_objects where id='${id}';`), "deleted");
+  });
+
+  await check("a clean-up under way when the copy or the move ends cannot finish the video", () => {
+    for (const [begin, end] of [
+      [
+        "copy_token='11111111-1111-4111-8111-111111111111',copy_lease_until=now()+interval '20 minutes'",
+        (id) =>
+          service(
+            `select api.record_video_copies('${id}','11111111-1111-4111-8111-111111111111',false,false,'done');`
+          ),
+      ],
+      [
+        "withheld_at=now(),withheld_move_until=now()+interval '10 minutes'",
+        (id) => service(`select api.record_withheld_video_move('${id}','restore',true);`),
+      ],
+    ]) {
+      clear();
+      const id = removed("1 minute", { kind: "video" });
+      q(`update private.media_objects set ${begin} where id='${id}';`);
+      // The clean-up deletes the files; the copy or move then stores one and ends.
+      const [first] = claim(5);
+      q(end(id));
+      kit.fails(
+        service(`select api.mark_media_deleted('${id}','${first.claim_token}');`),
+        "22023",
+        /not awaiting deletion/
+      );
+      q(
+        `update private.media_objects set cleanup_lease_until=now()-interval '1 second' where id='${id}';`
+      );
+      const [second] = claim(5);
+      assert.equal(second.object_id, id);
+      assert.equal(
+        q(service(`select api.mark_media_deleted('${id}','${second.claim_token}');`)),
+        "t"
+      );
+    }
+  });
+
+  await check("a video removed during a move after a takedown waits for that move", () => {
+    clear();
+    const id = removed("1 minute", { kind: "video" });
+    q(`update private.media_objects set withheld_at=now(),
+      withheld_move_until=now()+interval '10 minutes' where id='${id}';`);
+    const [first] = claim(5);
+    assert.equal(q(service(`select api.mark_media_deleted('${id}','${first.claim_token}');`)), "f");
   });
 
   await check("a running lease still keeps a file from being taken twice; tries count up", () => {

@@ -99,15 +99,17 @@ preflight then reports the database ahead, and a forward fix is preferred.
 
 ## Media clean-up: a removed file is finished only when it is gone, 31 December 2026
 
-`20261231170000_media_cleanup_retry_order.sql` is pending. Two replaced bodies;
-no table, command, argument, result type or grant changes.
+`20261231170000_media_cleanup_retry_order.sql` is pending. Three replaced
+bodies; no table, command, argument, result type or grant changes.
 `internal.claim_media_cleanup` takes files by the time they were let go, and one
 tried before an hour later for every try (at most 24), so files that keep
-failing cannot hold up the others and still get their turn.
-`internal.mark_media_deleted` answers false while a video removed during copying
-still has a live copy claim, so whatever the copier stores after the deletion is
-deleted by a later run. The website that merges with it keeps a removed file in
-this queue until its cached copies are cleared.
+failing cannot hold up the others and still get their turn. A video removed
+while it is copied, or moved after a takedown, stays queued until that claim is
+over (`internal.mark_media_deleted` answers false), and a clean-up under way
+when it ends cannot finish the video (`internal.media_object_transition_guard`),
+so whatever was stored after the deletion is deleted by a later run. The website
+that merges with it keeps a removed file in this queue until its cached copies
+are cleared.
 
 **Order:** apply first, then merge. The website in use works with it unchanged.
 Read-only preflight:
