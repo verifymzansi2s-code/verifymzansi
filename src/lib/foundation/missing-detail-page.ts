@@ -18,11 +18,12 @@ import { foundationServerPublicApi } from "./server-public";
  *   (no public post of that page's kinds, no listed organisation). The page
  *   still makes its own, finer check.
  * - false when a read fails or is slow: the page renders as before.
- * - answers that a post or organisation exists are kept for a minute,
- *   counted from the database read, per server instance, so a busy post costs one extra read a minute, not one per
- *   view. A post that goes offline within that minute shows the page's "not
- *   available" design with 200 until the answer expires, as before. Missing
- *   answers are not kept: a new post is found at once.
+ * - answers that a post or organisation exists are kept for a minute, counted
+ *   from the database read, so a busy post costs one extra read a minute, not
+ *   one per view. A post that leaves the site through this server is forgotten
+ *   at once (forget-public-post.ts); elsewhere its page shows the "not
+ *   available" design with 200 until the answer expires. Missing answers are
+ *   not kept: a new post is found at once.
  */
 export interface MissingDetailPageReads {
   postKind(id: string): Promise<"listing" | "business" | "event" | null>;
