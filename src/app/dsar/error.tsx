@@ -56,7 +56,7 @@ export default function DsarError({
           </div>
         </div>
       </main>
-      <Footer />
+      <Footer showPostBand={false} />
     </div>
   );
 }

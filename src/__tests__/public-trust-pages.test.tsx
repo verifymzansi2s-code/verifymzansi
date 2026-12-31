@@ -336,7 +336,7 @@ describe("public trust pages", () => {
     render(await PricingPage());
 
     expect(
-      screen.getByRole("heading", { level: 1, name: "Start free. Then one simple price." })
+      screen.getByRole("heading", { level: 1, name: "How many posts do you need live at once?" })
     ).toBeInTheDocument();
     // Payment and refund transparency now lives in the "How billing works" FAQ.
     expect(screen.getByText("How billing works")).toBeInTheDocument();

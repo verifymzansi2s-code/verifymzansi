@@ -10,7 +10,7 @@ import { expect, test, type Page } from "@playwright/test";
 // - the site header has none (Register and + Post are tinted, not filled);
 // - in the page's main content, no two of them fit on one screen (the top of
 //   one and the bottom of the next are less than a viewport height apart);
-// - the footer has at most one (the closing band's gold "Post for free");
+// - the footer has at most one (the closing band's gold "Create a post");
 // - where that footer button is the page's main button (Home), the page's main
 //   content has no filled button at all.
 // Selected states (tabs, current page, pressed filters) and disabled buttons
@@ -34,10 +34,9 @@ const FILLED_RGB: ReadonlyArray<readonly [number, number, number]> = [
 
 /** `main`: the page's main button; `mainIn: "footer"` when it is the footer band's. */
 const PAGES: ReadonlyArray<{ path: string; main?: RegExp; mainIn?: "main" | "footer" }> = [
-  // Home: the About section's "Post for free" is outlined; the footer band's gold one is the main one.
-  { path: "/", main: /^Post for free/, mainIn: "footer" },
-  { path: "/pricing", main: /^Post for free$/ },
-  { path: "/advertise", main: /^Post for free$/ },
+  { path: "/", main: /^Create a post/ },
+  { path: "/pricing", main: /^Create a post$/ },
+  { path: "/advertise", main: /^Create a post$/ },
   // No marketplace post is seeded, so the empty box's button is the main one.
   { path: "/mzansi-market", main: /Post a listing/ },
   { path: "/mzansi-business" },

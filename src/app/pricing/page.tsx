@@ -1,4 +1,14 @@
-import { CalendarDays, LockKeyhole, ReceiptText, ShieldCheck } from "lucide-react";
+import Link from "next/link";
+import {
+  ArrowRight,
+  CalendarDays,
+  Landmark,
+  Layers,
+  LockKeyhole,
+  ReceiptText,
+  ShieldCheck,
+  User,
+} from "lucide-react";
 import { safeJsonLd } from "@/lib/utils/sanitize-html";
 
 import { TrialPolicy } from "@/components/billing/trial-policy";
@@ -10,6 +20,16 @@ import { BrandSurface } from "@/components/brand";
 import { Reveal } from "@/components/marketing/reveal";
 import { PartnerLogo } from "@/components/shared/partner-logo";
 import { PricingOffers } from "@/components/billing/pricing-offers";
+import { INDIVIDUAL_SLOT_LIMIT, POSTS_PER_SLOT_PER_30_DAYS } from "@/lib/billing/slot-checkout";
+import {
+  PACKAGE_MIN_SLOTS,
+  PACKAGE_SLOT_PRICE_CENTS_PER_30_DAYS,
+} from "@/lib/billing/slot-packages";
+import {
+  RETAIL_OFFERS,
+  SPONSOR_PLACE_PRICE_CENTS_PER_30_DAYS,
+  formatPlanPrice,
+} from "@/lib/constants/pricing";
 import { getCommercialCatalog } from "@/lib/commercial/plans";
 import { getTrustPublicConfig } from "@/lib/trust-public-config";
 import { readVatStatusWording } from "@/lib/foundation/vat-registration";
@@ -18,6 +38,31 @@ const HERO_POINTS = [
   { icon: ReceiptText, label: "Never renews" },
   { icon: LockKeyhole, label: "Secure Ozow checkout" },
   { icon: CalendarDays, label: "Events always free" },
+] as const;
+
+/** The three ways to pay, by how many posts someone needs live. */
+const CHOICES = [
+  {
+    icon: User,
+    need: `1 to ${INDIVIDUAL_SLOT_LIMIT} posts live`,
+    name: "Individual",
+    price: null,
+    href: "#plan-prices",
+  },
+  {
+    icon: Layers,
+    need: `${PACKAGE_MIN_SLOTS} or more posts live`,
+    name: "Multi-listing",
+    price: `${formatPlanPrice(PACKAGE_SLOT_PRICE_CENTS_PER_30_DAYS)} per slot for 30 days, with stock tools`,
+    href: "/pricing/multi-listing",
+  },
+  {
+    icon: Landmark,
+    need: "Paying for other businesses",
+    name: "Business Sponsors",
+    price: `${formatPlanPrice(SPONSOR_PLACE_PRICE_CENTS_PER_30_DAYS)} per place for 30 days`,
+    href: "/sponsors#programmes",
+  },
 ] as const;
 
 export const metadata = {
@@ -52,7 +97,9 @@ export default async function PricingPage() {
         },
       })),
     },
-  };
+  }; // The same price the comparison cards show.
+  const monthCents = (catalog.retail.find((offer) => offer.durationDays === 30) ?? RETAIL_OFFERS[0])
+    .priceCents;
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -73,11 +120,12 @@ export default async function PricingPage() {
                 id="pricing-title"
                 className="mt-4 font-display text-[2.2rem] font-extrabold leading-[1.05] tracking-[-0.03em] text-white sm:text-5xl"
               >
-                Start free.{" "}
-                <span className="gold-shine text-brand-gold-300">Then one simple price.</span>
+                How many posts do you need{" "}
+                <span className="gold-shine text-brand-gold-300">live at once?</span>
               </h1>
               <p className="mt-4 max-w-xl text-base leading-7 text-white/75 sm:text-lg sm:leading-8">
-                Your first post is free. After that, the same price in every section.
+                One slot holds one live post. Choose how many slots you need and for how long. You
+                pay once.
               </p>
               <ul className="mt-6 flex flex-wrap gap-x-6 gap-y-3 text-sm font-medium text-white/90">
                 {HERO_POINTS.map(({ icon: Icon, label }) => (
@@ -99,10 +147,38 @@ export default async function PricingPage() {
           aria-labelledby="plans-title"
           className="container-page scroll-mt-28 py-10 sm:py-14"
         >
-          <div className="mx-auto mb-7 max-w-2xl text-center">
-            <h2 id="plans-title" className="section-title">
-              Plans
-            </h2>
+          <h2 id="plans-title" className="section-title text-center">
+            Find your fit
+          </h2>
+          <ul className="mx-auto mt-6 grid max-w-6xl gap-3 md:grid-cols-3">
+            {CHOICES.map(({ icon: Icon, need, name, price, href }) => (
+              <li key={name}>
+                <Link
+                  href={href}
+                  prefetch={false}
+                  className="group surface-card flex h-full items-center gap-4 p-4 transition-colors hover:border-link focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Icon className="h-5 w-5 shrink-0 text-link" aria-hidden="true" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm text-muted-foreground">{need}</span>
+                    <span className="block font-semibold text-foreground">{name}</span>
+                    <span className="block text-sm text-muted-foreground">
+                      {price ?? `${formatPlanPrice(monthCents)} per slot for 30 days`}
+                    </span>
+                  </span>
+                  <ArrowRight
+                    className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
+                    aria-hidden="true"
+                  />
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <div id="plan-prices" className="mx-auto mb-7 mt-12 max-w-2xl scroll-mt-28 text-center">
+            <h2 className="section-title">Compare prices</h2>
+            <p className="mt-3 text-muted-foreground">
+              {`Each Individual slot lets up to ${POSTS_PER_SLOT_PER_30_DAYS} posts go live every 30 days, one at a time. A post you mark as sold keeps its slot for 3 days. Delete it sooner to free the slot.`}
+            </p>
           </div>
           <Reveal>
             <PricingOffers offers={catalog.retail} onSale={catalog.onSale} />

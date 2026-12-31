@@ -1,6 +1,5 @@
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { RETAIL_OFFERS } from "@/lib/constants/pricing";
 import AdvertisePage from "./page";
 import type * as HiddenFeatures from "@/lib/hidden-features";
 
@@ -41,168 +40,46 @@ vi.mock("@/components/brand", async (importOriginal) => ({
   VerificationEmblem: () => null,
 }));
 
-const catalog = vi.hoisted(() => ({ retail: [] as unknown[] }));
-vi.mock("@/lib/commercial/plans", () => ({
-  getCommercialCatalog: async () => ({ ...catalog, source: "database", onSale: false }),
+vi.mock("@/components/marketing/live-video-showcase", () => ({
+  LiveVideoShowcase: () => <div data-testid="example" />,
 }));
-
 describe("AdvertisePage", () => {
   beforeEach(() => {
-    catalog.retail = RETAIL_OFFERS.map((offer) => ({ ...offer, planIds: {} }));
     switches.youtubeLine = false;
   });
-
-  it("offers our social media between 'Where your post appears' and the checks", async () => {
-    const { container } = render(await AdvertisePage());
-
-    const heading = screen.getByRole("heading", {
-      level: 2,
-      name: "Get seen on our social media too",
-    });
-    const section = heading.closest("section")!;
-    const order = Array.from(container.querySelectorAll("h2")).map((node) => node.id);
-    expect(order.indexOf("advertise-social-title")).toBe(
-      order.indexOf("advertise-areas-title") + 1
+  it("keeps the live example and routes different decisions to the right pages", () => {
+    const { container } = render(<AdvertisePage />);
+    expect(screen.getByTestId("example")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      "Show local customers what you offer."
     );
-    expect(order.indexOf("advertise-checks-title")).toBe(
-      order.indexOf("advertise-social-title") + 1
-    );
-
-    const text = section.textContent ?? "";
-    expect(text).toContain(
-      "With your permission, we share posts on our Facebook, Instagram, TikTok and YouTube: businesses, products and services, stays, tourism, events and markets."
-    );
-    expect(text).toContain(
-      "You choose yes or no when you submit your post, and you can change it in your dashboard."
-    );
-    expect(text).toContain("Sharing is our editorial choice and isn’t guaranteed.");
-    // The YouTube line waits until interviews are published.
-    expect(text).not.toMatch(/presenter/);
-
-    const contact = screen.getByRole("link", { name: "Interviews and proposals: contact us" });
-    expect(contact).toHaveAttribute("href", "/contact?topic=organisation_proposal");
-    expect(
-      section.querySelector("h3")?.textContent,
-      "the Follow us block sits under the section heading"
-    ).toBe("Follow us");
-    const accounts = Array.from(section.querySelectorAll("a[target='_blank']"));
-    expect(accounts).toHaveLength(4);
-    // Text links only: no filled button in the section.
-    for (const link of [contact, ...accounts]) expect(link.className).not.toMatch(/\bbg-/);
-    expect(section.querySelector("button")).toBeNull();
+    for (const [name, href] of Object.entries({
+      "Create a post": "/post/create",
+      "See pricing": "/pricing",
+      "Refunds and cancelling in the Terms": "/terms#refunds",
+      "What we check": "/trust-safety#badges",
+      "Send us a message": "/contact?topic=organisation_proposal",
+    })) {
+      expect(screen.getByRole("link", { name })).toHaveAttribute("href", href);
+    }
+    for (const [id, href] of Object.entries({
+      individual: "/pricing#plans",
+      "multi-listing": "/pricing/multi-listing",
+      programmes: "/sponsors",
+    })) {
+      expect(container.querySelector("#" + id + " a")).toHaveAttribute("href", href);
+    }
+    expect(container.querySelector("table")).toBeNull();
+    expect(container.textContent).not.toMatch(/Urgent|Boost|Featured|guaranteed sales/);
   });
-
-  it("shows the YouTube line once its switch is on", async () => {
+  it("makes optional sharing clear without promising exposure", () => {
+    render(<AdvertisePage />);
+    expect(screen.getByText(/Only with your permission/)).toHaveTextContent("isn’t guaranteed");
+    expect(screen.queryByText(/presenter/)).toBeNull();
+  });
+  it("only mentions interviews on YouTube once enabled", () => {
     switches.youtubeLine = true;
-    render(await AdvertisePage());
-    expect(
-      screen.getByText(
-        "On YouTube, our presenter interviews clients about their businesses, products and services, and we run programmes on tourism, business, events and markets."
-      )
-    ).toBeInTheDocument();
-  });
-
-  it("answers 'Will you share my post on social media?'", async () => {
-    render(await AdvertisePage());
-    expect(screen.getByText("Will you share my post on social media?")).toBeInTheDocument();
-    expect(
-      screen.getByText(/^Only if you say yes\. You choose yes or no when you submit your post/)
-    ).toBeInTheDocument();
-  });
-
-  it("explains the three packages, with a chooser", async () => {
-    const { container } = render(await AdvertisePage());
-
-    expect(
-      screen.getByRole("heading", {
-        level: 1,
-        name: /Get seen by local buyers who know who they are dealing with/i,
-      })
-    ).toBeInTheDocument();
-    expect(screen.getAllByRole("link", { name: "Post for free" })[0]).toHaveAttribute(
-      "href",
-      "/post/create"
-    );
-    expect(screen.getByRole("link", { name: "See plans" })).toHaveAttribute("href", "/pricing");
-
-    expect(container.querySelector("#individual")).not.toBeNull();
-    expect(container.querySelector("#multi-listing")).not.toBeNull();
-    expect(container.querySelector("#programmes")).not.toBeNull();
-    expect(container.querySelector("#packages")).not.toBeNull();
-    expect(screen.getAllByRole("link", { name: /^Full details of/ })).toHaveLength(3);
-    expect(screen.getByRole("link", { name: /Talk to us about sponsoring/ })).toHaveAttribute(
-      "href",
-      "/contact?topic=organisation_proposal"
-    );
-  });
-
-  it("states the live edit allowance (over the post's life, by slot length)", async () => {
-    const { container } = render(await AdvertisePage());
-
-    expect(
-      screen.getAllByText(
-        "Each live post: up to 2, 6 or 12 approved edits for a 30-, 90- or 180-day slot"
-      ).length
-    ).toBeGreaterThan(0);
-    expect(container.textContent).not.toMatch(/Up to 2 approved edits|for every 30 days/);
-  });
-
-  it("offers 1 to 4 Individual slots and makes no 'people can trust' claim", async () => {
-    const { container } = render(await AdvertisePage());
-    const text = container.textContent ?? "";
-
-    expect(text).toMatch(/you can hold 1 to 4 slots at a time/);
-    expect(text).toMatch(/1 to 4 live slots at a time/);
-    expect(screen.getByText("Individual slots (price per slot)")).toBeInTheDocument();
-    expect(text).not.toMatch(/people can trust|One live slot|1 live slot in/);
-  });
-
-  it("answers 'Can I cancel?' as the Terms' Paying and Refunds & cancelling sections do", async () => {
-    const { container } = render(await AdvertisePage());
-    const text = container.textContent ?? "";
-
-    expect(screen.getByText("Can I cancel?")).toBeInTheDocument();
-    for (const rule of [
-      "Apart from your first purchase, a change of mind is not a reason for a refund: before you pay, you agree that your slot starts as soon as your payment is confirmed, so the 7-day cooling-off does not apply.",
-      "Your first purchase: if you email billing@verifymzansi.com from your account's email address within 5 business days after its payment is confirmed, we cancel it and refund it in full.",
-      "A rejected post keeps its slot: correct it and submit it again.",
-      "If we wrongly reject a post, a paid slot does not work, or the site is down for more than 24 hours in a row, we first add the days you lost; if you still ask, we refund a reasonable part of the price for those days.",
-      "If you are an individual (sole traders included), you can cancel a slot or a Multi-listing package by emailing billing@verifymzansi.com from your account's email address.",
-      "It runs for 20 more business days, then we credit its unused whole days, less a R50 fee; if that is R0 or less, nothing is paid, so cancelling a 30-day slot usually returns nothing.",
-      "Closing your account counts as a request to cancel all your slots and your package.",
-      "Companies and other organisations are not refunded for unused days.",
-      "Billing errors and duplicate payments are refunded in full once we have checked them.",
-      "Refunds are paid to the original payment method, through our payment provider's refund service, or by EFT into a bank account in your own name, within 30 days after we approve them.",
-      "Your rights under the Consumer Protection Act are not affected.",
-    ])
-      expect(text).toContain(rule);
-    expect(screen.getByRole("link", { name: "Refunds & cancelling in the Terms" })).toHaveAttribute(
-      "href",
-      "/terms#refunds"
-    );
-    expect(text).not.toMatch(/Unused days are not refunded|We refund rejected posts/);
-    expect(text).not.toMatch(/statutory cooling-off rights apply|is not refunded either/);
-  });
-
-  it("offers no paid add-ons (removed, item 37)", async () => {
-    const { container } = render(await AdvertisePage());
-
-    expect(screen.queryByRole("heading", { name: "Get more eyes on a post" })).toBeNull();
-    expect(container.textContent).not.toMatch(/Urgent|Boost|Featured/);
-  });
-
-  it("shows a price sheet for each package and links to the full pricing page", async () => {
-    const { container } = render(await AdvertisePage());
-
-    expect(screen.getByRole("link", { name: "See individual prices" })).toHaveAttribute(
-      "href",
-      "/pricing#plans"
-    );
-    expect(screen.getByText("Individual slots (price per slot)")).toBeInTheDocument();
-    expect(screen.getByText("Multi-listing price (total for the term)")).toBeInTheDocument();
-    expect(screen.getByText("Sponsor fee (total for the term)")).toBeInTheDocument();
-    expect(container.textContent).toMatch(/R69/);
-    expect(container.textContent).toMatch(/Paid slots open soon/);
-    expect(container.textContent).not.toMatch(/from R50|R50 for|R140|R250|while launch/);
+    render(<AdvertisePage />);
+    expect(screen.getByText(/our presenter interviews clients/)).toBeInTheDocument();
   });
 });

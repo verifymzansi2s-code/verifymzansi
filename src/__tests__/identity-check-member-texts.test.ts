@@ -22,7 +22,7 @@ const root = join(__dirname, "..");
  *
  * Owner decision, 11 Dec 2026: members are told who checks their ID before
  * they start, so Didit is also named where verification is explained (the
- * ID step, Trust & Safety, Advertise) and its logo shows in the footer and on the ID step. The
+ * ID step, Trust & Safety) and its logo shows in the footer and on the ID step. The
  * list stays closed: a new place that names Didit is a deliberate change.
  */
 const CONSENT_STEP = join("app", "verification", "independent-check.tsx");
@@ -30,7 +30,6 @@ const LEGAL_PAGES = [join("app", "privacy", "page.tsx"), join("app", "paia", "pa
 const EXPLAINING_PAGES = [
   join("app", "verification", "verification-ui.tsx"),
   join("app", "trust-safety", "page.tsx"),
-  join("app", "advertise", "page.tsx"),
   join("components", "layout", "payment-and-id-partners.tsx"),
   join("components", "shared", "partner-logo.tsx"),
 ];

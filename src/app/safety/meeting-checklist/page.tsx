@@ -62,7 +62,7 @@ export default function MeetingChecklistPage() {
         </div>
       </main>
 
-      <Footer />
+      <Footer showPostBand={false} />
     </div>
   );
 }

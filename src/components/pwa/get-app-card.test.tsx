@@ -4,10 +4,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockUsePathname } = vi.hoisted(() => ({ mockUsePathname: vi.fn() }));
-vi.mock("next/navigation", () => ({ usePathname: mockUsePathname }));
-
-import { FooterGetAppCard, GetAppCard, isFooterGetAppCardAllowed } from "./get-app-card";
+import { GetAppCard } from "./get-app-card";
 import { getInstallPromptState, resetInstallPromptStore } from "@/lib/pwa/install-prompt-store";
 
 const IPHONE =
@@ -101,16 +98,5 @@ describe("GetAppCard", () => {
     expect(screen.getByText(hint)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Got it" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  });
-
-  it("shows in the footer on public pages, not on home or during tasks", () => {
-    mockUsePathname.mockReturnValue("/mzansi-market");
-    const { unmount } = render(<FooterGetAppCard />);
-    expect(screen.getByRole("button", { name: "Install app" })).toBeTruthy();
-    unmount();
-
-    for (const path of ["/", "/install", "/post/create", "/billing/success", null]) {
-      expect(isFooterGetAppCardAllowed(path), String(path)).toBe(false);
-    }
   });
 });

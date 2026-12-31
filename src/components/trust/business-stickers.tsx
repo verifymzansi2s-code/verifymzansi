@@ -1,8 +1,5 @@
-import { Building2, Eye, IdCard } from "lucide-react";
-
 import type { BusinessStickerState } from "@/lib/business-verification/public";
 import { TrustPatch } from "@/components/trust/trust-patch";
-import { TRUST_PATCH_COPY } from "@/components/trust/trust-patch-copy";
 import { cn } from "@/lib/utils";
 
 function monthYear(iso: string): string {
@@ -47,30 +44,6 @@ function businessStickerLabels(state: BusinessStickerState, idLabel: string): Pa
   }
   return labels;
 }
-
-const ICONS = { id: IdCard, cipc: Building2, seen: Eye } as const;
-
-/** One-line meaning of each patch, for intros that link to the full help page. */
-export const BUSINESS_STICKER_SUMMARIES = [
-  {
-    key: "id",
-    icon: ICONS.id,
-    name: TRUST_PATCH_COPY.id.name,
-    summary: TRUST_PATCH_COPY.id.meaning,
-  },
-  {
-    key: "cipc",
-    icon: ICONS.cipc,
-    name: TRUST_PATCH_COPY.cipc.name,
-    summary: TRUST_PATCH_COPY.cipc.meaning,
-  },
-  {
-    key: "seen",
-    icon: ICONS.seen,
-    name: TRUST_PATCH_COPY.seen.name,
-    summary: TRUST_PATCH_COPY.seen.meaning,
-  },
-] as const;
 
 /**
  * Up to three verification patches: ID reviewed (blue shield), CIPC

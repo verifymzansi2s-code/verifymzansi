@@ -123,16 +123,16 @@ export default async function MultiListingPage() {
               ))}
             </ol>
             <Link
-              href="/advertise#multi-listing"
+              href="/pricing#billing-faq"
               className="mt-6 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-link underline-offset-4 hover:underline"
             >
-              Who multi-listing is for, and everything it includes
+              How billing works
               <ArrowRight aria-hidden="true" className="h-4 w-4" />
             </Link>
           </div>
         </section>
       </main>
-      <Footer />
+      <Footer showPostBand={false} />
     </div>
   );
 }

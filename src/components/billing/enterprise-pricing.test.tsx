@@ -19,7 +19,7 @@ describe("EnterprisePricing", () => {
     );
     expect(screen.getByRole("link", { name: /Full details of Business Sponsor/ })).toHaveAttribute(
       "href",
-      "/advertise#programmes"
+      "/sponsors#programmes"
     );
   });
 

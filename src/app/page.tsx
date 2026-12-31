@@ -162,11 +162,11 @@ export default async function HomePage() {
             <HomeSponsorsSection />
           </Suspense>
 
-          {/* ═══ What VerifyMzansi is, why it helps, and how to start ═══ */}
+          {/* ═══ What VerifyMzansi is, how to enquire and how to post ═══ */}
           <HomeAboutSection />
         </main>
 
-        <Footer />
+        <Footer showPostBand={false} />
       </div>
     </DisableMobileAutoplay>
   );
