@@ -205,6 +205,19 @@ function HeaderInner({
     </Link>
   );
 
+  // On the bar for everyone, signed in or not, on every screen size.
+  const renderBookmarksLink = () => (
+    <Link
+      href="/bookmarks"
+      prefetch={false}
+      title="Bookmarks"
+      aria-label="Bookmarks"
+      className="header-action inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+    >
+      <Bookmark className="h-5 w-5" aria-hidden="true" />
+    </Link>
+  );
+
   // Same shield and words as the phone tab bar's Get verified.
   // Plain <a> ensures a full document load so /verification receives its verification CSP/Permissions-Policy directly.
   const renderVerifyLink = (className?: string) => (
@@ -338,11 +351,13 @@ function HeaderInner({
               size="md"
               variant="transparent"
               priority
-              // Signed in on a phone under 360px, three 44px buttons share the bar: the shield
-              // stays, the wordmark steps aside so every button keeps a full-size target.
+              // On the narrowest phones (under 350px, or 387px signed in with alerts too) the
+              // buttons need the room: the shield stays, the wordmark steps aside.
               className={cn(
                 "header-phone-logo",
-                isAuthenticated && "max-[359px]:[&>span:last-child]:hidden"
+                isAuthenticated
+                  ? "max-[386px]:[&>span:last-child]:hidden"
+                  : "max-[349px]:[&>span:last-child]:hidden"
               )}
               imageClassName="transition-transform duration-200 group-hover:scale-105"
               wordClassName="xl:text-[1.3rem]"
@@ -352,7 +367,17 @@ function HeaderInner({
               same and the area tabs stay centred on the page. Pricing, and Get verified for
               visitors, wait for 1440 px; narrower, they would push into the tabs. */}
           <div className="ml-2 hidden items-center gap-0.5 xl:flex">
-            <Button asChild variant="ghost" size="sm" className="header-action px-2.5">
+            <Button
+              asChild
+              variant="ghost"
+              size="sm"
+              className={cn(
+                "header-action px-2.5",
+                // Signed in, alerts and the account need this room just above 1280 px;
+                // Advertise is still in the footer there.
+                isAuthenticated && "max-[1359px]:hidden"
+              )}
+            >
               <Link href="/advertise" prefetch={false}>
                 Advertise
               </Link>
@@ -381,6 +406,7 @@ function HeaderInner({
           {renderSearchLink("flex")}
           {/* Theme toggle */}
           {renderThemeToggle("relative")}
+          {renderBookmarksLink()}
 
           {isAuthenticated ? (
             <>
@@ -437,15 +463,6 @@ function HeaderInner({
             </>
           ) : (
             <>
-              <Link
-                href="/bookmarks"
-                prefetch={false}
-                title="Bookmarks"
-                aria-label="Bookmarks"
-                className="inline-flex h-11 w-11 items-center justify-center rounded-full hover:bg-muted focus-visible:ring-2"
-              >
-                <Bookmark className="h-5 w-5" aria-hidden="true" />
-              </Link>
               {renderVerifyLink("hidden 2xl:inline-flex")}
               <Button
                 asChild
@@ -468,12 +485,18 @@ function HeaderInner({
         </div>
 
         {/* Mobile actions stay visible when the menu is closed. */}
-        {/* Theme, search, alerts and the menu always share the bar. Under 410 px the
-            buttons step down to 40 px and the logo shrinks a little so all of them fit. */}
-        <div className="header-phone-actions flex shrink-0 items-center gap-1 justify-self-end xl:hidden">
+        {/* Theme, search, bookmarks, alerts and the menu always share the bar. Under 410 px
+            (448 px signed in) the buttons step down to 40 px, closer together, so all fit. */}
+        <div
+          className={cn(
+            "header-phone-actions flex shrink-0 items-center gap-1 justify-self-end xl:hidden",
+            isAuthenticated && "header-phone-actions-member"
+          )}
+        >
           {renderThemeToggle("relative h-11 w-11 shrink-0")}
           {/* Phones: Video mode holds the tab bar's second slot, so Search sits here. */}
           {renderSearchLink("flex shrink-0")}
+          {renderBookmarksLink()}
           {isAuthenticated && <NotificationBell userId={auth.user?.id} />}
           <button
             ref={mobileToggleRef}

@@ -129,8 +129,8 @@ export function PrelaunchBannerDialog({ open, onClose }: PrelaunchBannerDialogPr
               We&apos;re launching <span className="gold-shine text-brand-gold-300">soon.</span>
             </DialogPrimitive.Title>
             <DialogPrimitive.Description className="mt-3 max-w-sm text-base leading-7 text-white/80">
-              We&apos;re launching across KwaZulu-Natal first. Look around our example pages — and
-              if you run a local business, you can already sign up.
+              Look around our example pages — and if you run a local business, you can already sign
+              up.
             </DialogPrimitive.Description>
 
             <DialogPrimitive.Close asChild>

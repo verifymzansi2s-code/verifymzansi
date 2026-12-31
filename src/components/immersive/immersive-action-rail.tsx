@@ -27,25 +27,31 @@ const RING =
   "group-hover:bg-[var(--viewer-hover)] group-focus-visible:ring-2 group-focus-visible:ring-[color:var(--viewer-accent)] group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-[var(--viewer-background)]";
 
 /**
- * Beside the stage: views, like, then WhatsApp, Call and Enquire (each the
- * owner offers), the owner's map link (only when they added one), share and report.
+ * Beside the stage: views, like, share, bookmark and report. WhatsApp, Call,
+ * Enquire and Directions (each the owner offers) are full buttons in the
+ * contact panel; `showContacts` adds them here only while that panel is out of
+ * sight, so a post never shows them twice.
  */
 export function ImmersiveActionRail({
   slide,
   views,
   active,
   analytics = true,
+  showContacts = false,
 }: {
   slide: FeedSlide;
   views: number;
   active: boolean;
   analytics?: boolean;
+  showContacts?: boolean;
 }) {
   const { share, copied, shareCount, sharing, shareError } = useSharePost(slide, analytics);
   // Every way to reach the poster that they offer: WhatsApp, Call, then Enquire.
-  const contacts = [primaryContact(slide, "call"), primaryContact(slide, "whatsapp")].filter(
-    (contact) => contact !== null
-  );
+  const contacts = showContacts
+    ? [primaryContact(slide, "call"), primaryContact(slide, "whatsapp")].filter(
+        (contact) => contact !== null
+      )
+    : [];
   const config = feedContactConfig(slide);
   // A private seller's WhatsApp or Call opens the chat or shows the number on the click.
   const reach = useReachOwner(reachTarget(config), {
@@ -149,7 +155,7 @@ export function ImmersiveActionRail({
         />
       ) : null}
 
-      {slide.contact.showMessageButton ? (
+      {showContacts && slide.contact.showMessageButton ? (
         <ContentEnquiryAction
           config={feedContactConfig(slide)}
           renderTrigger={(open) => (
@@ -171,7 +177,7 @@ export function ImmersiveActionRail({
         />
       ) : null}
 
-      {slide.mapUrl ? (
+      {showContacts && slide.mapUrl ? (
         <a
           href={slide.mapUrl}
           data-contact-action="directions_click"

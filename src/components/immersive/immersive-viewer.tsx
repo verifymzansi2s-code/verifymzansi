@@ -220,6 +220,7 @@ function PostSlide({
               views={views}
               active={active && !preview}
               analytics={analytics}
+              showContacts={tabsMode === "tabs" && tab !== "contact"}
             />
           </div>
         </div>

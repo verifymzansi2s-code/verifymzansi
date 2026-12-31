@@ -63,7 +63,11 @@ describe("PrelaunchBanner", () => {
     render(<PrelaunchBanner />);
     const dialog = await screen.findByRole("dialog", {}, { timeout: 5000 });
     expect(dialog).toHaveTextContent("We're launching soon.");
-    expect(dialog).toHaveTextContent("example pages");
+    expect(dialog).toHaveTextContent(
+      "Look around our example pages — and if you run a local business, you can already sign up."
+    );
+    // The launch is not tied to one province (owner, 31 December 2026).
+    expect(dialog).not.toHaveTextContent("KwaZulu-Natal");
   });
 
   it("closes on Escape and stays closed on a reload in the same tab", async () => {

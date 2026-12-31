@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ImmersiveActionRail } from "./immersive-action-rail";
+import { SlideSections } from "./immersive-panels";
 import { ImmersiveTopBar } from "./immersive-top-bar";
 import { ImmersiveViewer } from "./immersive-viewer";
 import type { FeedItem, FeedSequence } from "./use-feed-sequence";
@@ -66,6 +67,64 @@ describe("desktop profile interactions", () => {
     render(<ImmersiveActionRail slide={slide} views={1} active />);
     fireEvent.click(screen.getByRole("button", { name: "Share this post" }));
     expect(await screen.findByText(/Could not share the page/)).toBeInTheDocument();
+  });
+
+  const reachable = {
+    ...slide,
+    title: "An item",
+    website: "https://example.co.za/",
+    mapUrl: "https://maps.app.goo.gl/one",
+    owner: { label: "Seller", name: "Thandi", initials: "T", href: null, logoUrl: null },
+    contact: {
+      phone: "0821234567",
+      whatsapp: "0821234567",
+      showPhoneButton: true,
+      showMessageButton: true,
+      cta: null,
+    },
+  } as unknown as FeedSlide;
+  const contactNames = [/WhatsApp/, /^Call/, /enquiry/, /in maps/];
+
+  it("keeps contact icons off the rail unless the contact panel is out of sight", () => {
+    const shown = () =>
+      contactNames.filter(
+        (name) =>
+          [...screen.queryAllByRole("button", { name }), ...screen.queryAllByRole("link", { name })]
+            .length > 0
+      );
+    const { rerender } = render(<ImmersiveActionRail slide={reachable} views={1} active />);
+    expect(shown()).toEqual([]);
+    expect(screen.getByRole("button", { name: "Share this post" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Report this post" })).toBeInTheDocument();
+    rerender(<ImmersiveActionRail slide={reachable} views={1} active showContacts />);
+    expect(shown()).toEqual(contactNames);
+  });
+
+  it("shows contact, website and directions once each as full buttons in the panel", () => {
+    render(
+      <SlideSections
+        slide={reachable}
+        sections={[
+          { type: "contact", id: "contact" },
+          {
+            type: "links",
+            id: "links",
+            title: "Links",
+            links: [{ label: "Visit website", icon: "web", href: "https://example.co.za/" }],
+          },
+        ]}
+      />
+    );
+    expect(screen.getAllByRole("link", { name: /WhatsApp/ })).toHaveLength(1);
+    expect(screen.getAllByRole("link", { name: /^Call/ })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Send an enquiry" })).toHaveLength(1);
+    const website = screen.getAllByRole("link", { name: "Visit website" });
+    expect(website).toHaveLength(1);
+    expect(website[0]).toHaveAttribute("href", "https://example.co.za/");
+    expect(screen.queryByRole("heading", { name: "Links" })).toBeNull();
+    const directions = screen.getByRole("link", { name: "Get directions: open An item in maps" });
+    expect(directions).toHaveTextContent("Get directions");
+    expect(directions).toHaveAttribute("data-contact-action", "directions_click");
   });
 
   it("discards an unsubmitted filter draft when reopened", () => {

@@ -353,8 +353,7 @@ test.describe("public pages", () => {
     );
 
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    // On a phone the footer directory stays closed until "More links" is opened.
-    await page.locator("footer").getByText("More links", { exact: true }).click();
+    // The footer shows every link on a phone too; nothing has to be opened first.
     const footerLink = page.locator("footer").getByRole("link", { name: "Privacy Policy" });
     await footerLink.scrollIntoViewIfNeeded();
     await expect(footerLink).toBeVisible();

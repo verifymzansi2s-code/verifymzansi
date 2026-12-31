@@ -115,12 +115,6 @@ export function registerKeyboardA11yChecks() {
           page,
           page.getByRole("button", { name: "Report this post" })
         );
-        await expectFocusReturnsAfterEscape(
-          page,
-          page.getByRole("group", { name: "Post actions" }).getByRole("button", {
-            name: "Send a private enquiry",
-          })
-        );
       });
     });
 

@@ -1164,10 +1164,18 @@
   }
 }
 
-/* Phones under 410px: theme, search, alerts and the menu share the header bar
-   with the logo, so the buttons step down to about 40px and the logo shrinks a little. */
+/* Phones: theme, search, bookmarks and the menu share the header bar with the
+   logo, and alerts too when signed in. Under 410px (448px signed in) the buttons
+   step down to about 40px, closer together, and the logo shrinks a little. */
+@media (max-width: 447px) {
+  .header-phone-actions-member {
+    gap: 1px;
+    zoom: 0.91;
+  }
+}
 @media (max-width: 409px) {
   .header-phone-actions {
+    gap: 1px;
     zoom: 0.91;
   }
   .header-phone-logo {
