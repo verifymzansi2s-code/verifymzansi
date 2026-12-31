@@ -29,7 +29,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-it("saves without signing in and is still there after the page is opened again", () => {
+it("saves without signing in and is still there after the page is opened again", async () => {
   const { unmount } = render(
     <>
       <BookmarkButton href={item + "?from=feed"} title="Bike" />
@@ -46,7 +46,10 @@ it("saves without signing in and is still there after the page is opened again",
   fireEvent.click(travel!);
   unmount();
   render(<BookmarkList />);
-  expect(screen.getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual([host, item]);
+  expect((await screen.findAllByRole("link")).map((a) => a.getAttribute("href"))).toEqual([
+    host,
+    item,
+  ]);
 });
 
 it("puts a removed bookmark, or all of them, back where they were", async () => {
@@ -69,7 +72,7 @@ it("puts a removed bookmark, or all of them, back where they were", async () => 
   expect(hrefs()).toEqual([item, shop, host]);
 });
 
-it("keeps more than 100, ignores outside links and stays separate from likes", () => {
+it("keeps more than 100, ignores outside links and stays separate from likes", async () => {
   localStorage.setItem("likes", JSON.stringify([{ title: "Liked", href: item }]));
   render(<BookmarkList />);
   expect(screen.getByText("No bookmarks yet")).toBeInTheDocument();
@@ -83,14 +86,24 @@ it("keeps more than 100, ignores outside links and stays separate from likes", (
   fireEvent(window, new Event("storage"));
   expect(screen.getByText("108 bookmarks")).toBeInTheDocument();
   expect(screen.queryByText("Unsafe")).toBeNull();
-  expect(screen.getAllByRole("link")).toHaveLength(20);
+  expect(await screen.findAllByRole("link")).toHaveLength(20);
   fireEvent.click(screen.getByRole("button", { name: "Show more" }));
-  expect(screen.getAllByRole("link")).toHaveLength(40);
+  await waitFor(() => expect(screen.getAllByRole("link")).toHaveLength(40));
 });
 
-it("shows the picture and price of a live post and says when a post has ended", async () => {
+const id = (href: string) => href.split("/")[2]!;
+const slide = (href: string, more: object) => ({
+  id: id(href),
+  media: [],
+  owner: { logoUrl: null, stickers: null },
+  left: [],
+  ...more,
+});
+
+it("shows the Market and Business card, and says when a post has ended", async () => {
   store([
     { href: item, title: "Bike" },
+    { href: host, title: "Festival" },
     { href: shop, title: "Shop" },
   ]);
   fetchMock.mockResolvedValue({
@@ -98,25 +111,57 @@ it("shows the picture and price of a live post and says when a post has ended", 
     json: async () => ({
       slides: [
         {
-          ref: "l:" + item.split("/")[2],
-          slide: {
+          ref: "l:" + id(item),
+          slide: slide(item, {
+            kind: "listing",
+            targetType: "listing",
             title: "Bike, as new",
-            media: [],
             headline: {
-              figure: { value: "R900" },
-              meta: [{ icon: "location", text: "Empangeni" }],
+              chips: ["Sport"],
+              figure: { value: "R900", note: "Negotiable" },
+              meta: [{ icon: "location", text: "Ngwelezane, Empangeni, KwaZulu-Natal" }],
             },
-          },
+            left: [{ type: "text", id: "description", title: "Description", body: "Hardly used." }],
+          }),
         },
-        { ref: "b:" + shop.split("/")[2], slide: null },
+        {
+          ref: "t:" + id(host),
+          slide: slide(host, {
+            kind: "event",
+            targetType: "promotion",
+            title: "Jazz day",
+            headline: {
+              chips: [],
+              figure: { value: "Free entry" },
+              meta: [],
+              event: { start: "2027-03-20T08:00:00Z", end: "2027-03-20T18:00:00Z" },
+            },
+          }),
+        },
+        { ref: "b:" + id(shop), slide: null },
       ],
     }),
   });
   render(<BookmarkList />);
-  expect(await screen.findByText("R900 · Empangeni")).toBeInTheDocument();
+  expect(await screen.findByText("R900 · Neg")).toBeInTheDocument();
+  expect(screen.getByText("Empangeni")).toBeInTheDocument();
+  expect(screen.getByText(/20 MAR/)).toBeInTheDocument();
+  expect(screen.queryByText(/Free entry/)).toBeNull();
   expect(screen.getByText("This post has ended or was removed")).toBeInTheDocument();
-  expect(screen.getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual([item]);
+  expect(screen.getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual([item, host]);
   expect(screen.getByRole("button", { name: "Remove bookmark: Shop" })).toBeInTheDocument();
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+
+  // The second view keeps the card and puts the details beside it.
+  expect(screen.queryByText("Hardly used.")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "List view with details" }));
+  expect(screen.getByText("Hardly used.")).toBeInTheDocument();
+  expect(screen.getByText("Ngwelezane, Empangeni, KwaZulu-Natal")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "View post: Bike, as new" })).toHaveAttribute(
+    "href",
+    item
+  );
+  expect(screen.queryByRole("link", { name: "View post: Shop" })).toBeNull();
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
@@ -124,9 +169,8 @@ it("never calls a post ended when the details could not be loaded", async () => 
   store([{ href: item, title: "Bike" }]);
   fetchMock.mockRejectedValue(new Error("offline"));
   render(<BookmarkList />);
-  await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+  expect(await screen.findByRole("link", { name: /Bike/ })).toHaveAttribute("href", item);
   expect(screen.queryByText(/has ended/)).toBeNull();
-  expect(screen.getByRole("link", { name: /Bike/ })).toHaveAttribute("href", item);
 });
 
 it("recovers from damaged storage", () => {
