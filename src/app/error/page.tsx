@@ -51,7 +51,7 @@ export default async function ErrorPage({
           showNextSteps
         />
       </StatePanelPage>
-      <Footer />
+      <Footer showPostBand={false} />
     </div>
   );
 }

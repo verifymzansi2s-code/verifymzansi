@@ -115,7 +115,7 @@ export function BannedPageContent() {
         </div>
       </main>
 
-      <Footer />
+      <Footer showPostBand={false} />
     </div>
   );
 }

@@ -137,6 +137,15 @@ approval, a history entry or a setting other than `off` exists, or a later body
 is present. While this update is applied, the rollback of the base update
 refuses. Behaviour test: `scripts/test-foundation-posting-route-gate.mjs`.
 
+## Incoming enquiry counts, 30 December 2026
+
+Pending owner approval. Apply before deploying the website. An authenticated
+read returns the member's incoming enquiry counts for the last 30 Johannesburg
+calendar days. No data is copied. Run the matching read-only preflight before
+and after applying. The rollback removes only the new reads after the website
+has stopped using them. The member activity suite runs against disposable
+Postgres.
+
 ## Fuller access export; staff search log kept 2 years, 29 December 2026
 
 `20261229030000_privacy_export_and_lookup_retention.sql` is applied. It changes
@@ -11400,6 +11409,7 @@ Dates and times must be real (CI rejects, for example, `2026-02-30`).
   12:06 UTC; the same way; read-only preflight before: `update not applied`,
   after: `already applied`; production then matched the full replay (except the
   known schema grant difference)
+- `20261230183001_member_enquiry_totals.sql`: pending
 - `20261231002500_posting_route_gate.sql`: pending
 
 <!-- applied-register:end -->

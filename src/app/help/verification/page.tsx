@@ -403,7 +403,7 @@ export default function VerificationHelpPage() {
         </div>
       </main>
 
-      <Footer />
+      <Footer showPostBand={false} />
     </div>
   );
 }

@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Image from "next/image";
-import { usePathname } from "next/navigation";
 import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { usePwaInstall } from "@/hooks/use-pwa-install";
@@ -16,8 +15,8 @@ const InstallHelpDialog = dynamic(
 );
 
 /**
- * "Get the app" on phones, for anyone who has not installed it. Unlike the
- * pop-up it cannot be dismissed, so it is always there to come back to.
+ * "Get the app" on phones, for anyone who has not installed it. It shows once,
+ * near the end of the homepage; the menu and the footer link to /install.
  */
 export function GetAppCard({ className }: { className?: string }) {
   const { environment, canPrompt, promptInstall } = usePwaInstall();
@@ -85,38 +84,5 @@ export function GetAppCard({ className }: { className?: string }) {
         <InstallHelpDialog open environment={environment} onClose={() => setShowHelp(false)} />
       ) : null}
     </section>
-  );
-}
-
-// Home shows the card under "Post in 3 steps" and /install is the full guide.
-// The rest are tasks (posting, paying, ID checks) that should not be interrupted.
-const FOOTER_CARD_HIDDEN_PREFIXES = [
-  "/install",
-  "/post",
-  "/billing",
-  "/pay-invoice",
-  "/dsar",
-  "/appeals",
-  "/banned",
-  "/error",
-  "/organisation-invite",
-  "/organisations",
-];
-
-export function isFooterGetAppCardAllowed(pathname: string | null): boolean {
-  if (!pathname || pathname === "/") return false;
-  return !FOOTER_CARD_HIDDEN_PREFIXES.some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
-  );
-}
-
-/** The same card at the top of the footer, on the other public pages. */
-export function FooterGetAppCard() {
-  const pathname = usePathname();
-  if (!isFooterGetAppCardAllowed(pathname)) return null;
-  return (
-    <div className="container-page relative pt-8 md:hidden">
-      <GetAppCard />
-    </div>
   );
 }

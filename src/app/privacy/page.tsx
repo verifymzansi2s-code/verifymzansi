@@ -137,6 +137,7 @@ export default function PrivacyPolicyPage() {
         "• Where you came from: if you arrive through a partner's, organisation's or campaign link, or from a search engine or social media site, a cookie (vm_acq, 30 days) remembers the code or campaign, the page you landed on and the site that sent you, so a partner can be credited and we can see which channels bring sign-ups. If you sign up, this is stored with your account and deleted with it.",
         "• Visitor statistics: Cloudflare Web Analytics counts visits and shows us which pages are opened, how fast they load, the site a visitor came from, and the country, browser and type of device. It sets no cookie, keeps nothing on your device and does not store your IP address. We only see totals, never who visited, and visitors in the European Economic Area, the United Kingdom and Switzerland are left out.",
         "• Browser storage: your browser notes the posts you viewed in the last 30 minutes and the posts you liked, so they count once, and keeps settings such as your theme and unsent post drafts. It stays on your device.",
+        "• Bookmarks are stored in this browser until you remove them or clear your browser data. Anyone using this browser can see them.",
       ],
     },
     {
@@ -339,7 +340,7 @@ export default function PrivacyPolicyPage() {
         />
       </main>
 
-      <Footer />
+      <Footer showPostBand={false} />
     </div>
   );
 }

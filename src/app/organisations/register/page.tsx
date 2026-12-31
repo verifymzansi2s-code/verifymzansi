@@ -32,7 +32,7 @@ export default function RegisterInstitutionPage() {
           </div>
         </section>
       </main>
-      <Footer />
+      <Footer showPostBand={false} />
     </div>
   );
 }

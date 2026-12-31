@@ -8057,6 +8057,19 @@
         "service_role": false
       },
       "authority": "Staff with content:hide, never for their own post or one they reported: hides one live post at the revision shown, with a reason. Makes the same hold, member notice and appeal as hiding a reported post; only another staff member may restore it."
+    },
+    {
+      "name": "get_my_enquiry_totals",
+      "updates": ["updates/20261230183001_member_enquiry_totals.sql"],
+      "arguments": [],
+      "returns": "jsonb",
+      "volatility": "s",
+      "execute": {
+        "anon": false,
+        "authenticated": true,
+        "service_role": false
+      },
+      "authority": "Counts of the active member’s own received and new enquiries over the last 30 Johannesburg calendar days."
     }
   ]
 }

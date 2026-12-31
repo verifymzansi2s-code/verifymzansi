@@ -293,7 +293,7 @@ export default function PaiaManualPage() {
         />
       </main>
 
-      <Footer />
+      <Footer showPostBand={false} />
     </div>
   );
 }

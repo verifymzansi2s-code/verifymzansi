@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { BookmarkButton } from "@/components/bookmarks/bookmarks";
 import {
   Building2,
   CalendarCheck,
@@ -464,6 +465,13 @@ export function ActionRail({
             <span className="text-xs">Map</span>
           </a>
         )}
+        <BookmarkButton
+          href={slide.href}
+          title={slide.title}
+          className={RAIL_ITEM}
+          iconClass={VM_CIRCLE}
+          labelClass={RAIL_TEXT}
+        />
         <CircleButton
           label={
             copied
