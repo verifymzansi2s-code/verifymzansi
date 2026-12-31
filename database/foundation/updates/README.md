@@ -113,11 +113,14 @@ changes.
   at the shop (delivery may be added; travelling to customers, service areas and
   nationwide may not), and offer no other phone number than the checked one: not
   for Call or WhatsApp and not in any text of the post, and no link to a chat.
-  Opening hours, dates and prices are not read as numbers to call; a stock or
-  part number with the shape of a South African phone number is. An edit copy
-  must meet every rule. The post it edits must be the owner's own business post
-  in the Business area and the approved city, and must meet every rule once the
-  copy is applied to it. Posts of the `company` route get no key yet.
+  The usual ways to write a number are read, not every possible one: staff still
+  read each post. Opening hours, dates, prices, company registration numbers and
+  the place codes of map links are not read as numbers to call; a stock or part
+  number with the shape of a South African phone number is. A text over 10,000
+  characters, counted without invisible ones, is refused. An edit copy must meet
+  every rule. The post it edits must be the owner's own business post in the
+  Business area and the approved city, and must meet every rule once the copy is
+  applied to it. Posts of the `company` route get no key yet.
 - `internal.assert_posting_verification_ready(uuid,boolean)` (sending, editing,
   approving, putting back online), `internal.get_owner_verification_readiness()`
   and `internal.release_frontend_content_hold(uuid,integer,text)` ask that key.
@@ -133,9 +136,10 @@ grants; it may be run again, but never over a later body. It holds the four
 functions while it runs, so a change to one of them at the same moment stops one
 of the two with an error instead of being lost. Rollback:
 `../rollback/20261231002500_posting_route_gate.down.sql`, which refuses once an
-approval, a history entry or a setting other than `off` exists, or a later body
-is present. While this update is applied, the rollback of the base update
-refuses. Behaviour test: `scripts/test-foundation-posting-route-gate.mjs`.
+approval, a history entry or a setting other than `off` exists, or a later body,
+setting or grant is present. While this update is applied, the rollback of the
+base update refuses. Behaviour test:
+`scripts/test-foundation-posting-route-gate.mjs`.
 
 ## Incoming enquiry counts, 30 December 2026
 

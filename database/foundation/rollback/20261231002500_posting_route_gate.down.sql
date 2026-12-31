@@ -4,9 +4,10 @@
 -- puts back the four earlier bodies, so only an accepted ID review allows
 -- posting. It refuses (55000) once anything was recorded for a posting route:
 -- an approval, a history entry or a setting other than off. It also refuses
--- once one of the four functions has another body, or another function than
--- the ones of this update and of 20261226024500_posting_route_base.sql names a
--- posting route object; fix forward then. The rollback of that base update
+-- once one of the four functions has another body, setting or grant, or another
+-- function than the ones of this update and of
+-- 20261226024500_posting_route_base.sql names a posting route object; fix
+-- forward then. The rollback of that base update
 -- refuses while this update is applied: run this one first.
 begin;
 set local lock_timeout='5s';
@@ -28,17 +29,32 @@ begin
       ('internal.get_owner_verification_readiness()'),
       ('internal.release_frontend_content_hold(uuid,integer,text)')
     ) v(signature) where to_regprocedure(v.signature) is not null loop
+    if (select p.proisstrict from pg_proc p where p.oid=fn.signature) then
+      raise exception 'posting route gate rollback precondition: the settings or grants of % were changed',fn.signature using errcode='55000';
+    end if;
     execute format('alter function %s called on null input',fn.signature);
   end loop;
   for fn in select * from (values
-      ('internal.posting_permission_key(uuid,uuid)','ab79e45b0faed324f2f63b8b2f8ef12a'),
-      ('internal.assert_posting_verification_ready(uuid,boolean)','757b549981a9a93dec929c81c890ef2b'),
-      ('internal.get_owner_verification_readiness()','961a48161dafda3327c51652257eaae9'),
-      ('internal.release_frontend_content_hold(uuid,integer,text)','099c9915eee1b29047add1d253953ef2')
-    ) v(signature,own) loop
+      ('internal.posting_permission_key(uuid,uuid)','ee441ba79668a66eaae5900c597001d9',false,false),
+      ('internal.assert_posting_verification_ready(uuid,boolean)','757b549981a9a93dec929c81c890ef2b',false,false),
+      ('internal.get_owner_verification_readiness()','961a48161dafda3327c51652257eaae9',true,true),
+      ('internal.release_frontend_content_hold(uuid,integer,text)','099c9915eee1b29047add1d253953ef2',true,false)
+    ) v(signature,own,definer,members) loop
     if (select md5(replace(p.prosrc,E'\r\n',E'\n')) from pg_proc p where p.oid=to_regprocedure(fn.signature))
         is distinct from fn.own then
       raise exception 'posting route gate rollback precondition: % is not the body of this update; fix forward',fn.signature
+        using errcode='55000';
+    end if;
+    -- The definitions below would put back settings or grants that a later
+    -- update changed on purpose.
+    if not exists(select 1 from pg_proc p where p.oid=to_regprocedure(fn.signature)
+        and pg_get_userbyid(p.proowner)='postgres' and p.prosecdef=fn.definer and p.provolatile='v'
+        and p.proconfig=array['search_path=pg_catalog'])
+      or exists(select 1 from (values('anon'),('authenticated'),('service_role')) r(role)
+        where has_function_privilege(r.role,to_regprocedure(fn.signature),'execute')
+          <> (fn.members and r.role='authenticated')
+          or has_function_privilege(r.role,to_regprocedure(fn.signature),'execute with grant option')) then
+      raise exception 'posting route gate rollback precondition: the settings or grants of % were changed; fix forward',fn.signature
         using errcode='55000';
     end if;
   end loop;

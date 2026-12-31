@@ -11,7 +11,7 @@ do $$begin
   set transaction read only;
 end$$;
 with functions(signature,reviewed,applied,definer,members) as (values
-    ('internal.posting_permission_key(uuid,uuid)','fc183bc653418c022105aee875f664b3','ab79e45b0faed324f2f63b8b2f8ef12a',false,false),
+    ('internal.posting_permission_key(uuid,uuid)','fc183bc653418c022105aee875f664b3','ee441ba79668a66eaae5900c597001d9',false,false),
     ('internal.assert_posting_verification_ready(uuid,boolean)','45e28fa96d190f50aa15b1a106685680','757b549981a9a93dec929c81c890ef2b',false,false),
     ('internal.get_owner_verification_readiness()','59e8fdc69424e8aded2604ec92979f6c','961a48161dafda3327c51652257eaae9',true,true),
     ('internal.release_frontend_content_hold(uuid,integer,text)','c975e7b75ad113c28018d36477c953f7','099c9915eee1b29047add1d253953ef2',true,false),
@@ -20,12 +20,13 @@ with functions(signature,reviewed,applied,definer,members) as (values
 ), found as (
   select f.*,(select md5(replace(p.prosrc,E'\r\n',E'\n')) from pg_proc p where p.oid=to_regprocedure(f.signature)) as body,
     exists(select 1 from pg_proc p where p.oid=to_regprocedure(f.signature)
-        and pg_get_userbyid(p.proowner)='postgres' and p.prosecdef=f.definer
+        and pg_get_userbyid(p.proowner)='postgres' and p.prosecdef=f.definer and not p.proisstrict
         and p.provolatile=case f.signature when 'internal.posting_route_mode(text)' then 's' else 'v' end
         and p.proconfig=array['search_path=pg_catalog'])
       and not exists(select 1 from (values('anon'),('authenticated'),('service_role')) r(role)
         where has_function_privilege(r.role,to_regprocedure(f.signature),'execute')
-          <> (f.members and r.role='authenticated')) as settings_ok
+          <> (f.members and r.role='authenticated')
+          or has_function_privilege(r.role,to_regprocedure(f.signature),'execute with grant option')) as settings_ok
   from functions f
 ), checks as (
   select count(*) as closed from (values

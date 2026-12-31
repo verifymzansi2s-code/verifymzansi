@@ -37,7 +37,7 @@ const RELEASE = "internal.release_frontend_content_hold(uuid,integer,text)";
 const IDENTITY = "internal.current_verified_identity(uuid)";
 const MODE = "internal.posting_route_mode(text)";
 const BODIES = {
-  [KEY]: ["fc183bc653418c022105aee875f664b3", "ab79e45b0faed324f2f63b8b2f8ef12a"],
+  [KEY]: ["fc183bc653418c022105aee875f664b3", "ee441ba79668a66eaae5900c597001d9"],
   [READY]: ["45e28fa96d190f50aa15b1a106685680", "757b549981a9a93dec929c81c890ef2b"],
   [READINESS]: ["59e8fdc69424e8aded2604ec92979f6c", "961a48161dafda3327c51652257eaae9"],
   [RELEASE]: ["c975e7b75ad113c28018d36477c953f7", "099c9915eee1b29047add1d253953ef2"],
@@ -62,6 +62,12 @@ const HARMLESS = [
   "Don't. Me and my team have a strong signal. Me too",
   "https://www.facebook.com/profile.php?id=100083000000212",
   "WhatsApp: 083 000 0001",
+  "Sizes 8 10 12 14 16, 6 7 8 9 10 11 12",
+  "Widths 600 750 900 mm, 72, 84, 96, 108 inches",
+  "Tiles 600 600 300 300, battery 646 652 658",
+  "Reg 2015/723456/07, 3 branches",
+  "Reg 2015/062345/07 12 Main Street",
+  "Reg 2015/062345/07 12 St George Street",
 ];
 
 const SETUP = { update: UPDATE, label: "gate", title: "Posting route gate" };
@@ -349,6 +355,13 @@ await runTwoAdminUpdateCheck(SETUP, async ({ database, check, kit, world, admin 
         [RELEASE, "alter function %s security invoker", "alter function %s security definer"],
         [KEY, "alter function %s security definer", "alter function %s security invoker"],
         [IDENTITY, "alter function %s stable", "alter function %s volatile"],
+        [
+          READINESS,
+          "grant execute on function %s to authenticated with grant option",
+          "revoke grant option for execute on function %s from authenticated",
+        ],
+        [KEY, "alter function %s strict", "alter function %s called on null input"],
+        [MODE, "alter function %s strict", "alter function %s called on null input"],
         [
           READY,
           "alter function %s set search_path to 'public'",
@@ -954,6 +967,10 @@ await runTwoAdminUpdateCheck(SETUP, async ({ database, check, kit, world, admin 
       "083 000 0001, 083 000 0002",
       "083 000 0001 083 000 0002",
       "0830000002%30",
+      // Every mobile range, also without the 0 in front.
+      ..."60 69 71 74 76 79 81 84"
+        .split(" ")
+        .flatMap((range) => [`${range}0000002`, `${range} 000 0002`, `${range} 000 00 02`]),
       "+44 20 7946 0000",
       "0044 20 7946 0000",
       "00 44 20 7946 0000",
@@ -985,11 +1002,31 @@ await runTwoAdminUpdateCheck(SETUP, async ({ database, check, kit, world, admin 
     const upload = "https://media.example.invalid/media/00000000-0000-0830-0000-02abcdefabcd";
     for (const data of [
       { map_directions: "https://www.google.com/maps/@-27.1234567,27.8654321,17z" },
+      {
+        map_directions:
+          "https://www.google.com/maps/place/Shop/data=!4m6!3m5!1s0x1e950c68830000002:0x7100000023a!8m2!3d-26.1234567!4d28.8300002!16s%2Fg%2F11830000002",
+      },
+      { map_directions: "https://www.openstreetmap.org/node/830000002" },
+      { map_directions: "https://maps.google.com/?cid=830000002" },
+      { map_directions: "https://www.google.com/maps/place/?q=place_id:ChIJ0830000002" },
+      { social_links: { facebook: "https://www.facebook.com/shop" } },
       { business_details: { type: "standalone_shop", mall_photos: [upload] } },
       { category_details: { venue_photos: [upload] } },
     ])
       assert.equal(attempt(presents(sent, data), keySql(shop, sent)), shopKey);
-    assert.equal(attempt(presents(sent, { website: upload }), keySql(shop, sent)), "none");
+    // The name of a link is shown with it, and a map link may hold a search.
+    for (const data of [
+      { website: upload },
+      { social_links: { "083 000 0002": "https://shop.example.invalid" } },
+      { business_details: { type: "standalone_shop", extra: [{ "083 000 0002": true }] } },
+      { map_directions: "https://www.google.com/maps/search/083.0000002" },
+      { map_directions: "https://maps.google.com/?q=Broadway/0830000002" },
+      { map_directions: "https://maps.google.com/?q=Placid=0830000002" },
+      { map_directions: "https://maps.google.com/?q=0x0830000002" },
+      { map_directions: "https://maps.google.com/?q=a/g/0830000002" },
+      { map_directions: "https://www.google.com/maps/search/83+000+0002/@-27.1,27.8,17z" },
+    ])
+      assert.equal(attempt(presents(sent, data), keySql(shop, sent)), "none", JSON.stringify(data));
   });
 
   await check("odd data never raises an error, and the longest text stays quick", () => {
@@ -1004,16 +1041,23 @@ await runTwoAdminUpdateCheck(SETUP, async ({ database, check, kit, world, admin 
         shopKey,
         JSON.stringify(data)
       );
-    // As much as the table holds, built to be slow to read.
+    // The longest text that is read, twice what a form can send, and as much as
+    // the table holds; built to be slow to read.
     for (const [text, expected] of [
-      ["repeat('083 000 0001 ',5000)", shopKey],
-      ["repeat('83 000 0001 ',5400)", shopKey],
-      ["repeat('0 ',32000)", shopKey],
-      ["repeat('+ ',32000)", shopKey],
-      ["repeat('%25',21000)", shopKey],
-      ["repeat('0800-1700'||repeat('.',50),1000)", shopKey],
-      ["'0'||repeat('.',65000)||'8'", shopKey],
+      ["left(repeat('083 000 0001 ',800),9997)", shopKey],
+      ["repeat('83 000 0001 ',800)", shopKey],
+      ["repeat('0 ',5000)", shopKey],
+      ["repeat('+ ',5000)", shopKey],
+      ["repeat('1/1/2026x ',1000)", shopKey],
+      ["repeat('0800-1700'||repeat('.',50),160)", shopKey],
+      ["'0'||repeat('.',9900)||'8'", shopKey],
+      ["repeat('%25',3300)", shopKey],
+      ["repeat('%25',21000)", "none"],
       ["repeat(U&'\\200B',21000)", shopKey],
+      ["repeat('x',10000)", shopKey],
+      ["repeat('x',10001)", "none"],
+      ["repeat('083 000 0001 ',5000)", "none"],
+      ["repeat('1/1/2026x ',6400)", "none"],
       ["repeat(U&'\\FDFA',21000)", "none"],
     ]) {
       const [key, ms] = attempt(
@@ -1175,6 +1219,20 @@ await runTwoAdminUpdateCheck(SETUP, async ({ database, check, kit, world, admin 
     refuse(); // an open route only
     setMode("off");
     modeCheck("posting_route_settings", "mode", "mode = 'off'");
+    // A later update may change a setting or grant and leave the body alone.
+    for (const [signature, damage, repair] of [
+      [
+        READINESS,
+        "revoke execute on function %s from authenticated",
+        "grant execute on function %s to authenticated",
+      ],
+      [KEY, "alter function %s strict", "alter function %s called on null input"],
+      [RELEASE, "alter function %s security invoker", "alter function %s security definer"],
+    ]) {
+      q(`${damage.replace("%s", signature)};`);
+      assert.match(fails(kit.rollbackSql, "55000"), /the settings or grants of .* were changed/);
+      q(`${repair.replace("%s", signature)};`);
+    }
     applySteps(database, [{ label: "rollback", sql: kit.rollbackSql }]);
     assert.match(kit.preflight()[0][1], NOT_APPLIED);
     for (const [signature, [reviewed]] of Object.entries(BODIES))

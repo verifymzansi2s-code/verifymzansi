@@ -52,10 +52,13 @@ begin
       ('internal.get_owner_verification_readiness()'),
       ('internal.release_frontend_content_hold(uuid,integer,text)')
     ) v(signature) where to_regprocedure(v.signature) is not null loop
+    if (select p.proisstrict from pg_proc p where p.oid=fn.signature) then
+      raise exception 'posting route gate precondition: the settings or grants of % were changed',fn.signature using errcode='55000';
+    end if;
     execute format('alter function %s called on null input',fn.signature);
   end loop;
   for fn in select * from (values
-      ('internal.posting_permission_key(uuid,uuid)','fc183bc653418c022105aee875f664b3','ab79e45b0faed324f2f63b8b2f8ef12a',false,false),
+      ('internal.posting_permission_key(uuid,uuid)','fc183bc653418c022105aee875f664b3','ee441ba79668a66eaae5900c597001d9',false,false),
       ('internal.assert_posting_verification_ready(uuid,boolean)','45e28fa96d190f50aa15b1a106685680','757b549981a9a93dec929c81c890ef2b',false,false),
       ('internal.get_owner_verification_readiness()','59e8fdc69424e8aded2604ec92979f6c','961a48161dafda3327c51652257eaae9',true,true),
       ('internal.release_frontend_content_hold(uuid,integer,text)','c975e7b75ad113c28018d36477c953f7','099c9915eee1b29047add1d253953ef2',true,false),
@@ -73,12 +76,13 @@ begin
     end if;
     -- "create or replace" and the grants below would put these back silently.
     if not exists(select 1 from pg_proc p where p.oid=to_regprocedure(fn.signature)
-        and pg_get_userbyid(p.proowner)='postgres' and p.prosecdef=fn.definer
+        and pg_get_userbyid(p.proowner)='postgres' and p.prosecdef=fn.definer and not p.proisstrict
         and p.provolatile=case fn.signature when 'internal.posting_route_mode(text)' then 's' else 'v' end
         and p.proconfig=array['search_path=pg_catalog'])
       or exists(select 1 from (values('anon'),('authenticated'),('service_role')) r(role)
         where has_function_privilege(r.role,to_regprocedure(fn.signature),'execute')
-          <> (fn.members and r.role='authenticated')) then
+          <> (fn.members and r.role='authenticated')
+          or has_function_privilege(r.role,to_regprocedure(fn.signature),'execute with grant option')) then
       raise exception 'posting route gate precondition: the settings or grants of % were changed',fn.signature
         using errcode='55000';
     end if;
@@ -138,32 +142,40 @@ AS $function$
               -- Every text of the post: no other number and no link to a chat.
               and not exists(select 1
                 from (select p.title union all select p.description union all select p.locality_label
-                  -- Map coordinates are not text; the photo lists hold addresses of uploads.
+                  -- Texts and the names they are stored under: the name of a link
+                  -- is shown with it. Coordinates in South Africa and the place
+                  -- codes of a map link are not text; the photo lists hold
+                  -- addresses of uploads.
                   union all select case when e.key='map_directions'
-                      then regexp_replace(t#>>'{}','[0-9]{1,3}[.][0-9]+','x','g') else t#>>'{}' end
-                    from jsonb_each(s.data) e cross join lateral jsonb_path_query(
+                      then regexp_replace(t#>>'{}','(?<![0-9.])-?[1-3][0-9][.][0-9]+|0x[0-9a-f]+:0x[0-9a-f]+|[?&](?:cid|query_place_id)=[0-9a-z_-]+'
+                        '|(?<![a-z])place_id:(?![0-9])[0-9a-z_-]+|openstreetmap[.]org/(?:node|way|relation)/[0-9]+|(?:/|%2f)g(?:/|%2f)1[0-9a-z_]+','x','gi') else t#>>'{}' end
+                    from jsonb_each(s.data) e cross join lateral (select
                       case when jsonb_typeof(e.value)='object' and e.key in ('business_details','category_details')
-                        then e.value-array['mall_photos','venue_photos'] else e.value end,
-                      'strict $.** ? (@.type()=="string")') t
+                        then e.value-array['mall_photos','venue_photos'] else e.value end as v) kept
+                      cross join lateral (select jsonb_path_query(kept.v,'strict $.** ? (@.type()=="string")')
+                        union all select jsonb_path_query(kept.v,'strict $.** ? (@.type()=="object").keyvalue().key')) x(t)
                 ) typed(t)
-                -- One spelling of every letter, digit and dot, without invisible characters.
-                cross join lateral (select regexp_replace(regexp_replace(lower(normalize(regexp_replace(typed.t,
+                -- One spelling of every letter, digit and dot, without invisible
+                -- characters; never more than is read below.
+                cross join lateral (select left(regexp_replace(regexp_replace(lower(normalize(regexp_replace(typed.t,
                     '[\u00AD\u034F\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFE00-\uFE0F\uFEFF]','','g'),NFKC)),
-                  '\u3002|%e3%80%82|%ef%bc%8e|%ef%bd%a1','.','g'),'%(?:25)+(?=[0-9a-f]{2})','%','g') as t) plain
+                  '\u3002|%e3%80%82|%ef%bc%8e|%ef%bd%a1','.','g'),'%(?:25)+(?=[0-9a-f]{2})','%','g'),10001) as t) plain
                 -- As written, and with the encoded characters of a link decoded.
                 cross join lateral (select plain.t union select string_agg(case when c[1] ~ '^%[2-7][0-9a-f]$'
                       then lower(chr(get_byte(decode(right(c[1],2),'hex'),0))) else c[1] end,'' order by n)
                     from regexp_matches(regexp_replace(plain.t,'%ef%bc%9([0-9])','\1','g'),'%[2-7][0-9a-f]|[^%]+|%','g')
                       with ordinality m(c,n) where plain.t ~ '%[2-7e]') said
-                -- Opening hours and dates are taken out; what stands between
-                -- two digits becomes one space, or one plus sign.
-                cross join lateral (select regexp_replace(regexp_replace(regexp_replace(regexp_replace(said.t,
+                -- Opening hours, dates and company registration numbers are taken
+                -- out; what stands between two digits becomes one space, or one
+                -- plus sign.
+                cross join lateral (select regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(said.t,
+                  '(?<![0-9])(?:19|20)[0-9]{2}/[0-9]{6}/[0-9]{2}(?![0-9])','x','g'),
                   '(?<![0-9][^0-9a-z]{0,3})(?:(?:[01]?[0-9]|2[0-4])[:.h]?[0-5][05]'
                   ' ?(?:[-\u2010-\u2015]|to|until|till) ?(?:[01]?[0-9]|2[0-4])[:.h]?[0-5][05]'
                   '|[0-3]?[0-9][/.-][01]?[0-9][/.-](?:19|20)[0-9]{2}|(?:19|20)[0-9]{2}[/.-][01]?[0-9][/.-][0-3]?[0-9])'
                   '(?![0-9]|:[0-9]|[^0-9a-z]*[0-9][^0-9a-z]*[0-9](?![0-9]|[/:.h][0-9]|[^0-9a-z]{0,2}[a-z]{3}))',
                   'x','g'),'(?<=[0-9])[+](?![0-9(])',' ','g'),'[^0-9a-z+]+',' ','g'),' ?(?:[+] ?)+','+','g') as t) digits
-                where length(plain.t)>100000
+                where length(plain.t)>10000
                   or said.t ~ '\m(?:wa[.]me|wa[.]link|whatsapp[.]com|t[.]me|telegram[.](?:me|org|dog)|signal[.](?:me|group|org)'
                     '|m[.]me|messenger[.]com|viber[.]com|line[.]me|lin[.]ee|discord[.](?:gg|com)|discordapp[.]com'
                     '|skype[.]com|wechat[.]com|weixin[.]qq[.]com|kik[.]me|imo[.]im|threema[.]id|zalo[.]me)\M'
@@ -171,9 +183,10 @@ AS $function$
                   or digits.t ~ '[+](?!2[ +]?7)[1-9](?:[ +]?[0-9]){8}'
                     '|(?<![0-9])00(?!2[ +]?7)[1-9](?:[ +]?[0-9]){7}'
                     '|(?<![0-9][ +]?)00[ +](?!2[ +]?7)[1-9](?:[ +]?[0-9]){7}'
+                  -- Without 0 or 27 in front: a mobile number, together, as 82 000 0000 or as 82 000 00 00.
                   or exists(select 1 from regexp_matches(digits.t,
                       '(?:(?<![0-9])(?:00[ +]?)?2[ +]?7[ +]?|(?<![0-9])0[ +]?)([1-9](?:[ +]?[0-9]){8})(?![0-9])'
-                      '|(?<![0-9]|\mr ?)((?:6[ +]?[0-8]|7[ +]?[1-46-9]|8[ +]?[1-4])(?:[ +]?[0-9]){7})(?![0-9])','g') n(found)
+                      '|(?<![0-9]|\mr ?)((?:6[0-9]|7[1-46-9]|8[1-4])(?:[ +]?[0-9]{3}[ +]?[0-9]{4}|[ +][0-9]{3}[ +][0-9]{2}[ +][0-9]{2}))(?![0-9])','g') n(found)
                     where '+27'||regexp_replace(coalesce(n.found[1],n.found[2]),'[^0-9]','','g') is distinct from r.phone))))
           ,false))
         from private.posts p
