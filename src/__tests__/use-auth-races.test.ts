@@ -316,6 +316,49 @@ describe("auth session request races", () => {
       expect(useAuthStore.getState().user).toBeNull();
     });
 
+    it("lets a refused account read win over a verification read that failed sooner", async () => {
+      const hook = await load("member");
+      readFoundationVerificationStatus.mockRejectedValue(new Error("x"));
+      fetchFoundationAccountSession.mockResolvedValue(null);
+      await refresh(hook);
+      expect(useAuthStore.getState().user).toBeNull();
+    });
+
+    it("drops the previous account at once when another one signs in", async () => {
+      await load("member");
+      getUser.mockResolvedValue({ data: { user: user("other") }, error: null });
+      fetchFoundationAccountSession.mockResolvedValue(account("other"));
+      act(() => authChanged("SIGNED_IN", { user: user("other") } as unknown as Session));
+      expect(useAuthStore.getState().user).toBeNull();
+      await waitFor(() => expect(useAuthStore.getState().user?.id).toBe("other"));
+    });
+
+    it("does not keep or restore a member whose session cookie is gone", async () => {
+      const hook = await load("member");
+      const pending = deferred<Account>();
+      fetchFoundationAccountSession.mockReturnValue(pending.promise);
+      const refreshed = refresh(hook);
+      await waitFor(() => expect(fetchFoundationAccountSession).toHaveBeenCalledTimes(2));
+      document.cookie = "sb-projectref-auth-token=; path=/; max-age=0";
+      pending.resolve(account("member"));
+      await refreshed;
+      expect(useAuthStore.getState().user).toBeNull();
+    });
+
+    it("stops retrying once nothing on the page uses it", async () => {
+      vi.useFakeTimers();
+      try {
+        getUser.mockResolvedValue({ data: { user: null }, error: noAnswer });
+        const hook = renderHook(() => useAuth());
+        await act(() => vi.advanceTimersByTimeAsync(1_000));
+        hook.unmount();
+        await act(() => vi.advanceTimersByTimeAsync(5_000));
+        expect(getUser).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it("tries a first lookup once more, then settles as signed out", async () => {
       vi.useFakeTimers();
       try {

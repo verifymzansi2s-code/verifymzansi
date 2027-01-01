@@ -451,12 +451,14 @@ test.describe("public pages", () => {
     });
     await expect(bell).toBeVisible();
     await page.waitForLoadState("load");
+    await expect.poll(async () => (await frames()).bars).toBeGreaterThan(20);
+    const opened = await frames();
+    expect(opened.blank).toBe(0);
     await page.locator('.header-phone-actions a[href="/bookmarks"]').click();
     await expect(page).toHaveURL(/\/bookmarks/);
     await expect(bell).toBeVisible();
-    const seen = await frames();
-    expect(seen.bars).toBeGreaterThan(10);
-    expect(seen.blank).toBe(0);
+    await expect.poll(async () => (await frames()).bars).toBeGreaterThan(opened.bars + 20);
+    expect((await frames()).blank).toBe(0);
   });
 
   test("phone marketplace pages load cleanly and their filters clear the tab bar", async ({

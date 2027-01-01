@@ -25,10 +25,6 @@ import { formatRelativeTime, formatSaLongDate } from "@/lib/utils/format";
 // A fallback only: realtime signals refresh the bell as soon as something changes.
 const NOTIFICATION_REFRESH_INTERVAL_MS = 60_000;
 
-/** Whose notifications the store holds. Every page mounts its own bells, and the same
- * member's unread count must not vanish and return with each of them. */
-let inboxAccountId: string | undefined;
-
 function mapNotificationRow(n: Record<string, unknown>): Notification | null {
   const dbId = n.id;
   // Rows without a valid DB id cannot be mutated (PATCH/DELETE would no-op
@@ -79,14 +75,21 @@ async function syncNotificationMutation(
  */
 export function NotificationBell({ userId }: { userId?: string }) {
   const {
-    notifications,
-    unreadCount,
+    accountId,
+    notifications: storedNotifications,
+    unreadCount: storedUnreadCount,
+    claimFor,
     hydrateNotifications,
     markRead,
     markAllRead,
     removeNotification,
     clearAll,
   } = useNotificationStore();
+  // Every page mounts its own bells: the same member's count stays between them,
+  // and another account's is never drawn, not even before the effects run.
+  const ownsInbox = Boolean(userId) && accountId === userId;
+  const notifications = ownsInbox ? storedNotifications : [];
+  const unreadCount = ownsInbox ? storedUnreadCount : 0;
   const [open, setOpen] = useOpenUntilNavigation();
   const mountedRef = useRef(true);
   const currentUserRef = useRef<string | undefined>(userId);
@@ -138,6 +141,9 @@ export function NotificationBell({ userId }: { userId?: string }) {
             const mapped = data.notifications
               .map(mapNotificationRow)
               .filter((n: Notification | null): n is Notification => n !== null);
+            // The server's list replaces the kept one, so what was dismissed
+            // on another device does not stay.
+            clearAll();
             hydrateNotifications(
               mapped,
               typeof data.unreadCount === "number" ? data.unreadCount : undefined
@@ -148,7 +154,7 @@ export function NotificationBell({ userId }: { userId?: string }) {
           // Silently fail — notifications are non-critical
         });
     },
-    [hydrateNotifications]
+    [clearAll, hydrateNotifications]
   );
 
   // Hydrate from API on mount (re-runs when userId changes)
@@ -156,15 +162,14 @@ export function NotificationBell({ userId }: { userId?: string }) {
     accountGenerationRef.current += 1;
     currentUserRef.current = userId;
     // Flush previous user's notifications before fetching
-    if (!userId || inboxAccountId !== userId) clearAll();
-    inboxAccountId = userId;
+    claimFor(userId);
     if (!userId) return;
 
     const controller = new AbortController();
     void refreshNotifications({ signal: controller.signal });
 
     return () => controller.abort();
-  }, [userId, refreshNotifications, clearAll]);
+  }, [userId, refreshNotifications, claimFor]);
 
   useEffect(() => {
     if (!userId) return;
