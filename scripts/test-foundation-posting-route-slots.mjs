@@ -634,7 +634,7 @@ await runTwoAdminUpdateCheck(
             )
           ).payment_id;
           ozowOpen(kit, person, id);
-          return { person, id };
+          return { person, id, number: issued.invoice_number };
         })();
         const old = opened("slots-old-plan", 1);
         q(
@@ -655,6 +655,11 @@ await runTwoAdminUpdateCheck(
           assert.deepEqual(payment(id), RECORDED_FOR_REFUND);
           fails(activateSql(id), code, reason);
         }
+        // The customer's own invoice is settled by that payment.
+        assert.equal(
+          q(`select status,payment_id='${invoice.id}',paid_at is not null from private.customer_invoices where invoice_number='${invoice.number}';`),
+          "paid|t|t"
+        );
       }
     );
     await check("an approval that ends while Ozow prepares its page: no link", () => {
