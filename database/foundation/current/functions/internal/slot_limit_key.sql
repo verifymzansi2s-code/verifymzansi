@@ -7,10 +7,12 @@ CREATE OR REPLACE FUNCTION internal.slot_limit_key(p_owner uuid)
  SET search_path TO 'pg_catalog'
 AS $function$
   -- What an account's Individual slots are counted under: its accepted ID
-  -- review; else its posting route approval, the open one before the last ended
-  -- one; else the last ID review it had (internal.individual_slot_identity).
+  -- review; else its posting route approval since its last ID review, the open
+  -- one before the last ended one; else the last ID review it had (internal.individual_slot_identity).
   select coalesce(internal.current_verified_identity(p_owner),
     (select r.route_key from private.posting_route_permissions r where r.owner_id=p_owner
+        and not exists(select 1 from private.accepted_identity_facts f where f.owner_id=p_owner
+          and (f.revoked_at is null or f.revoked_at>=r.granted_at))
       order by (r.ended_at is null) desc, r.granted_at desc, r.id desc limit 1),
     internal.individual_slot_identity(p_owner));
 $function$;

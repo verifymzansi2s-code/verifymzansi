@@ -13,7 +13,7 @@
 --    clear it.
 -- 4. private.posting_route_staff_answers: staff say that they are independent of
 --    the account.
--- 19 new internal functions, without any grant, and 8 triggers:
+-- 20 new internal functions, without any grant, and 8 triggers:
 -- 5. An approval needs two staff members with the right capability, a current
 --    accepted ID review each and nothing that links them to the account, to its
 --    partner or to one another; an owner in good standing with an authenticator
@@ -24,10 +24,12 @@
 --    lifts them. Two staff members can release one block.
 -- 7. The same person is never accepted twice, by an ID review and an approval,
 --    whichever comes first, under the lock both ID acceptances already take.
--- Ten replaced bodies; no command, argument, result field or grant changes:
+-- Twelve replaced bodies; no command, argument, result field or grant changes:
 -- 8. internal.posting_permission_key: an approval that is held gives no key, and
 --    none once the account had an accepted ID review after it: from then on
---    internal.slot_approval_ends treats it as an ordinary member too.
+--    internal.slot_approval_ends and internal.slot_limit_key treat it as an
+--    ordinary member too. internal.lift_frontend_account_restriction frees a
+--    number that was released while another ban still covered it.
 -- 9. internal.phone_number_banned, internal.phone_number_banned_for,
 --    internal.assess_identity_upload and internal.same_identity also read the
 --    new tables.
@@ -60,6 +62,8 @@ begin
   for fn in select to_regprocedure(v.signature) as signature from (values
       ('internal.same_identity(uuid,uuid)'),
       ('internal.assess_identity_upload(uuid,text,text,text)'),
+      ('internal.slot_limit_key(uuid)'),
+      ('internal.lift_frontend_account_restriction(uuid,integer,text)'),
       ('internal.slot_approval_ends(uuid)'),
       ('internal.member_second_step(uuid,jsonb)'),
       ('internal.posting_permission_key(uuid,uuid)'),
@@ -79,6 +83,7 @@ begin
       ('internal.clear_posting_route_id_holds(uuid,text)'),
       ('internal.posting_route_held(uuid)'),
       ('internal.free_posting_route_phone(uuid,text)'),
+      ('internal.finish_posting_route_lift(uuid)'),
       ('internal.propose_posting_route_block_release(uuid,text)'),
       ('internal.review_posting_route_block_release(uuid,timestamp with time zone,boolean)'),
       ('internal.posting_route_permission_guard()'),
@@ -96,6 +101,8 @@ begin
   for fn in select * from (values
       ('internal.same_identity(uuid,uuid)','535e5c87d944edd45bd2b3dce28f98b6','f61e4ce92737768230a6b80268b80f2d',false,'','s'),
       ('internal.assess_identity_upload(uuid,text,text,text)','ec8355fe3797a0ecdc58a0d8494c1cb5','adb182d0629314c7fe7e08e98d2383f2',true,'service_role','s'),
+      ('internal.slot_limit_key(uuid)','1c6f86c48a2aee77dd7a830c9edba7d2','f22161828e96525602a1785136a59838',false,'','v'),
+      ('internal.lift_frontend_account_restriction(uuid,integer,text)','6cf9c2c147cf3d684583866c9c81a33a','73545bbde8d4e6188abcf0b11281d5a4',true,'authenticated','v'),
       ('internal.slot_approval_ends(uuid)','0d275aee161c90cae95ed61cdf284529','6a96ae9eb99a135f851d521000975bc0',false,'','v'),
       ('internal.member_second_step(uuid,jsonb)','f6c34233b52010f88a6613d3c7789789','5db3717cd02df042c2a2d2182259a486',true,'','v'),
       ('internal.posting_permission_key(uuid,uuid)','ee441ba79668a66eaae5900c597001d9','e68443e62e1e9a76d40ab6b4a264c0a6',false,'','v'),
@@ -122,14 +129,15 @@ begin
       ('internal.clear_posting_route_id_holds(uuid,text)',null::text,'83ac967a6759d3af3e6cf1c314c1dc02',false,'','v'),
       ('internal.posting_route_held(uuid)',null::text,'49fa90eb08a9db58b6d97ad2d068a1b1',false,'','s'),
       ('internal.free_posting_route_phone(uuid,text)',null::text,'dbfc49ae6abd5c38e03e56afddbc2600',false,'','v'),
+      ('internal.finish_posting_route_lift(uuid)',null::text,'2e8f76be684e7249939c775f11a8f75a',false,'','v'),
       ('internal.propose_posting_route_block_release(uuid,text)',null::text,'2671df9edae9034cd464543576afa27a',false,'','v'),
       ('internal.review_posting_route_block_release(uuid,timestamp with time zone,boolean)',null::text,'6f613a6ea35d949e49c6fffe5a0723ae',false,'','v'),
       ('internal.posting_route_permission_guard()',null::text,'e938fc7203fa361d289505b977a2f03e',false,'','v'),
-      ('internal.posting_route_identity_guard()',null::text,'fb64ee8a2b2c112665d31a3c74769065',false,'','v'),
+      ('internal.posting_route_identity_guard()',null::text,'58bcb8c97b24f910bc50433e3a1b005f',false,'','v'),
       ('internal.posting_route_fact_guard()',null::text,'1a2f4306723bf8ef19216525a014f909',false,'','v'),
       ('internal.posting_route_phone_guard()',null::text,'e8e9814e10fb3c12deea6beaf35f5682',false,'','v'),
       ('internal.posting_route_id_refused()',null::text,'f663fb83290f458d4d5361cf9ff8f6a2',false,'','v'),
-      ('internal.posting_route_ban_effect()',null::text,'ab1c418f8a34d54272518b07809cb488',false,'','v')
+      ('internal.posting_route_ban_effect()',null::text,'8bb033bfdf824ce4a306f77203b347eb',false,'','v')
     ) v(signature,reviewed,applied,definer,member,volatility) loop
     select md5(replace(p.prosrc,E'\r\n',E'\n')) into body from pg_proc p where p.oid=to_regprocedure(fn.signature);
     waiting:=waiting and body is not distinct from fn.reviewed;
@@ -477,6 +485,28 @@ $function$;
 alter function internal.free_posting_route_phone(uuid,text) owner to postgres;
 revoke all on function internal.free_posting_route_phone(uuid,text) from public, anon, authenticated, service_role;
 
+CREATE OR REPLACE FUNCTION internal.finish_posting_route_lift(p_restriction uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog'
+AS $function$
+declare x private.frontend_account_restrictions; v record;
+begin
+  -- The end of the lifting of a ban, after its ID ban is gone and every wait:
+  -- who lifted it may still do so, and a number released under another ban that
+  -- still runs becomes free.
+  select r.* into x from private.frontend_account_restrictions r where r.id=p_restriction and r.lifted_at is not null;
+  if exists(select 1 from private.posting_route_blocks b where b.restriction_id=x.id) then
+    perform internal.assert_posting_route_staff(x.lifted_by,x.account_id,'account:restore'); end if;
+  for v in select distinct b.value from private.posting_route_blocks b where b.owner_id=x.account_id and b.kind='phone'
+      and b.released_at is not null and b.lifted_at is null order by 1 loop
+    perform internal.free_posting_route_phone(x.account_id,v.value);
+  end loop;
+end;
+$function$;
+alter function internal.finish_posting_route_lift(uuid) owner to postgres;
+revoke all on function internal.finish_posting_route_lift(uuid) from public, anon, authenticated, service_role;
+
 CREATE OR REPLACE FUNCTION internal.propose_posting_route_block_release(p_block uuid, p_reason text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -612,9 +642,13 @@ CREATE OR REPLACE FUNCTION internal.posting_route_identity_guard()
 AS $function$
 begin
   if tg_op='UPDATE' then
-    if old.corrected_at is null and new.corrected_at is not null and (to_jsonb(new)-'corrected_at')=(to_jsonb(old)-'corrected_at') then return new; end if;
+    -- Only the release of its block by two staff members, after the approval.
+    if old.corrected_at is null and new.corrected_at is not null and (to_jsonb(new)-'corrected_at')=(to_jsonb(old)-'corrected_at')
+      and exists(select 1 from private.posting_route_permissions r where r.id=new.permission_id and r.ended_at is not null)
+      and exists(select 1 from private.posting_route_blocks b where b.owner_id=new.owner_id and b.kind='identity'
+        and b.value=new.identity_hmac and b.released_at is not null) then return new; end if;
     raise exception 'a confirmed identity cannot be changed' using errcode='23514'; end if;
-  if not exists(select 1 from private.posting_route_permissions r where r.id=new.permission_id and r.owner_id=new.owner_id
+  if new.corrected_at is not null or not exists(select 1 from private.posting_route_permissions r where r.id=new.permission_id and r.owner_id=new.owner_id
       and r.route='shop_visit' and r.ended_at is null) then
     raise exception 'an open shop approval of this account is required' using errcode='23514'; end if;
   -- After a ban nothing is confirmed any more: the ban could not block it. Bans
@@ -633,6 +667,9 @@ begin
   perform internal.assert_posting_route_staff(r.gathered_by,r.owner_id,'posting_route:review'),
     internal.assert_posting_route_staff(r.approved_by,r.owner_id,'posting_route:decide')
     from private.posting_route_permissions r where r.id=new.permission_id;
+  if exists(select 1 from private.posting_route_permissions r where r.id=new.permission_id
+      and internal.posting_route_related(r.gathered_by,r.approved_by)) then
+    raise exception 'another staff member must do this' using errcode='42501',detail='posting_route_staff_not_allowed'; end if;
   if internal.posting_route_identity_clash(new.owner_id,new.identity_hmac) is not null
     or exists(select 1 from private.banned_identities b where b.identity_hmac=new.identity_hmac and b.retain_until>clock_timestamp())
     or exists(select 1 from private.accepted_identity_facts f where f.revoked_at is null
@@ -707,15 +744,6 @@ begin
     perform internal.assert_posting_route_staff(new.lifted_by,new.account_id,'account:restore');
     update private.posting_route_blocks b set lifted_at=new.lifted_at,lifted_by=new.lifted_by
       where b.restriction_id=new.id and b.lifted_at is null;
-    -- A number released under another ban that still runs. The fingerprint that
-    -- the lifting command locks next comes before any number, as in a ban.
-    for v in select distinct f.identity_hmac as value from private.accepted_identity_facts f where f.owner_id=new.account_id order by 1 loop
-      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v.value,2701));
-    end loop;
-    for v in select distinct b.value from private.posting_route_blocks b where b.owner_id=new.account_id and b.kind='phone'
-        and b.released_at is not null and b.lifted_at is null order by 1 loop
-      perform internal.free_posting_route_phone(new.account_id,v.value);
-    end loop;
     return null;
   end if;
   if not exists(select 1 from private.posting_route_permissions r where r.owner_id=new.account_id) then return null; end if;
@@ -802,6 +830,71 @@ $function$;
 alter function internal.assess_identity_upload(uuid,text,text,text) owner to postgres;
 revoke all on function internal.assess_identity_upload(uuid,text,text,text) from public, anon, authenticated, service_role;
 grant execute on function internal.assess_identity_upload(uuid,text,text,text) to service_role;
+
+CREATE OR REPLACE FUNCTION internal.slot_limit_key(p_owner uuid)
+ RETURNS text
+ LANGUAGE sql
+ SET search_path TO 'pg_catalog'
+AS $function$
+  -- What an account's Individual slots are counted under: its accepted ID
+  -- review; else its posting route approval since its last ID review, the open
+  -- one before the last ended one; else the last ID review it had (internal.individual_slot_identity).
+  select coalesce(internal.current_verified_identity(p_owner),
+    (select r.route_key from private.posting_route_permissions r where r.owner_id=p_owner
+        and not exists(select 1 from private.accepted_identity_facts f where f.owner_id=p_owner
+          and (f.revoked_at is null or f.revoked_at>=r.granted_at))
+      order by (r.ended_at is null) desc, r.granted_at desc, r.id desc limit 1),
+    internal.individual_slot_identity(p_owner));
+$function$;
+alter function internal.slot_limit_key(uuid) owner to postgres;
+revoke all on function internal.slot_limit_key(uuid) from public, anon, authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION internal.lift_frontend_account_restriction(p_restriction uuid, p_expected_version integer, p_reason text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog'
+AS $function$
+declare actor uuid:=internal.staff_actor('account:restore');subject uuid;review_reason text;
+  x private.frontend_account_restrictions;d private.decisions;binding private.identity_ban_bindings;replacement private.identity_ban_bindings;
+begin
+  review_reason:=internal.retention_reason(p_reason);
+  select account_id into subject from private.frontend_account_restrictions where id=p_restriction;
+  if not found then raise exception 'restriction unavailable' using errcode='PT409';end if;
+  perform internal.lock_verification_subject(subject);
+  select * into x from private.frontend_account_restrictions where id=p_restriction for update;
+  select * into d from private.decisions where id=x.decision_id;
+  actor:=internal.staff_actor('account:restore');
+  if actor in(subject,d.proposed_by,d.approved_by,x.reporter_id) then raise exception 'independent restriction lift required' using errcode='42501';end if;
+  if p_expected_version is null or p_expected_version not between 1 and 2147483646 then raise exception 'represented restriction version required' using errcode='22023';end if;
+  if x.lifted_at is not null then
+    if x.lifted_by=actor and x.lift_reason=review_reason and x.version=p_expected_version+1 then return jsonb_build_object('restriction_id',x.id,'status','lifted','reused',true);end if;
+    raise exception 'restriction lift changed' using errcode='PT409';
+  end if;
+  if x.version<>p_expected_version or x.ends_at<=clock_timestamp() then raise exception 'restriction changed or expired' using errcode='PT409';end if;
+  update private.frontend_account_restrictions set version=version+1,lifted_at=clock_timestamp(),lifted_by=actor,lift_reason=review_reason where id=x.id;
+  if x.kind='ban' then
+    select * into binding from private.identity_ban_bindings where decision_id=d.id;
+    if found then
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(binding.identity_hmac,2701));
+      if exists(select 1 from private.banned_identities b where b.identity_hmac=binding.identity_hmac and b.decision_id=d.id) then
+        select i.* into replacement from private.identity_ban_bindings i join private.decisions other on other.id=i.decision_id
+          where i.identity_hmac=binding.identity_hmac and i.decision_id<>d.id and i.retain_until>clock_timestamp() and other.status='approved'
+          and not exists(select 1 from private.frontend_account_restrictions r where r.decision_id=other.id and not r.emergency and r.lifted_at is not null)
+          order by i.approved_at desc,i.decision_id desc limit 1;
+        if found then
+          update private.banned_identities b set decision_id=replacement.decision_id,category=replacement.category,banned_at=replacement.approved_at,retain_until=replacement.retain_until
+            where b.identity_hmac=binding.identity_hmac and b.decision_id=d.id;
+        else delete from private.banned_identities b where b.identity_hmac=binding.identity_hmac and b.decision_id=d.id;end if;
+      end if;
+    end if;
+  end if;
+  perform internal.finish_posting_route_lift(x.id);
+  perform internal.staff_actor('account:restore');return jsonb_build_object('restriction_id',x.id,'status','lifted');
+end$function$;
+alter function internal.lift_frontend_account_restriction(uuid,integer,text) owner to postgres;
+revoke all on function internal.lift_frontend_account_restriction(uuid,integer,text) from public, anon, authenticated, service_role;
+grant execute on function internal.lift_frontend_account_restriction(uuid,integer,text) to authenticated;
 
 CREATE OR REPLACE FUNCTION internal.slot_approval_ends(p_owner uuid)
  RETURNS timestamp with time zone

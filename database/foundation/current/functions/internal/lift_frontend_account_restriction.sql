@@ -41,6 +41,7 @@ begin
       end if;
     end if;
   end if;
+  perform internal.finish_posting_route_lift(x.id);
   perform internal.staff_actor('account:restore');return jsonb_build_object('restriction_id',x.id,'status','lifted');
 end$function$;
 alter function internal.lift_frontend_account_restriction(uuid,integer,text) owner to postgres;

@@ -36,6 +36,14 @@ const BODIES = {
     "ec8355fe3797a0ecdc58a0d8494c1cb5",
     "adb182d0629314c7fe7e08e98d2383f2",
   ],
+  "internal.slot_limit_key(uuid)": [
+    "1c6f86c48a2aee77dd7a830c9edba7d2",
+    "f22161828e96525602a1785136a59838",
+  ],
+  "internal.lift_frontend_account_restriction(uuid,integer,text)": [
+    "6cf9c2c147cf3d684583866c9c81a33a",
+    "73545bbde8d4e6188abcf0b11281d5a4",
+  ],
   "internal.slot_approval_ends(uuid)": [
     "0d275aee161c90cae95ed61cdf284529",
     "6a96ae9eb99a135f851d521000975bc0",
@@ -81,6 +89,7 @@ const FRESH = [
   "internal.clear_posting_route_id_holds(uuid,text)",
   "internal.posting_route_held(uuid)",
   "internal.free_posting_route_phone(uuid,text)",
+  "internal.finish_posting_route_lift(uuid)",
   "internal.propose_posting_route_block_release(uuid,text)",
   "internal.review_posting_route_block_release(uuid,timestamp with time zone,boolean)",
   "internal.posting_route_permission_guard()",
@@ -505,6 +514,11 @@ await runTwoAdminUpdateCheck(
       const seen = json(assessSql(plain, first.print));
       assert.deepEqual(seen, { blocked: true, risk_score: 75 });
       fails(accept(plain, first.print), "42501", /identity cannot be accepted/);
+      // A correction is only recorded by the release of its block.
+      fails(
+        `update private.posting_route_identities set corrected_at=now() where owner_id='${first.id}';`,
+        "23514"
+      );
       // The same account may pass the ID check, but only as the same person.
       assert.deepEqual(json(assessSql(first, first.print)), { blocked: false, risk_score: 0 });
       assert.equal(json(assessSql(first, fingerprintOf("somebody else"))).blocked, true);
@@ -529,11 +543,15 @@ await runTwoAdminUpdateCheck(
       held(person);
       // For slots and packages an ordinary member with an ended ID review.
       assert.equal(q(`select internal.slot_approval_ends('${person.id}') is null;`), "t");
+      const limit = () =>
+        q(`select internal.individual_slot_limit(internal.slot_limit_key('${person.id}'));`);
+      assert.equal(limit(), "4");
       // Staff may give a new approval afterwards, but not beside an accepted ID.
       end(person);
       person.permission = q(approvalSql(person));
       q(identitySql(person, person.print));
       running(person);
+      assert.equal(limit(), "1");
       const reviewed = answers(app(world.reviewedId("blocks-id-member", admin)));
       reviewed.phone = q(
         `select phone from private.verification_phone_proofs where owner_id='${reviewed.id}' and revoked_at is null;`
@@ -880,6 +898,40 @@ await runTwoAdminUpdateCheck(
       answer(other, person);
       json(liftSql(second, other));
       assert.equal(json(verifyPhoneSql(next, person.phone)).verified, true);
+      // The other ban also covers the number through an ID ban.
+      const mixed = shop("mixed-bans");
+      for (const who of [admin, admin2, other]) answer(who, mixed);
+      ban(mixed);
+      const withId = ban(mixed);
+      const print = fingerprintOf("blocks-mixed");
+      q(`set session_replication_role=replica;
+        with d as (select decision_id as id,starts_at as at from private.frontend_account_restrictions where id='${withId}'),
+          b as (insert into private.identity_ban_bindings(decision_id,fact_id,identity_hmac,category,approved_at,retain_until)
+            select id,gen_random_uuid(),'${print}','fraud',at,at+interval '5 years' from d)
+        insert into private.banned_identities(identity_hmac,decision_id,category,banned_at,retain_until)
+          select '${print}',id,'fraud',at,at+interval '5 years' from d;
+        insert into private.banned_phone_numbers(identity_hmac,phone) values('${print}','${mixed.phone}');`);
+      const mixedId = q(
+        `select b.id from private.posting_route_blocks b where b.owner_id='${mixed.id}' and b.kind='phone' and b.restriction_id<>'${withId}';`
+      );
+      const mixedAt = json(
+        inside(
+          admin,
+          `select internal.propose_posting_route_block_release('${mixedId}','${REASON}');`
+        )
+      ).proposed_at;
+      json(
+        inside(
+          admin2,
+          `select internal.review_posting_route_block_release('${mixedId}','${mixedAt}',true);`
+        )
+      );
+      json(liftSql(withId, other));
+      const last = withoutId("blocks-mixed-next");
+      q(
+        `set session_replication_role=replica; delete from private.verification_phone_proofs where owner_id='${last.id}';`
+      );
+      assert.equal(json(verifyPhoneSql(last, mixed.phone)).verified, true);
     });
     await check("a partner code or a new name at the same moment as the approval", async () => {
       const { session } = psqlSessions(database);

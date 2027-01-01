@@ -13,6 +13,8 @@ end$$;
 with functions(signature,reviewed,applied,definer,member,volatility) as (values
       ('internal.same_identity(uuid,uuid)','535e5c87d944edd45bd2b3dce28f98b6','f61e4ce92737768230a6b80268b80f2d',false,'','s'),
       ('internal.assess_identity_upload(uuid,text,text,text)','ec8355fe3797a0ecdc58a0d8494c1cb5','adb182d0629314c7fe7e08e98d2383f2',true,'service_role','s'),
+      ('internal.slot_limit_key(uuid)','1c6f86c48a2aee77dd7a830c9edba7d2','f22161828e96525602a1785136a59838',false,'','v'),
+      ('internal.lift_frontend_account_restriction(uuid,integer,text)','6cf9c2c147cf3d684583866c9c81a33a','73545bbde8d4e6188abcf0b11281d5a4',true,'authenticated','v'),
       ('internal.slot_approval_ends(uuid)','0d275aee161c90cae95ed61cdf284529','6a96ae9eb99a135f851d521000975bc0',false,'','v'),
       ('internal.member_second_step(uuid,jsonb)','f6c34233b52010f88a6613d3c7789789','5db3717cd02df042c2a2d2182259a486',true,'','v'),
       ('internal.posting_permission_key(uuid,uuid)','ee441ba79668a66eaae5900c597001d9','e68443e62e1e9a76d40ab6b4a264c0a6',false,'','v'),
@@ -39,14 +41,15 @@ with functions(signature,reviewed,applied,definer,member,volatility) as (values
       ('internal.clear_posting_route_id_holds(uuid,text)',null::text,'83ac967a6759d3af3e6cf1c314c1dc02',false,'','v'),
       ('internal.posting_route_held(uuid)',null::text,'49fa90eb08a9db58b6d97ad2d068a1b1',false,'','s'),
       ('internal.free_posting_route_phone(uuid,text)',null::text,'dbfc49ae6abd5c38e03e56afddbc2600',false,'','v'),
+      ('internal.finish_posting_route_lift(uuid)',null::text,'2e8f76be684e7249939c775f11a8f75a',false,'','v'),
       ('internal.propose_posting_route_block_release(uuid,text)',null::text,'2671df9edae9034cd464543576afa27a',false,'','v'),
       ('internal.review_posting_route_block_release(uuid,timestamp with time zone,boolean)',null::text,'6f613a6ea35d949e49c6fffe5a0723ae',false,'','v'),
       ('internal.posting_route_permission_guard()',null::text,'e938fc7203fa361d289505b977a2f03e',false,'','v'),
-      ('internal.posting_route_identity_guard()',null::text,'fb64ee8a2b2c112665d31a3c74769065',false,'','v'),
+      ('internal.posting_route_identity_guard()',null::text,'58bcb8c97b24f910bc50433e3a1b005f',false,'','v'),
       ('internal.posting_route_fact_guard()',null::text,'1a2f4306723bf8ef19216525a014f909',false,'','v'),
       ('internal.posting_route_phone_guard()',null::text,'e8e9814e10fb3c12deea6beaf35f5682',false,'','v'),
       ('internal.posting_route_id_refused()',null::text,'f663fb83290f458d4d5361cf9ff8f6a2',false,'','v'),
-      ('internal.posting_route_ban_effect()',null::text,'ab1c418f8a34d54272518b07809cb488',false,'','v')
+      ('internal.posting_route_ban_effect()',null::text,'8bb033bfdf824ce4a306f77203b347eb',false,'','v')
 ), found as (
   select f.*,(select md5(replace(p.prosrc,E'\r\n',E'\n')) from pg_proc p where p.oid=to_regprocedure(f.signature)) as body,
     to_regprocedure(f.signature) is null or not (not exists(select 1 from pg_proc p where p.oid=to_regprocedure(f.signature)

@@ -14,15 +14,6 @@ begin
     perform internal.assert_posting_route_staff(new.lifted_by,new.account_id,'account:restore');
     update private.posting_route_blocks b set lifted_at=new.lifted_at,lifted_by=new.lifted_by
       where b.restriction_id=new.id and b.lifted_at is null;
-    -- A number released under another ban that still runs. The fingerprint that
-    -- the lifting command locks next comes before any number, as in a ban.
-    for v in select distinct f.identity_hmac as value from private.accepted_identity_facts f where f.owner_id=new.account_id order by 1 loop
-      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v.value,2701));
-    end loop;
-    for v in select distinct b.value from private.posting_route_blocks b where b.owner_id=new.account_id and b.kind='phone'
-        and b.released_at is not null and b.lifted_at is null order by 1 loop
-      perform internal.free_posting_route_phone(new.account_id,v.value);
-    end loop;
     return null;
   end if;
   if not exists(select 1 from private.posting_route_permissions r where r.owner_id=new.account_id) then return null; end if;

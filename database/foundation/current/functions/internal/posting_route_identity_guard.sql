@@ -8,9 +8,13 @@ CREATE OR REPLACE FUNCTION internal.posting_route_identity_guard()
 AS $function$
 begin
   if tg_op='UPDATE' then
-    if old.corrected_at is null and new.corrected_at is not null and (to_jsonb(new)-'corrected_at')=(to_jsonb(old)-'corrected_at') then return new; end if;
+    -- Only the release of its block by two staff members, after the approval.
+    if old.corrected_at is null and new.corrected_at is not null and (to_jsonb(new)-'corrected_at')=(to_jsonb(old)-'corrected_at')
+      and exists(select 1 from private.posting_route_permissions r where r.id=new.permission_id and r.ended_at is not null)
+      and exists(select 1 from private.posting_route_blocks b where b.owner_id=new.owner_id and b.kind='identity'
+        and b.value=new.identity_hmac and b.released_at is not null) then return new; end if;
     raise exception 'a confirmed identity cannot be changed' using errcode='23514'; end if;
-  if not exists(select 1 from private.posting_route_permissions r where r.id=new.permission_id and r.owner_id=new.owner_id
+  if new.corrected_at is not null or not exists(select 1 from private.posting_route_permissions r where r.id=new.permission_id and r.owner_id=new.owner_id
       and r.route='shop_visit' and r.ended_at is null) then
     raise exception 'an open shop approval of this account is required' using errcode='23514'; end if;
   -- After a ban nothing is confirmed any more: the ban could not block it. Bans
@@ -29,6 +33,9 @@ begin
   perform internal.assert_posting_route_staff(r.gathered_by,r.owner_id,'posting_route:review'),
     internal.assert_posting_route_staff(r.approved_by,r.owner_id,'posting_route:decide')
     from private.posting_route_permissions r where r.id=new.permission_id;
+  if exists(select 1 from private.posting_route_permissions r where r.id=new.permission_id
+      and internal.posting_route_related(r.gathered_by,r.approved_by)) then
+    raise exception 'another staff member must do this' using errcode='42501',detail='posting_route_staff_not_allowed'; end if;
   if internal.posting_route_identity_clash(new.owner_id,new.identity_hmac) is not null
     or exists(select 1 from private.banned_identities b where b.identity_hmac=new.identity_hmac and b.retain_until>clock_timestamp())
     or exists(select 1 from private.accepted_identity_facts f where f.revoked_at is null
