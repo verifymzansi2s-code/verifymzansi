@@ -145,7 +145,7 @@ changes.
   linked to the staff of that approval, counts as the same person, and there is
   no commission without an accepted ID review.
 
-**Order:** after `20261231141500_posting_route_slots.sql`; apply first, then
+**Order:** after `20261231190000_posting_route_slots.sql`; apply first, then
 merge. The website in use works with it unchanged. Read-only preflight:
 `../preflight/20261231203000_posting_route_blocks.check.sql` ("update not
 applied" before, "already applied" after). Rollback:
@@ -156,7 +156,7 @@ rollback of the posting check update refuses. Behaviour test:
 
 ## Posting routes: slots and payment, 31 December 2026
 
-`20261231141500_posting_route_slots.sql` is not applied yet. An account with a
+`20261231190000_posting_route_slots.sql` is not applied yet. An account with a
 running approval on an open posting route may buy and renew Individual slots: 1
 at a time for a shop, 5 for a company, and only days that end inside its
 approval. Both routes stay off, so nobody's slots, limits, prices or payments
@@ -210,13 +210,35 @@ bodies; no table, command, argument, result field or grant changes.
 **Order:** after `20261231002500_posting_route_gate.sql`; apply first, then
 merge. The website in use works with it unchanged; the new one also reads a
 limit below 4. Read-only preflight:
-`../preflight/20261231141500_posting_route_slots.check.sql` ("update not
+`../preflight/20261231190000_posting_route_slots.check.sql` ("update not
 applied" before, "already applied" after). It refuses over any body, setting or
 grant other than the reviewed ones. Rollback:
-`../rollback/20261231141500_posting_route_slots.down.sql`, which refuses once an
+`../rollback/20261231190000_posting_route_slots.down.sql`, which refuses once an
 approval, a history entry or a setting other than `off` exists. While this
 update is applied, the rollback of the posting check update refuses. Behaviour
 test: `scripts/test-foundation-posting-route-slots.mjs`.
+
+## Media clean-up: a removed file is finished only when it is gone, 31 December 2026
+
+`20261231170000_media_cleanup_retry_order.sql` is applied. Three replaced
+bodies; no table, command, argument, result type or grant changes.
+`internal.claim_media_cleanup` takes files by the time they were let go, and one
+tried before an hour later for every try (at most 24), so files that keep
+failing cannot hold up the others and still get their turn. A video removed
+while it is copied, or moved after a takedown, stays queued until that claim is
+over (`internal.mark_media_deleted` answers false), and a clean-up under way
+when it ends cannot finish the video (`internal.media_object_transition_guard`),
+so whatever was stored after the deletion is deleted by a later run. The website
+that merges with it keeps a removed file in this queue until its cached copies
+are cleared.
+
+**Order:** apply first, then merge. The website in use works with it unchanged.
+Read-only preflight:
+`../preflight/20261231170000_media_cleanup_retry_order.check.sql` ("update not
+applied" before, "already applied" after). Rollback:
+`../rollback/20261231170000_media_cleanup_retry_order.down.sql`; go back to an
+earlier website version first. Behaviour test:
+`scripts/test-foundation-media-cleanup-retry-order.mjs`.
 
 ## Posting routes: the posting check, 31 December 2026
 
@@ -11541,7 +11563,12 @@ Dates and times must be real (CI rejects, for example, `2026-02-30`).
   `update not applied; approvals: 0; open routes: 0`, after:
   `already applied; approvals: 0; open routes: 0`; production then matched the
   full replay (except the known schema grant difference)
-- `20261231141500_posting_route_slots.sql`: pending; apply before the merge.
+- `20261231170000_media_cleanup_retry_order.sql`: applied 2026-12-31 18:25 UTC;
+  the same way, before the merge; read-only preflight before:
+  `update not applied; removals waiting: 0; tried more than once: 0`, after:
+  `already applied; removals waiting: 0; tried more than once: 0`; production
+  then matched the full replay (except the known schema grant difference)
+- `20261231190000_posting_route_slots.sql`: pending; apply before the merge.
 - `20261231203000_posting_route_blocks.sql`: pending; apply before the merge.
 
 <!-- applied-register:end -->

@@ -84,8 +84,8 @@ describe("withPublicApiEdgeCache", () => {
     const hit = await withPublicApiEdgeCache(req, produce, { cache, waitUntil: null });
 
     expect(hit.headers.get("X-Public-Edge-Cache")).toBe("HIT");
-    expect(hit.headers.get("Cache-Control")).toBe(
-      "public, max-age=15, s-maxage=30, stale-while-revalidate=60"
+    expect(hit.headers.get("Cache-Control")).toMatch(
+      /^public, max-age=15, s-maxage=(29|30), stale-while-revalidate=(29|30)$/
     );
     expect(hit.headers.has("X-Origin-Cache-Control")).toBe(false);
   });
@@ -150,19 +150,45 @@ describe("withPublicApiEdgeCache", () => {
           },
           { cache, waitUntil: null }
         );
-      await get(30_000);
+      const old = await get(30_000);
+      expect(old.headers.get("Cache-Control")).toBe("public, max-age=0, s-maxage=0");
       expect(put).not.toHaveBeenCalled();
-      await get(20_000);
+      const aged = await get(20_000);
+      expect(aged.headers.get("Cache-Control")).toBe("public, max-age=10, s-maxage=10");
       vi.advanceTimersByTime(9_999);
       const hit = await get(0);
       expect(hit.headers.get("X-Public-Edge-Cache")).toBe("HIT");
-      expect(hit.headers.get("Cache-Control")).toBe("public, max-age=15, s-maxage=30");
+      expect(hit.headers.get("Cache-Control")).toBe("public, max-age=0, s-maxage=0");
       expect(hit.headers.has("x-public-fresh-until")).toBe(false);
       vi.advanceTimersByTime(1);
       expect((await get(0)).headers.get("X-Public-Edge-Cache")).toBe("MISS");
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("counts from the read time for an answer too large to store too", async () => {
+    const { cache, put } = memoryCache();
+    const response = await withPublicApiEdgeCache(
+      new Request("https://verifymzansi.com/api/listings"),
+      async () => {
+        noteDataReadAt(Date.now() - 25_000);
+        return NextResponse.json(
+          { ok: true },
+          {
+            headers: {
+              "Cache-Control": "public, max-age=15, s-maxage=30, stale-while-revalidate=60",
+              "Content-Length": String(50 * 1024 * 1024),
+            },
+          }
+        );
+      },
+      { cache, waitUntil: null }
+    );
+    expect(put).not.toHaveBeenCalled();
+    expect(response.headers.get("Cache-Control")).toMatch(
+      /^public, max-age=[45], s-maxage=[45], stale-while-revalidate=[45]$/
+    );
   });
 
   it("never caches non-public, error, or Set-Cookie responses", async () => {

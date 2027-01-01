@@ -34,6 +34,15 @@ begin
   if old.video_facts is not null and new.video_facts is distinct from old.video_facts then
     raise exception 'video facts are immutable' using errcode = '23514';
   end if;
+  -- A copy or a move of a removed video just ended: it may have stored a file
+  -- after a clean-up under way deleted it. That clean-up can no longer finish the
+  -- video, so a later one deletes its files again.
+  if old.state = 'cleanup_required' and new.state = 'cleanup_required'
+      and ((old.copy_token is not null and new.copy_token is distinct from old.copy_token)
+        or (old.withheld_move_until is not null
+          and new.withheld_move_until is distinct from old.withheld_move_until)) then
+    new.cleanup_token := null;
+  end if;
   new.state_changed_at := case when new.state <> old.state then statement_timestamp() else old.state_changed_at end;
   return new;
 end;

@@ -15,6 +15,7 @@ vi.mock("../services/storage", () => ({
 }));
 
 const LEASE_MS = 5 * 60 * 1000;
+const HOUR_MS = 3_600_000;
 const uuid = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
 const variants = (key: string) => [
   key,
@@ -34,6 +35,7 @@ type StoredObject = {
   state: "ready" | "cleanup_required" | "deleted";
   token?: string;
   leaseUntil?: number;
+  tries?: number;
   acknowledged: number;
 };
 type Artifact = Omit<StoredObject, "inUse">;
@@ -85,14 +87,19 @@ function createWorld(
   let tokens = 0;
   const claimable = (o: StoredObject | Artifact) =>
     o.state === "ready" || (o.state === "cleanup_required" && (o.leaseUntil ?? 0) <= clock.at);
+  // As the media claim: files never tried first, then by last lease and tries.
+  const turn = (o: StoredObject | Artifact) =>
+    o.leaseUntil === undefined ? 0 : o.leaseUntil + Math.min(o.tries ?? 0, 24) * 3_600_000;
   const claim = <T extends StoredObject | Artifact>(rows: T[], limit: number) =>
     rows
       .filter((o) => !("inUse" in o && o.inUse) && claimable(o))
+      .sort((a, b) => turn(a) - turn(b))
       .slice(0, limit)
       .map((o) => {
         o.state = "cleanup_required";
         o.token = uuid(100000 + ++tokens);
         o.leaseUntil = clock.at + LEASE_MS;
+        o.tries = (o.tries ?? 0) + 1;
         return o;
       });
   const acknowledge = (o: StoredObject | Artifact | undefined, token: string) => {
@@ -527,9 +534,14 @@ it("sends nothing more in a run once storage is busy, and retries on a later run
 
   vi.clearAllMocks();
   world.clock.at += LEASE_MS;
-  // Eight rounds of 10; the 10 left by the busy run are claimed again first.
+  // Eight rounds of 10, files never tried first; the 10 left by the busy run
+  // come after them.
   expect(await world.run({ subrequests: 200, mediaClaimPerRound: 10 })).toMatchObject({
     deleted: 80,
+  });
+  expect(world.objects.slice(10, 90).every((o) => o.state === "deleted")).toBe(true);
+  expect(await world.run({ subrequests: 200, mediaClaimPerRound: 10 })).toMatchObject({
+    deleted: 20,
   });
   expect(world.objects.slice(0, 10).every((o) => o.state === "deleted")).toBe(true);
 });
@@ -778,6 +790,7 @@ describe("edge cache purge of removed media", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     delete process.env.MEDIA_CACHE_PURGE_TOKEN;
+    delete process.env.ENVIRONMENT;
     delete process.env.MEDIA_CACHE_ZONE_ID;
     delete process.env.NEXT_PUBLIC_MEDIA_URL;
   });
@@ -825,42 +838,86 @@ describe("edge cache purge of removed media", () => {
     expect(alerts()).toEqual([]);
   });
 
-  it("after a setup error (HTTP 403) acknowledges the deletions at once, so a revoked token cannot stop media cleanup", async () => {
-    const world = createWorld({ media: 80 });
+  it("after a setup error (HTTP 403) keeps the deletions in the queue, deletes other files meanwhile and finishes once it is fixed", async () => {
+    const world = createWorld({ media: 60 });
     for (let run = 1; run <= 3; run++) {
       info.mockClear();
       warn.mockClear();
       error.mockClear();
       const edge = recordingPurge(world, 403);
-      // The run still fails, so the owner sees it, but only after acknowledging.
       await expect(runWith(world, edge)).rejects.toThrow("incomplete");
       expect(edge.purge).toHaveBeenCalledOnce();
       expect(logLine()).toMatchObject({ level: "warn" });
       expect(logLine().line).toContain("edge_purge");
       expect(logLine().line).toContain('"edgePurgeStatus":403');
+      expect(logLine().line).toMatch(/"unpurged":\d+/);
       expect(alerts()).toHaveLength(1);
       expect(alerts()[0]).toContain("ALERT edge purge failing (HTTP 403)");
+      world.clock.at += HOUR_MS;
     }
     expect(pause).not.toHaveBeenCalled();
-    // Each run took newer objects: 3 runs x 32 = all 80 (no lease wait needed).
-    expect(world.objects.every((o) => o.state === "deleted" && o.acknowledged === 1)).toBe(true);
+    // The fault did not stop deletion: all 60 left storage in 3 runs of 25,
+    // and not one is recorded as finished.
     expect(world.stored.size).toBe(0);
+    expect(world.objects.every((o) => o.state === "cleanup_required" && !o.acknowledged)).toBe(
+      true
+    );
+    for (let run = 1; run <= 3; run++) {
+      await runWith(world, recordingPurge(world));
+      world.clock.at += HOUR_MS;
+    }
+    expect(world.objects.every((o) => o.state === "deleted" && o.acknowledged === 1)).toBe(true);
   });
 
-  it("acknowledges after three failed purges (HTTP 429), with the status in the run line", async () => {
-    const world = createWorld({ media: 50 });
+  it("after three failed purges (HTTP 429) acknowledges nothing; the next run purges and finishes", async () => {
+    const world = createWorld({ media: 5 });
+    const edge = recordingPurge(world, 429);
+    await expect(runWith(world, edge)).rejects.toThrow("incomplete");
+    expect(edge.purge).toHaveBeenCalledTimes(3);
+    expect(logLine().line).toContain('"edgePurgeStatus":429');
+    expect(logLine().line).toContain('"unpurged":5');
+    expect(alerts()).toEqual([expect.stringContaining("ALERT edge purge failing (HTTP 429)")]);
+    expect(world.objects.every((o) => o.state === "cleanup_required" && !o.acknowledged)).toBe(
+      true
+    );
+    world.clock.at += HOUR_MS;
+    const working = recordingPurge(world);
+    expect(await runWith(world, working)).toMatchObject({ deleted: 5, retrying: 0 });
+    expect(working.purge).toHaveBeenCalledExactlyOnceWith(
+      world.objects.flatMap((o) => purged(o.key)),
+      expect.any(AbortSignal)
+    );
+  });
+
+  it.each([
+    ["the token is missing", {}],
+    ["the zone id is wrong", { MEDIA_CACHE_PURGE_TOKEN: "fixture", MEDIA_CACHE_ZONE_ID: "bad" }],
+  ])("on the live site keeps the deletions queued and alerts when %s", async (_what, env) => {
+    Object.assign(process.env, { ENVIRONMENT: "production", ...env });
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const world = createWorld({ media: 2 });
+    await expect(world.run()).rejects.toThrow("incomplete");
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(world.stored.size).toBe(0);
+    expect(world.objects.every((o) => o.state === "cleanup_required")).toBe(true);
+    expect(alerts()).toEqual([expect.stringContaining("edge purge failing (HTTP not set up)")]);
+    expect(logLine().line).toContain('"backlog":"remaining"');
+  });
+
+  it("one file storage cannot delete does not hold up the healthy ones", async () => {
+    const world = createWorld({ media: 31 });
+    const stuck = world.objects[0]!;
+    world.storage.deleteMany.mockImplementation(async (_bucket, keys) => {
+      for (const key of keys) if (key !== stuck.key) world.stored.delete(key);
+      return keys.filter((key) => key === stuck.key);
+    });
     for (let run = 1; run <= 2; run++) {
-      info.mockClear();
-      warn.mockClear();
-      error.mockClear();
-      const edge = recordingPurge(world, 429);
-      await expect(runWith(world, edge)).rejects.toThrow("incomplete");
-      expect(edge.purge).toHaveBeenCalledTimes(3);
-      expect(logLine().line).toContain('"edgePurgeStatus":429');
-      expect(logLine().line).toMatch(/"unpurged":\d+/);
-      expect(alerts()).toEqual([expect.stringContaining("ALERT edge purge failing (HTTP 429)")]);
+      await runWith(world, recordingPurge(world));
+      world.clock.at += HOUR_MS;
     }
-    expect(world.objects.every((o) => o.state === "deleted")).toBe(true);
+    expect(world.objects.slice(1).every((o) => o.state === "deleted")).toBe(true);
+    expect(stuck).toMatchObject({ state: "cleanup_required", acknowledged: 0 });
   });
 
   it("names a purge that got no reply, and never logs the token", async () => {
@@ -881,7 +938,7 @@ describe("edge cache purge of removed media", () => {
     ).rejects.toThrow("incomplete");
     expect(logLine().line).toContain('"edgePurgeStatus":"none"');
     expect(alerts()).toEqual([expect.stringContaining("ALERT edge purge failing (HTTP none)")]);
-    expect(world.objects.every((o) => o.state === "deleted")).toBe(true);
+    expect(world.objects.every((o) => o.state === "cleanup_required")).toBe(true);
     const everything = [...info.mock.calls, ...warn.mock.calls, ...error.mock.calls].join("\n");
     expect(everything).not.toContain("purge-token-fixture");
   });
@@ -911,7 +968,7 @@ describe("edge cache purge of removed media", () => {
     expect(world.objects.every((o) => o.acknowledged === 1)).toBe(true);
   });
 
-  it("after a slow start-up, hanging purge requests still end in acknowledgements within the deadline", async () => {
+  it("after a slow start-up, hanging purge requests still end within the deadline, with nothing acknowledged", async () => {
     const world = createWorld({ media: 3 });
     // The evidence claim takes 7 s; every purge request hangs until its 5 s timeout.
     world.overrides.claim_evidence_cleanup = () => {
@@ -937,7 +994,9 @@ describe("edge cache purge of removed media", () => {
     );
     await expect(run).rejects.toThrow("incomplete");
     expect(edge.purge).toHaveBeenCalledTimes(3);
-    expect(world.objects.every((o) => o.state === "deleted" && o.acknowledged === 1)).toBe(true);
+    expect(world.objects.every((o) => o.state === "cleanup_required" && !o.acknowledged)).toBe(
+      true
+    );
     expect(world.clock.at - started).toBeLessThan(CLEANUP_LIMITS.deadlineMs);
     expect(logLine().line).toContain('"edgePurgeStatus":"none"');
   });
@@ -957,25 +1016,26 @@ describe("edge cache purge of removed media", () => {
       expect(world.subrequests() + edge.purge.mock.calls.length).toBeLessThanOrEqual(
         CLEANUP_LIMITS.subrequests
       );
-      expect(world.objects.filter((o) => o.state === "deleted").length).toBeGreaterThan(0);
+      const finished = world.objects.filter((o) => o.state === "deleted").length;
+      if (fail) expect(finished).toBe(0);
+      else expect(finished).toBeGreaterThan(0);
     }
   });
 
-  it("claims at most 33 objects a round (Cloudflare's 100 prefixes, three per object) and counts the purge in the budget", async () => {
+  it("claims at most 25 objects a round (Cloudflare's 100 prefixes, four per object) and counts the purge in the budget", async () => {
     const world = createWorld({ media: 300 });
     const edge = recordingPurge(world);
     await runWith(world, edge, { subrequests: 400, mediaClaimPerRound: 150 });
-    for (const [, args] of world.claims()) expect(args.p_limit).toBeLessThanOrEqual(33);
-    for (const [keys] of edge.purge.mock.calls) expect(keys.length).toBeLessThanOrEqual(66);
+    for (const [, args] of world.claims()) expect(args.p_limit).toBeLessThanOrEqual(25);
+    for (const [keys] of edge.purge.mock.calls) expect(keys.length).toBeLessThanOrEqual(50);
     expect(world.subrequests() + edge.purge.mock.calls.length).toBeLessThanOrEqual(400);
 
     const small = createWorld({ media: 500 });
     const smallEdge = recordingPurge(small);
     await runWith(small, smallEdge);
-    // 40 - evidence claim - media claim - batch delete in each bucket - 3
-    // purge requests = 33 acknowledgements (three fewer than
-    // without the purge).
-    expect(small.rpc).toHaveBeenCalledWith("claim_media_cleanup", { p_limit: 33 });
+    // The budget leaves room for 33 acknowledgements; one purge request
+    // covers 25 objects.
+    expect(small.rpc).toHaveBeenCalledWith("claim_media_cleanup", { p_limit: 25 });
     expect(small.subrequests() + smallEdge.purge.mock.calls.length).toBeLessThanOrEqual(
       CLEANUP_LIMITS.subrequests
     );
@@ -1001,7 +1061,10 @@ describe("edge cache purge of removed media", () => {
         ...world.objects.flatMap((o) =>
           purged(o.key).map((key) => `media.verifymzansi.com/${key}`)
         ),
-        ...world.objects.map((o) => `verifymzansi.com/api/media/serve/${o.key}`),
+        // The light copy is named on the website's own address too.
+        ...world.objects.flatMap((o) =>
+          purged(o.key).map((key) => `verifymzansi.com/api/media/serve/${key}`)
+        ),
       ],
     });
     expect(init.signal).toBeInstanceOf(AbortSignal);
@@ -1016,9 +1079,9 @@ describe("edge cache purge of removed media", () => {
     vi.stubGlobal("fetch", fetchMock);
     const refusedWorld = createWorld({ media: 1 });
     await expect(refusedWorld.run()).rejects.toThrow("incomplete");
-    // A 403 is a setup error: not sent again, and the deletion is acknowledged.
+    // A 403 is a setup error: not sent again this run, and not acknowledged.
     expect(fetchMock).toHaveBeenCalledOnce();
-    expect(refusedWorld.objects[0]!.state).toBe("deleted");
+    expect(refusedWorld.objects[0]!.state).toBe("cleanup_required");
     expect(alerts()).toEqual([expect.stringContaining("(HTTP 403)")]);
 
     fetchMock.mockClear();

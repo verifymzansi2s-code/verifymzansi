@@ -39,7 +39,7 @@
 --    an account with an approval a partner who shares its phone or email, or is
 --    linked to the staff of that approval, gets nothing, and there is no commission without an accepted ID review.
 --
--- ORDER: after 20261231141500_posting_route_slots.sql; apply first, then merge.
+-- ORDER: after 20261231190000_posting_route_slots.sql; apply first, then merge.
 -- The live website works with it unchanged.
 -- It refuses with 55000 unless every function it replaces, and those listed that
 -- it calls, has its

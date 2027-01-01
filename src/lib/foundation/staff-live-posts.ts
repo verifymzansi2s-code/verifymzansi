@@ -1,4 +1,5 @@
 import "server-only";
+import { forgetPublicPost } from "./forget-public-post";
 import { z } from "zod";
 import type { FoundationAuthenticatedApi } from "./authenticated-api";
 import { restoredAreaSchema, foundationArea } from "./areas";
@@ -121,5 +122,6 @@ export async function takeDownPost(
     Promise.resolve(result),
     z.object({ post_id: z.literal(input.postId), status: z.literal("taken_down") })
   );
+  await forgetPublicPost(input.postId);
   return { takenDown: true };
 }

@@ -1,7 +1,7 @@
 -- Read-only preflight for updates/20261231203000_posting_route_blocks.sql.
 --
 -- Run this file unchanged in the Supabase SQL editor before applying the
--- update, and again after it. It needs 20261231141500_posting_route_slots.sql.
+-- update, and again after it. It needs 20261231190000_posting_route_slots.sql.
 -- It changes nothing: the first statement makes the transaction read only, so
 -- Postgres refuses any write. Apply the update only when the summary is the
 -- only row and starts with "posting route blocks: update not applied". After the
