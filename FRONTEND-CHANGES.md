@@ -7382,7 +7382,7 @@ Review findings 8, 9 and 10. Changes to existing files are recorded in their row
 
 | File | Kind | Reason | What changes on screen | Proposed | Owner decision | Date | Version |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `src/components/marketing/auto-reveal.test.tsx` | test | Group 1085. Checks that a waiting card moves but is never dimmed. | Nothing (test). | keep | awaiting owner | 2027-01-01 | 000000000000 |
+| `src/components/marketing/auto-reveal.test.tsx` | test | Group 1085. Checks that a waiting card moves but is never dimmed. | Nothing (test). | keep | awaiting owner | 2027-01-01 | 059e355c7910 |
 
 <!-- frontend-ledger:end -->
 
