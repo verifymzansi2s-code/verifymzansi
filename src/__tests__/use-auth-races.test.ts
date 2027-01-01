@@ -257,6 +257,142 @@ describe("auth session request races", () => {
     expect(useAuthStore.getState().user).toBeNull();
   });
 
+  describe("a lookup that gets no answer", () => {
+    const noAnswer = Object.assign(new Error("fetch failed"), {
+      name: "AuthRetryableFetchError",
+      status: 0,
+    });
+    const load = async (id: string) => {
+      getUser.mockResolvedValue({ data: { user: user(id) }, error: null });
+      fetchFoundationAccountSession.mockResolvedValue(account(id));
+      const hook = renderHook(() => useAuth());
+      await waitFor(() => expect(useAuthStore.getState().user?.id).toBe(id));
+      return hook;
+    };
+    const refresh = (hook: Awaited<ReturnType<typeof load>>) =>
+      act(async () => {
+        await hook.result.current.refresh();
+      });
+
+    it.each([
+      [
+        "the sign-in service",
+        () => getUser.mockResolvedValue({ data: { user: null }, error: noAnswer }),
+      ],
+      ["the account read", () => fetchFoundationAccountSession.mockRejectedValue(new Error("x"))],
+      [
+        "the verification read",
+        () => readFoundationVerificationStatus.mockRejectedValue(new Error("x")),
+      ],
+    ])("keeps a confirmed member when %s does not answer", async (_label, fail) => {
+      const hook = await load("member");
+      fail();
+      await refresh(hook);
+      expect(useAuthStore.getState()).toMatchObject({ user: { id: "member" }, isLoading: false });
+    });
+
+    it("still signs out on a clear answer, a refusal or another account", async () => {
+      const hook = await load("member");
+      getUser.mockResolvedValue({
+        data: { user: null },
+        error: { name: "AuthApiError", status: 403 },
+      });
+      await refresh(hook);
+      expect(useAuthStore.getState().user).toBeNull();
+
+      getUser.mockResolvedValue({ data: { user: user("member") }, error: null });
+      await refresh(hook);
+      fetchFoundationAccountSession.mockRejectedValue(
+        Object.assign(new Error("x"), { reason: "forbidden", secondStep: null })
+      );
+      await refresh(hook);
+      expect(useAuthStore.getState().user).toBeNull();
+
+      fetchFoundationAccountSession.mockResolvedValue(account("member"));
+      await refresh(hook);
+      getUser.mockResolvedValue({ data: { user: user("other") }, error: null });
+      fetchFoundationAccountSession.mockRejectedValue(new Error("x"));
+      await refresh(hook);
+      expect(useAuthStore.getState().user).toBeNull();
+    });
+
+    it("lets a refused account read win over a verification read that failed sooner", async () => {
+      const hook = await load("member");
+      readFoundationVerificationStatus.mockRejectedValue(new Error("x"));
+      fetchFoundationAccountSession.mockResolvedValue(null);
+      await refresh(hook);
+      expect(useAuthStore.getState().user).toBeNull();
+    });
+
+    it("drops the previous account at once when another one signs in", async () => {
+      await load("member");
+      getUser.mockResolvedValue({ data: { user: user("other") }, error: null });
+      fetchFoundationAccountSession.mockResolvedValue(account("other"));
+      act(() => authChanged("SIGNED_IN", { user: user("other") } as unknown as Session));
+      expect(useAuthStore.getState().user).toBeNull();
+      await waitFor(() => expect(useAuthStore.getState().user?.id).toBe("other"));
+    });
+
+    it("does not keep or restore a member whose session cookie is gone", async () => {
+      const hook = await load("member");
+      const pending = deferred<Account>();
+      fetchFoundationAccountSession.mockReturnValue(pending.promise);
+      const refreshed = refresh(hook);
+      await waitFor(() => expect(fetchFoundationAccountSession).toHaveBeenCalledTimes(2));
+      document.cookie = "sb-projectref-auth-token=; path=/; max-age=0";
+      pending.resolve(account("member"));
+      await refreshed;
+      expect(useAuthStore.getState().user).toBeNull();
+    });
+
+    it("checks again when a lookup settled while no page was listening", async () => {
+      const hook = await load("member");
+      const pending = deferred<Account>();
+      fetchFoundationAccountSession.mockReturnValue(pending.promise);
+      const refreshed = refresh(hook);
+      await waitFor(() => expect(fetchFoundationAccountSession).toHaveBeenCalledTimes(2));
+      hook.unmount();
+      pending.resolve(account("member"));
+      await refreshed;
+
+      getUser.mockResolvedValue({ data: { user: user("other") }, error: null });
+      fetchFoundationAccountSession.mockResolvedValue(account("other"));
+      renderHook(() => useAuth());
+      await waitFor(() => expect(useAuthStore.getState().user?.id).toBe("other"));
+    });
+
+    it("stops retrying once nothing on the page uses it", async () => {
+      vi.useFakeTimers();
+      try {
+        getUser.mockResolvedValue({ data: { user: null }, error: noAnswer });
+        const hook = renderHook(() => useAuth());
+        await act(() => vi.advanceTimersByTimeAsync(1_000));
+        hook.unmount();
+        await act(() => vi.advanceTimersByTimeAsync(5_000));
+        expect(getUser).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("tries a first lookup once more, then settles as signed out", async () => {
+      vi.useFakeTimers();
+      try {
+        useAuthStore.setState({ isLoading: true, signedOutKnown: false });
+        getUser.mockResolvedValue({ data: { user: null }, error: noAnswer });
+        renderHook(() => useAuth());
+        await act(() => vi.advanceTimersByTimeAsync(1_000));
+        expect(getUser).toHaveBeenCalledTimes(1);
+        expect(useAuthStore.getState().isLoading).toBe(true);
+        await act(() => vi.advanceTimersByTimeAsync(1_000));
+        expect(getUser).toHaveBeenCalledTimes(2);
+        expect(useAuthStore.getState()).toMatchObject({ isLoading: false, signedOutKnown: true });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
   it("deduplicates concurrent useAuth consumers and ignores INITIAL_SESSION", async () => {
     getUser.mockResolvedValue({ data: { user: user("dedup") } });
     fetchFoundationAccountSession.mockResolvedValue(account("dedup"));

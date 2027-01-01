@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, type ReactNode } from "react";
+import { useAuthStore } from "@/stores/auth-store";
 
 const SessionHintContext = createContext(false);
 
@@ -22,9 +23,12 @@ export function SessionHintProvider({
 /**
  * Whether site chrome should show its signed-in state. While the session
  * lookup is still running, trust the server hint; once it settles, the
- * validated auth state wins (a stale cookie falls back to signed out).
+ * validated auth state wins (a stale cookie falls back to signed out). Later
+ * lookups on other pages keep that answer until one finds a member, so the
+ * signed-in icons do not flash on every page.
  */
 export function useSignedInShell(auth: { isAuthenticated: boolean; isLoading: boolean }): boolean {
   const hasSession = useContext(SessionHintContext);
-  return auth.isAuthenticated || (auth.isLoading && hasSession);
+  const signedOutKnown = useAuthStore((state) => state.signedOutKnown);
+  return auth.isAuthenticated || (auth.isLoading && hasSession && !signedOutKnown);
 }

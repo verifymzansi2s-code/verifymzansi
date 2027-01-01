@@ -235,6 +235,48 @@ describe("NotificationBell", () => {
     await flushNotificationFetch();
   });
 
+  it("keeps a member's count between pages and never shows it to another account", async () => {
+    const row = { id: "n1", type: "info", title: "Post approved", created_at: "2026-12-01" };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => mockNotificationsResponse([row], 1))
+    );
+    const first = render(<NotificationBell userId="user-1" />);
+    await flushNotificationFetch();
+    expect(screen.getByLabelText("Notifications (1 unread)")).toBeTruthy();
+    first.unmount();
+
+    let release = () => {};
+    const answer = new Promise<void>((resolve) => (release = resolve));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        await answer;
+        return mockNotificationsResponse([], 0);
+      })
+    );
+    const next = render(<NotificationBell userId="user-1" />);
+    expect(screen.getByLabelText("Notifications (1 unread)")).toBeTruthy();
+    next.rerender(<NotificationBell userId="user-2" />);
+    expect(screen.queryByText("Post approved")).toBeNull();
+    expect(screen.queryByLabelText("Notifications (1 unread)")).toBeNull();
+    release();
+    await flushNotificationFetch();
+    await flushNotificationFetch();
+  });
+
+  it("drops a notification the server no longer lists", async () => {
+    useNotificationStore.getState().claimFor("user-1");
+    useNotificationStore.getState().addNotification({ id: "old", type: "info", title: "Old one" });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => mockNotificationsResponse([], 0))
+    );
+    render(<NotificationBell userId="user-1" />);
+    await flushNotificationFetch();
+    expect(screen.queryByText("Old one")).toBeNull();
+  });
+
   it("still subscribes to realtime inserts for immediate updates", () => {
     vi.stubGlobal(
       "fetch",

@@ -14,6 +14,8 @@ interface AuthState {
   profile: AccountProfile | null;
   trustLevel: TrustLevel;
   isLoading: boolean;
+  /** A lookup has settled as signed out, so the session cookie alone proves nothing. */
+  signedOutKnown: boolean;
 
   setUser: (user: AuthUser | null) => void;
   setProfile: (profile: AccountProfile | null) => void;
@@ -27,8 +29,9 @@ export const useAuthStore = create<AuthState>((set) => ({
   profile: null,
   trustLevel: 0,
   isLoading: true,
+  signedOutKnown: false,
 
-  setUser: (user) => set({ user }),
+  setUser: (user) => set(user ? { user, signedOutKnown: false } : { user }),
   setProfile: (profile) => set({ profile }),
   setTrustLevel: (trustLevel) => set({ trustLevel }),
   setLoading: (isLoading) => set({ isLoading }),
@@ -38,5 +41,6 @@ export const useAuthStore = create<AuthState>((set) => ({
       profile: null,
       trustLevel: 0,
       isLoading: false,
+      signedOutKnown: true,
     }),
 }));

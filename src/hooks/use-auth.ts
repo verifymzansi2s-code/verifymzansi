@@ -77,6 +77,9 @@ let inFlightAuthFetch: Promise<void> | null = null;
 let authListenerConsumers = 0;
 let sharedAuthUnsubscribe: (() => void) | null = null;
 let sharedListenerGeneration = 0;
+// A lookup that settled while nothing listened for sign-in changes may already
+// be out of date, so the next page checks again instead of trusting it.
+let settledUnobserved = false;
 
 function getSupabaseClient(): Promise<SupabaseClient> {
   if (!supabaseClientPromise) {
@@ -155,14 +158,59 @@ export async function clearClientAccountState(): Promise<void> {
   document.cookie = "x-phone-ok=; path=/; max-age=0";
 }
 
+/** One more try before a visitor with a session cookie is shown as signed out. */
+const LOOKUP_RETRY_MS = 1_500;
+
+/** The sign-in service could not be reached or was busy: no answer about the session. */
+function isTemporaryAuthError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const { name, status } = error as { name?: unknown; status?: unknown };
+  return name === "AuthRetryableFetchError" || status === 429;
+}
+
+/** The account read was answered with a refusal, not a failure. */
+function isRefusal(error: unknown): boolean {
+  return Boolean(
+    error && typeof error === "object" && (error as { reason?: unknown }).reason === "forbidden"
+  );
+}
+
+/** One listener for every mounted useAuth() consumer (session refresh, sign-out in other
+ * tabs). Also called by a lookup, so a retried client download still gets its listener. */
+function ensureAuthListener(supabase: SupabaseClient): void {
+  if (sharedAuthUnsubscribe || authListenerConsumers === 0) return;
+  const { data } = supabase.auth.onAuthStateChange(
+    (event: AuthChangeEvent, session: Session | null) => {
+      // Initial mount already triggered fetchAuthUserShared(); ignoring
+      // INITIAL_SESSION eliminates a guaranteed duplicate auth cascade.
+      if (event === "INITIAL_SESSION") return;
+      if (session?.user) {
+        // Another account signed in: the previous one leaves the screen at once.
+        const shown = useAuthStore.getState().user;
+        if (shown && shown.id !== session.user.id) useAuthStore.getState().reset();
+        void fetchAuthUserShared({ force: true });
+      } else {
+        // If user was previously authenticated and session was lost, reset store.
+        // Don't redirect here — let signOut() or middleware handle navigation
+        // to avoid race conditions with the explicit signOut callback.
+        authRequestVersion += 1;
+        inFlightAuthFetch = null;
+        useAuthStore.getState().reset();
+      }
+    }
+  );
+  sharedAuthUnsubscribe = () => data.subscription.unsubscribe();
+}
+
 async function fetchAuthUserShared(options?: { force?: boolean }): Promise<void> {
   const store = useAuthStore.getState();
 
   if (!options?.force) {
     if (inFlightAuthFetch) return inFlightAuthFetch;
-    if (store.user) return;
+    if (store.user && !settledUnobserved) return;
   }
 
+  settledUnobserved = false;
   const requestVersion = ++authRequestVersion;
   const isCurrentRequest = () => requestVersion === authRequestVersion;
 
@@ -178,14 +226,19 @@ async function fetchAuthUserShared(options?: { force?: boolean }): Promise<void>
   store.setLoading(true);
   const run = (async () => {
     let signIn = "";
-    try {
+    let sessionUserId: string | null = null;
+    const lookUp = async () => {
       const supabase = await getSupabaseClient();
       if (!isCurrentRequest()) return;
+      ensureAuthListener(supabase);
       const {
         data: { user: authUser },
+        error: userError,
       } = await supabase.auth.getUser();
       if (!isCurrentRequest()) return;
 
+      // No answer is not "signed out": the catch below decides.
+      if (!authUser && isTemporaryAuthError(userError)) throw userError;
       if (!authUser) {
         useAuthStore.getState().reset();
         return;
@@ -194,6 +247,7 @@ async function fetchAuthUserShared(options?: { force?: boolean }): Promise<void>
       // app: every account read would be refused (second_step_required),
       // so ask nothing until the two-step page raises the session. Right
       // after signing in, open that page instead of looking signed out.
+      sessionUserId = authUser.id;
       signIn = `${authUser.id}:${authUser.last_sign_in_at ?? ""}`;
       const { data: level } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
       if (!isCurrentRequest()) return;
@@ -214,16 +268,22 @@ async function fetchAuthUserShared(options?: { force?: boolean }): Promise<void>
         import("@/lib/foundation/restored-profile"),
         import("@/lib/foundation/verification-runtime-client"),
       ]);
-      const [account, verification] = await Promise.all([
+      // The account answer decides first: a refusal or another account must
+      // not hide behind a verification read that failed sooner.
+      const [accountRead, verificationRead] = await Promise.allSettled([
         fetchFoundationAccountSession(),
         readFoundationVerificationStatus(supabase),
       ]);
       if (!isCurrentRequest()) return;
-      if (!account || account.account_id !== authUser.id) {
+      if (accountRead.status === "rejected") throw accountRead.reason;
+      const account = accountRead.value;
+      // No cookie any more: signed out (for example in another tab) meanwhile.
+      if (!account || account.account_id !== authUser.id || !hasBrowserAuthSession()) {
         useAuthStore.getState().reset();
         return;
       }
-      const nextProfile = restoredAccountProfile(account, authUser, verification);
+      if (verificationRead.status === "rejected") throw verificationRead.reason;
+      const nextProfile = restoredAccountProfile(account, authUser, verificationRead.value);
       const latest = useAuthStore.getState();
       // The header's "Get verified" or ID reviewed badge reads this: the same
       // trust level the dashboard works out from the same verification facts.
@@ -246,19 +306,40 @@ async function fetchAuthUserShared(options?: { force?: boolean }): Promise<void>
         role: foundationSessionRole(account.staff),
       });
       latest.setProfile(nextProfile);
-    } catch (err) {
-      if (!isCurrentRequest()) return;
-      // The account read asks for the second sign-in step (for example an
-      // organisation administrator who must set up an authenticator app).
-      const step = secondStepOf(err);
-      if (step) {
-        if (!openSecondStepOnce(step, signIn)) useAuthStore.getState().reset();
-        return;
+      settledUnobserved = authListenerConsumers === 0;
+    };
+    try {
+      for (let attempt = 1; ; attempt += 1) {
+        try {
+          await lookUp();
+          return;
+        } catch (err) {
+          if (!isCurrentRequest()) return;
+          // The account read asks for the second sign-in step (for example an
+          // organisation administrator who must set up an authenticator app).
+          const step = secondStepOf(err);
+          if (step) {
+            if (!openSecondStepOnce(step, signIn)) useAuthStore.getState().reset();
+            return;
+          }
+          const refused = isRefusal(err) || !hasBrowserAuthSession();
+          const shown = useAuthStore.getState().user;
+          // A dropped connection says nothing about the session: whoever was already
+          // confirmed stays. Every account read and action is still checked on the server.
+          if (!refused && shown && (!sessionUserId || shown.id === sessionUserId)) return;
+          if (!refused && !shown && attempt === 1) {
+            await new Promise((resolve) => setTimeout(resolve, LOOKUP_RETRY_MS));
+            // Nobody is showing it any more: the next page starts its own lookup.
+            if (!isCurrentRequest() || authListenerConsumers === 0) return;
+            continue;
+          }
+          log.error("Failed to fetch user", {
+            error: err instanceof Error ? err.message : String(err),
+          });
+          useAuthStore.getState().reset();
+          return;
+        }
       }
-      log.error("Failed to fetch user", {
-        error: err instanceof Error ? err.message : String(err),
-      });
-      useAuthStore.getState().reset();
     } finally {
       if (isCurrentRequest()) {
         inFlightAuthFetch = null;
@@ -294,25 +375,7 @@ export function useAuth() {
       // sign-out in other tabs, etc.).
       void getSupabaseClient()
         .then((supabase) => {
-          if (generation !== sharedListenerGeneration || authListenerConsumers === 0) return;
-          const { data } = supabase.auth.onAuthStateChange(
-            (event: AuthChangeEvent, session: Session | null) => {
-              // Initial mount already triggered fetchAuthUserShared(); ignoring
-              // INITIAL_SESSION eliminates a guaranteed duplicate auth cascade.
-              if (event === "INITIAL_SESSION") return;
-              if (session?.user) {
-                void fetchAuthUserShared({ force: true });
-              } else {
-                // If user was previously authenticated and session was lost, reset store.
-                // Don't redirect here — let signOut() or middleware handle navigation
-                // to avoid race conditions with the explicit signOut callback.
-                authRequestVersion += 1;
-                inFlightAuthFetch = null;
-                useAuthStore.getState().reset();
-              }
-            }
-          );
-          sharedAuthUnsubscribe = () => data.subscription.unsubscribe();
+          if (generation === sharedListenerGeneration) ensureAuthListener(supabase);
         })
         .catch((err: unknown) => {
           if (generation !== sharedListenerGeneration) return;

@@ -23,6 +23,8 @@ function generateId(): string {
 }
 
 interface NotificationState {
+  /** Whose notifications these are; a bell shows them to nobody else. */
+  accountId?: string;
   notifications: Notification[];
   unreadCount: number;
 
@@ -36,6 +38,8 @@ interface NotificationState {
   markAllRead: () => void;
   removeNotification: (id: string) => void;
   clearAll: () => void;
+  /** Start empty for this account; does nothing when it already owns the list. */
+  claimFor: (accountId: string | undefined) => void;
 }
 
 export const useNotificationStore = create<NotificationState>((set) => ({
@@ -126,4 +130,9 @@ export const useNotificationStore = create<NotificationState>((set) => ({
     }),
 
   clearAll: () => set({ notifications: [], unreadCount: 0 }),
+
+  claimFor: (accountId) =>
+    set((state) =>
+      state.accountId === accountId ? state : { accountId, notifications: [], unreadCount: 0 }
+    ),
 }));
