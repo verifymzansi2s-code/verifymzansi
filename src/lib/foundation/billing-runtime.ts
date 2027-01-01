@@ -210,7 +210,7 @@ const SLOT_CHECKOUT_REFUSALS: Readonly<
   ],
 };
 /** Days are never sold beyond the end of an account's approval to post
- * (20261231141500_posting_route_slots.sql). */
+ * (20261231190000_posting_route_slots.sql). */
 const APPROVAL_ENDS_FIRST = [
   409,
   "Your approval to post ends before these days would, so this order cannot go ahead. If you have already paid for it, check that payment first. Contact us to renew your approval.",

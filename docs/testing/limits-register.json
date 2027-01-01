@@ -18486,6 +18486,11 @@
   ],
   "notLimits": [
     {
+      "file": "database/foundation/current/functions/internal/claim_media_cleanup.sql",
+      "contains": "order by coalesce(m.cleanup_lease_until + least(m.cleanup_attempt, 24) * interval '1 hour',",
+      "reason": "the media clean-up's turn for files tried before (an hour later for every try, at most 24); the order of a service job, not a limit on members, and scripts/test-foundation-media-cleanup-retry-order.mjs checks it"
+    },
+    {
       "file": "database/foundation/current/functions/internal/posting_permission_key.sql",
       "contains": "where length(plain.t)>10000",
       "reason": "keeps the reading of a post's texts short; the longest text a business form can send is 5,000 characters, and scripts/test-foundation-posting-route-gate.mjs checks it"

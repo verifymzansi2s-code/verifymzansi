@@ -30,6 +30,19 @@ function sharedMaxAge(cacheControl: string): number | null {
   return seconds === undefined ? null : Number(seconds);
 }
 
+/**
+ * The route's policy with no time in it above the data's remaining seconds, so
+ * a browser counts from when the data was read too. Stale reuse adds at most
+ * the same again: a list is at most twice the shared max age old.
+ */
+function cappedPolicy(cacheControl: string, msLeft: number): string {
+  const most = Math.max(0, Math.floor(msLeft / 1000));
+  return cacheControl.replace(
+    /(max-age|s-maxage|stale-while-revalidate)=(\d+)/gi,
+    (_all, name: string, seconds: string) => `${name}=${Math.min(Number(seconds), most)}`
+  );
+}
+
 function buildPublicApiCacheKey(request: Request, params?: readonly string[]): Request | null {
   if (request.method !== "GET") return null;
   let url: URL;
@@ -80,14 +93,15 @@ export async function withPublicApiEdgeCache<T extends Response>(
 
   try {
     const hit = await cache.match(cacheKey);
-    if (hit && Date.now() < Number(hit.headers.get(FRESH_UNTIL_HEADER) ?? Number.NaN)) {
+    const hitFreshUntil = Number(hit?.headers.get(FRESH_UNTIL_HEADER) ?? Number.NaN);
+    if (hit && Date.now() < hitFreshUntil) {
       const headers = new Headers(hit.headers);
       headers.delete(FRESH_UNTIL_HEADER);
       // Restore the route's original Cache-Control so Cloudflare's zone-level
       // default Browser Cache TTL (e.g. 14400s) cannot inflate short browser max-age.
       const originCacheControl = headers.get("x-origin-cache-control");
       if (originCacheControl) {
-        headers.set("Cache-Control", originCacheControl);
+        headers.set("Cache-Control", cappedPolicy(originCacheControl, hitFreshUntil - Date.now()));
         headers.delete("x-origin-cache-control");
       }
       headers.set("X-Public-Edge-Cache", "HIT");
@@ -111,14 +125,21 @@ export async function withPublicApiEdgeCache<T extends Response>(
   if (maxAge === null) return response;
   const freshUntil = readAt + maxAge * 1000;
   const secondsLeft = Math.ceil((freshUntil - Date.now()) / 1000);
-  if (secondsLeft <= 0) return response;
+  // Before any early return: also an answer that is not stored counts from the read.
+  const outgoing = cappedPolicy(cacheControl, freshUntil - Date.now());
+  if (secondsLeft <= 0) {
+    response.headers.set("Cache-Control", outgoing);
+    return response;
+  }
 
   const contentLength = Number(response.headers.get("content-length") ?? "0");
   if (contentLength > MAX_EDGE_CACHE_BYTES) {
+    response.headers.set("Cache-Control", outgoing);
     return response;
   }
 
   const storeClone = response.clone();
+  response.headers.set("Cache-Control", outgoing);
   const putPromise = (async () => {
     const bytes = await storeClone.arrayBuffer();
     if (bytes.byteLength > MAX_EDGE_CACHE_BYTES) {

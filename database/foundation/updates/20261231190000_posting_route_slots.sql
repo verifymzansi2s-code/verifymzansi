@@ -1,18 +1,65 @@
--- Reviewed rollback for updates/20261231141500_posting_route_slots.sql.
--- Not part of the replay. Run it only if that update must be undone, after the
--- owner has decided so; prefer a forward fix. The website needs no change. It
--- puts back the nineteen earlier bodies and removes the six new functions, so only
--- an accepted ID review allows buying a slot. It refuses (55000) once anything
--- was recorded for a posting route: an approval, a history entry or a setting
--- other than off. It also refuses once one of the functions has another body,
--- setting or grant, or another function uses the new ones; fix forward then.
--- The rollback of 20261231002500_posting_route_gate.sql refuses while this
--- update is applied: run this one first.
+-- Posting routes, slots and payment (31 December 2026): an account with a
+-- running approval on an open posting route may buy and renew slots, within a
+-- limit of its own and never beyond the end of its approval. Both routes stay
+-- off and no other setting can be stored, so nobody's slots, limits, prices or
+-- payments change.
+--
+-- Six new internal functions, without any grant:
+-- 1. internal.slot_limit_key(owner): what an account's Individual slots are
+--    counted under: its accepted ID review, else its route approval, else the
+--    last ID review it had. internal.individual_slot_identity is unchanged.
+-- 2. internal.slot_approval_ends(owner): until when days may be sold. Empty (no
+--    end) for an accepted ID review and for an account without any approval.
+-- 3. internal.slot_payment_refusal(payment, spare, open orders): why a payment
+--    may not be sold or delivered to a route account: days beyond the approval, more slots
+--    running at one moment than its limit, or another order than Individual
+--    slots bought directly. internal.assert_slot_payment_allowed raises it.
+-- 4. internal.slot_place_allowed(owner, entitlement): a route account puts posts
+--    in the Individual slots it bought itself only.
+-- 5. internal.lock_route_buyer(owner): the person's lock, for route accounts.
+-- Nineteen replaced bodies; no table, command, argument, result field or grant
+-- changes.
+-- 6. internal.individual_slot_limit: 1 slot for a shop approval, 5 for a
+--    company; the 4 and the raised limits of ID reviews are as before.
+-- 7. internal.start_slot_checkout, internal.start_slot_renewal_checkout,
+--    internal.claim_checkout_request, internal.complete_checkout_request,
+--    internal.apply_provider_event and internal.activate_staff_paid_payment ask
+--    that one rule. Money that arrives for what the approval no longer covers is
+--    recorded and goes to reconciliation, as for every payment that cannot be
+--    delivered.
+-- 8. internal.add_lost_days: no added days beyond the approval.
+-- 9. internal.manage_plan_member: a route account joins no package team.
+--    internal.entitlement_for_post_eligible, internal.my_posting_capacity,
+--    internal.package_capacity, internal.get_my_billing and
+--    internal.import_my_listing_drafts count only the places it may use. A post
+--    already in a place stays there while that slot or package runs, a renewal
+--    of it included.
+-- 10. internal.billing_payment_dto gives no link to pay an order that cannot be
+--    delivered; its status and cancelling stay.
+-- 11. internal.activate_staff_paid_payment refuses while a refund of the payment
+--    is on its way (refund_in_flight), for every account.
+-- 12. internal.get_my_slots, internal.get_my_slots_v2, internal.get_my_intro_trial
+--    and internal.get_my_frontend_posting_allowance_v2 show the same; "verified"
+--    says whether the member may buy, and no free week is shown to an account
+--    that has only a route approval (no command would give it one).
+-- Packages, invoices, free credits and raised limits still need an accepted ID
+-- review.
+--
+-- ORDER: after 20261231002500_posting_route_gate.sql; apply first, then merge.
+-- The live website works with it unchanged.
+-- It refuses with 55000 unless the nineteen functions all have their reviewed bodies
+-- and the new ones are absent (or all are this update's own), and the functions
+-- it relies on are the reviewed ones, each with the reviewed owner, security
+-- mode, volatility, search path and grants. The first run also needs both checks
+-- that allow only "off". So it may be run again, but never over a later change.
+-- Read-only preflight: ../preflight/20261231190000_posting_route_slots.check.sql.
+-- Rollback: ../rollback/20261231190000_posting_route_slots.down.sql.
 begin;
+-- Never wait more than 5 seconds for anything this update needs.
 set local lock_timeout='5s';
 
 do $$
-declare fn record; dependants text;
+declare fn record; body text; replaced integer:=0; own integer:=0; present integer;
 begin
   -- Hold the functions until the end: this rewrites each one's catalogue row
   -- with the setting it already has, so another transaction that replaces one of
@@ -45,96 +92,244 @@ begin
       ('internal.lock_route_buyer(uuid)')
     ) v(signature) where to_regprocedure(v.signature) is not null loop
     if (select p.proisstrict from pg_proc p where p.oid=fn.signature) then
-      raise exception 'posting route slots rollback precondition: the settings or grants of % were changed',fn.signature using errcode='55000';
+      raise exception 'posting route slots precondition: the settings or grants of % were changed',fn.signature using errcode='55000';
     end if;
     execute format('alter function %s called on null input',fn.signature);
   end loop;
   for fn in select * from (values
-      ('internal.individual_slot_limit(text)','5aeed8d49288da50d83bfa6c01a0f529',false,'','s'),
-      ('internal.start_slot_checkout(uuid,integer,bigint,boolean)','3fd86d1a7435aed572c3b6a4d494264b',true,'authenticated','v'),
-      ('internal.start_slot_renewal_checkout(uuid[],uuid,bigint,boolean)','843d542d02b6429e8d4b05e6f677a5fb',true,'authenticated','v'),
-      ('internal.claim_checkout_request(uuid,uuid)','27aa02919fc8c31d5987471ed40d029a',true,'service_role','v'),
-      ('internal.complete_checkout_request(uuid,uuid,uuid,text,text)','6da58085ed56a915c33c2b17dde33374',true,'service_role','v'),
-      ('internal.entitlement_for_post_eligible(uuid,uuid,uuid)','358a2848a09511e9e08dfc14cf29e392',false,'','v'),
-      ('internal.my_posting_capacity()','c14be0e51631145d9ed8f98b4e3f53be',true,'authenticated','s'),
-      ('internal.package_capacity(uuid)','8096c44cd2dbf9a0bb98e7dd3a3b412a',false,'','s'),
-      ('internal.get_my_billing()','6560cebd01e588e6e90eced8e9814ff3',true,'authenticated','s'),
-      ('internal.import_my_listing_drafts(uuid[])','c7e0087cb1dc135db5dddbe1c3e65a04',true,'authenticated','v'),
-      ('internal.billing_payment_dto(private.payments)','6368a5cb0e33dcfe37c94e0f0250634b',false,'','s'),
-      ('internal.manage_plan_member(uuid,text,text)','9926fcbd4311ab4bf1a55c796c69a5f1',true,'authenticated','v'),
-      ('internal.add_lost_days(text,integer,text,uuid,uuid[])','cc97e74de03eb12f68132ed1254e84ef',true,'authenticated','v'),
-      ('internal.apply_provider_event(jsonb)','03c04a78c70886d133dc1ef730abf59c',true,'service_role','v'),
-      ('internal.activate_staff_paid_payment(uuid,text)','bc7e02138937f3ddbec57641a374c1b6',true,'authenticated','v'),
-      ('internal.get_my_slots()','be3f22e7b6b6d201235a3cec14b35995',true,'authenticated','v'),
-      ('internal.get_my_slots_v2()','8ff116ec778d74095440e0e091a9a491',true,'authenticated','v'),
-      ('internal.get_my_frontend_posting_allowance_v2(text)','a6362fb52183ec8dd35d79257f6f0124',true,'authenticated','v'),
-      ('internal.get_my_intro_trial()','4a373ec1ae1640d12443df08e9b19dbd',true,'authenticated','v'),
-      ('internal.slot_limit_key(uuid)','1c6f86c48a2aee77dd7a830c9edba7d2',false,'','v'),
-      ('internal.slot_approval_ends(uuid)','0d275aee161c90cae95ed61cdf284529',false,'','v'),
-      ('internal.slot_payment_refusal(uuid,interval,boolean)','60a9976ec41c408b6a9437558aab7b54',false,'','v'),
-      ('internal.assert_slot_payment_allowed(uuid,interval,boolean)','89c7596ff5ef38a7bfcc67b3ae19f154',false,'','v'),
-      ('internal.slot_place_allowed(uuid,uuid)','635307b3acaea882a836d877a4ff44a5',false,'','s'),
-      ('internal.lock_route_buyer(uuid)','32f911c501ad95982f6269f049c81a20',false,'','v')
-    ) v(signature,own,definer,member,volatility) loop
-    if (select md5(replace(p.prosrc,E'\r\n',E'\n')) from pg_proc p where p.oid=to_regprocedure(fn.signature))
-        is distinct from fn.own then
-      raise exception 'posting route slots rollback precondition: % is not the body of this update; fix forward',fn.signature
+      ('internal.individual_slot_limit(text)','90ecd5c02572cc9831468458f3ae0e2d','5aeed8d49288da50d83bfa6c01a0f529',false,'','s'),
+      ('internal.start_slot_checkout(uuid,integer,bigint,boolean)','c8035d1400d4786ded224cbfda9b0864','3fd86d1a7435aed572c3b6a4d494264b',true,'authenticated','v'),
+      ('internal.start_slot_renewal_checkout(uuid[],uuid,bigint,boolean)','4c9ceef45be61e47ec685d82e8392c96','843d542d02b6429e8d4b05e6f677a5fb',true,'authenticated','v'),
+      ('internal.claim_checkout_request(uuid,uuid)','d4888cb474ab79f2743c63d5adb52912','27aa02919fc8c31d5987471ed40d029a',true,'service_role','v'),
+      ('internal.complete_checkout_request(uuid,uuid,uuid,text,text)','d392cd27ab1a56d820b917a27118f150','6da58085ed56a915c33c2b17dde33374',true,'service_role','v'),
+      ('internal.entitlement_for_post_eligible(uuid,uuid,uuid)','d3861dfcebe2d7e1d6955a0c549b2db3','358a2848a09511e9e08dfc14cf29e392',false,'','v'),
+      ('internal.my_posting_capacity()','9c37c3662b616409fceba1c16c160711','c14be0e51631145d9ed8f98b4e3f53be',true,'authenticated','s'),
+      ('internal.package_capacity(uuid)','4ede481c735b173be6c10a8e53be1eb9','8096c44cd2dbf9a0bb98e7dd3a3b412a',false,'','s'),
+      ('internal.get_my_billing()','d5a162ab5bd63b0fed7d6aa0e1a45600','6560cebd01e588e6e90eced8e9814ff3',true,'authenticated','s'),
+      ('internal.import_my_listing_drafts(uuid[])','1359a3f3e50b864d9df1f9c64eb31583','c7e0087cb1dc135db5dddbe1c3e65a04',true,'authenticated','v'),
+      ('internal.billing_payment_dto(private.payments)','a32bcd470c777335c68494d77250d07c','6368a5cb0e33dcfe37c94e0f0250634b',false,'','s'),
+      ('internal.manage_plan_member(uuid,text,text)','257a749908ba50efc7f86f77ce1702ff','9926fcbd4311ab4bf1a55c796c69a5f1',true,'authenticated','v'),
+      ('internal.add_lost_days(text,integer,text,uuid,uuid[])','8ea78c5bb7a5424cbde83df0b976daf0','cc97e74de03eb12f68132ed1254e84ef',true,'authenticated','v'),
+      ('internal.apply_provider_event(jsonb)','db7c1a08b3373651082bbad3162787e2','03c04a78c70886d133dc1ef730abf59c',true,'service_role','v'),
+      ('internal.activate_staff_paid_payment(uuid,text)','d72247d95bd24c8bb67c0f6758378e0e','bc7e02138937f3ddbec57641a374c1b6',true,'authenticated','v'),
+      ('internal.get_my_slots()','6e3a3149cf2576ae2d66ab085cc8da58','be3f22e7b6b6d201235a3cec14b35995',true,'authenticated','v'),
+      ('internal.get_my_slots_v2()','ccd8613df13112af02b3d062cc0ea486','8ff116ec778d74095440e0e091a9a491',true,'authenticated','v'),
+      ('internal.get_my_frontend_posting_allowance_v2(text)','76cb38d3421bb1910b1cd40a2d85082c','a6362fb52183ec8dd35d79257f6f0124',true,'authenticated','v'),
+      ('internal.get_my_intro_trial()','150c9920805cf4d9abbf992e7c1260ee','4a373ec1ae1640d12443df08e9b19dbd',true,'authenticated','v'),
+      ('internal.current_verified_identity(uuid)','21ddcbe302db51a56431583aedae6957',null,false,'','v'),
+      ('internal.posting_permission_key(uuid,uuid)','ee441ba79668a66eaae5900c597001d9',null,false,'','v'),
+      ('internal.individual_slot_identity(uuid)','4e4552c83cb629e96f1300060eeff16b',null,false,'','s'),
+      ('internal.slot_chain_last_end(uuid)','b1751aee92ddb5d65ed0c95a0bc1b8ea',null,false,'','s'),
+      ('internal.lock_evidence_subject(uuid)','3ef77cf81542607c0ba91f6687255f01',null,false,'','v')
+    ) v(signature,reviewed,applied,definer,member,volatility) loop
+    select md5(replace(p.prosrc,E'\r\n',E'\n')) into body from pg_proc p where p.oid=to_regprocedure(fn.signature);
+    if body is null or (body<>fn.reviewed and body is distinct from fn.applied) then
+      raise exception 'posting route slots precondition: % is not the reviewed body (%)',fn.signature,coalesce(body,'missing')
         using errcode='55000';
     end if;
+    if fn.applied is not null then
+      replaced:=replaced+1;
+      own:=own+(body=fn.applied)::integer;
+    end if;
+    -- "create or replace" and the grants below would put these back silently.
     if not exists(select 1 from pg_proc p where p.oid=to_regprocedure(fn.signature)
         and pg_get_userbyid(p.proowner)='postgres' and p.prosecdef=fn.definer and not p.proisstrict
         and p.provolatile=fn.volatility::"char" and p.proconfig=array['search_path=pg_catalog'])
       or exists(select 1 from (values('anon'),('authenticated'),('service_role')) r(role)
         where has_function_privilege(r.role,to_regprocedure(fn.signature),'execute') <> (fn.member=r.role)
           or has_function_privilege(r.role,to_regprocedure(fn.signature),'execute with grant option')) then
-      raise exception 'posting route slots rollback precondition: the settings or grants of % were changed; fix forward',fn.signature
+      raise exception 'posting route slots precondition: the settings or grants of % were changed',fn.signature
         using errcode='55000';
     end if;
   end loop;
-  -- Postgres does not record which functions a function body calls.
-  select string_agg(p.oid::regprocedure::text,', ' order by p.oid::regprocedure::text) into dependants
-    from pg_proc p join pg_namespace n on n.oid=p.pronamespace
-    where n.nspname in('api','internal','private','public')
-      and coalesce(pg_get_function_sqlbody(p.oid),p.prosrc) ~* 'slot_limit_key|slot_approval_ends|slot_payment_refusal|assert_slot_payment_allowed|slot_place_allowed|lock_route_buyer'
-      and p.oid not in(select to_regprocedure(v.signature)::oid from (values
-        ('internal.individual_slot_limit(text)'),
-        ('internal.start_slot_checkout(uuid,integer,bigint,boolean)'),
-        ('internal.start_slot_renewal_checkout(uuid[],uuid,bigint,boolean)'),
-        ('internal.claim_checkout_request(uuid,uuid)'),
-        ('internal.complete_checkout_request(uuid,uuid,uuid,text,text)'),
-        ('internal.entitlement_for_post_eligible(uuid,uuid,uuid)'),
-        ('internal.my_posting_capacity()'),
-        ('internal.package_capacity(uuid)'),
-        ('internal.get_my_billing()'),
-        ('internal.import_my_listing_drafts(uuid[])'),
-        ('internal.billing_payment_dto(private.payments)'),
-        ('internal.manage_plan_member(uuid,text,text)'),
-        ('internal.add_lost_days(text,integer,text,uuid,uuid[])'),
-        ('internal.apply_provider_event(jsonb)'),
-        ('internal.activate_staff_paid_payment(uuid,text)'),
-        ('internal.get_my_slots()'),
-        ('internal.get_my_slots_v2()'),
-        ('internal.get_my_frontend_posting_allowance_v2(text)'),
-        ('internal.get_my_intro_trial()'),
-        ('internal.slot_limit_key(uuid)'),
-        ('internal.slot_approval_ends(uuid)'),
-        ('internal.slot_payment_refusal(uuid,interval,boolean)'),
-        ('internal.assert_slot_payment_allowed(uuid,interval,boolean)'),
-        ('internal.slot_place_allowed(uuid,uuid)'),
-        ('internal.lock_route_buyer(uuid)')
-      ) v(signature));
-  if dependants is not null then
-    raise exception 'posting route slots rollback precondition: other functions use the new ones: %; fix forward',dependants using errcode='55000';
+  select count(*) into present from (values
+      ('internal.slot_limit_key(uuid)','1c6f86c48a2aee77dd7a830c9edba7d2',0),
+      ('internal.slot_approval_ends(uuid)','0d275aee161c90cae95ed61cdf284529',0),
+      ('internal.slot_payment_refusal(uuid,interval,boolean)','60a9976ec41c408b6a9437558aab7b54',0),
+      ('internal.assert_slot_payment_allowed(uuid,interval,boolean)','89c7596ff5ef38a7bfcc67b3ae19f154',0),
+      ('internal.slot_place_allowed(uuid,uuid)','635307b3acaea882a836d877a4ff44a5',0),
+      ('internal.lock_route_buyer(uuid)','32f911c501ad95982f6269f049c81a20',0)
+    ) v(signature,applied,n) where to_regprocedure(v.signature) is not null;
+  if own not in (0,replaced) or present<>(case when own=0 then 0 else 6 end) then
+    raise exception 'posting route slots precondition: % of % functions have this update''s body and % of 6 new ones exist',own,replaced,present
+      using errcode='55000';
   end if;
-  -- Nothing may be recorded between the check and the end of the rollback.
-  lock table private.posting_route_settings,private.posting_route_mode_events,private.posting_route_permissions,
-    private.posting_route_permission_events in share row exclusive mode;
-  if exists(select 1 from private.posting_route_permissions) or exists(select 1 from private.posting_route_permission_events)
-    or exists(select 1 from private.posting_route_mode_events)
-    or exists(select 1 from private.posting_route_settings s where s.mode<>'off') then
-    raise exception 'posting route slots rollback precondition: posting route records exist; keep them and fix forward' using errcode='55000';
+  if own>0 then
+    for fn in select * from (values
+      ('internal.slot_limit_key(uuid)','1c6f86c48a2aee77dd7a830c9edba7d2',false,'','v'),
+      ('internal.slot_approval_ends(uuid)','0d275aee161c90cae95ed61cdf284529',false,'','v'),
+      ('internal.slot_payment_refusal(uuid,interval,boolean)','60a9976ec41c408b6a9437558aab7b54',false,'','v'),
+      ('internal.assert_slot_payment_allowed(uuid,interval,boolean)','89c7596ff5ef38a7bfcc67b3ae19f154',false,'','v'),
+      ('internal.slot_place_allowed(uuid,uuid)','635307b3acaea882a836d877a4ff44a5',false,'','s'),
+      ('internal.lock_route_buyer(uuid)','32f911c501ad95982f6269f049c81a20',false,'','v')
+      ) v(signature,applied,definer,member,volatility) loop
+      if (select md5(replace(p.prosrc,E'\r\n',E'\n')) from pg_proc p where p.oid=to_regprocedure(fn.signature))
+          is distinct from fn.applied then
+        raise exception 'posting route slots precondition: % has another body than this update gives it',fn.signature using errcode='55000';
+      end if;
+      if not exists(select 1 from pg_proc p where p.oid=to_regprocedure(fn.signature)
+        and pg_get_userbyid(p.proowner)='postgres' and p.prosecdef=fn.definer and not p.proisstrict
+        and p.provolatile=fn.volatility::"char" and p.proconfig=array['search_path=pg_catalog'])
+      or exists(select 1 from (values('anon'),('authenticated'),('service_role')) r(role)
+        where has_function_privilege(r.role,to_regprocedure(fn.signature),'execute') <> (fn.member=r.role)
+          or has_function_privilege(r.role,to_regprocedure(fn.signature),'execute with grant option')) then
+        raise exception 'posting route slots precondition: the settings or grants of % were changed',fn.signature using errcode='55000';
+      end if;
+    end loop;
+  elsif (select count(*) from (values
+        ('private.posting_route_settings','posting_route_settings_mode_check','CHECK ((mode = ''off''::text))'),
+        ('private.posting_route_mode_events','posting_route_mode_events_to_mode_check','CHECK ((to_mode = ''off''::text))')
+      ) v(name,constraint_name,definition)
+      join pg_constraint c on c.conrelid=to_regclass(v.name) and c.conname=v.constraint_name
+        and c.convalidated and pg_get_constraintdef(c.oid)=v.definition)<>2 then
+    raise exception 'posting route slots precondition: a check that allows only off was replaced' using errcode='55000';
   end if;
 end$$;
+
+CREATE OR REPLACE FUNCTION internal.slot_limit_key(p_owner uuid)
+ RETURNS text
+ LANGUAGE sql
+ SET search_path TO 'pg_catalog'
+AS $function$
+  -- What an account's Individual slots are counted under: its accepted ID
+  -- review; else its posting route approval, the open one before the last ended
+  -- one; else the last ID review it had (internal.individual_slot_identity).
+  select coalesce(internal.current_verified_identity(p_owner),
+    (select r.route_key from private.posting_route_permissions r where r.owner_id=p_owner
+      order by (r.ended_at is null) desc, r.granted_at desc, r.id desc limit 1),
+    internal.individual_slot_identity(p_owner));
+$function$;
+alter function internal.slot_limit_key(uuid) owner to postgres;
+revoke all on function internal.slot_limit_key(uuid) from public, anon, authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION internal.slot_approval_ends(p_owner uuid)
+ RETURNS timestamp with time zone
+ LANGUAGE sql
+ SET search_path TO 'pg_catalog'
+AS $function$
+  -- Until when days may be sold to an account. No answer means no end: an
+  -- accepted ID review, or an account that never had a posting route approval
+  -- (the ID check decides about those). An approval that does not run now, or
+  -- whose route is closed, answers -infinity: nothing may be sold.
+  select case when internal.current_verified_identity(p_owner) is null
+      and exists(select 1 from private.posting_route_permissions r where r.owner_id=p_owner)
+    then coalesce((select r.expires_at from private.posting_route_permissions r
+      where r.owner_id=p_owner and r.route_key=internal.posting_permission_key(p_owner, null)), '-infinity') end;
+$function$;
+alter function internal.slot_approval_ends(uuid) owner to postgres;
+revoke all on function internal.slot_approval_ends(uuid) from public, anon, authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION internal.slot_payment_refusal(p_payment uuid, p_spare interval, p_open_orders boolean)
+ RETURNS text
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog'
+AS $function$
+declare pay private.payments; approval_ends timestamptz; days integer; slot_limit integer; too_many boolean;
+begin
+  -- Why a plan payment may not be sold or delivered now to an account that posts
+  -- on a posting route approval, or null when it may. Always null for every other
+  -- account (internal.slot_approval_ends has no answer for it).
+  select * into pay from private.payments p where p.id=p_payment;
+  approval_ends := internal.slot_approval_ends(pay.owner_id);
+  if approval_ends is null then return null; end if;
+  if approval_ends = '-infinity' then return 'ends_first'; end if;
+  -- Individual slots bought directly only: no invoice, package or old plan.
+  if pay.snapshot->>'category' is distinct from 'individual' or pay.snapshot->>'customer_invoice_id' is not null
+    or not exists(select 1 from private.payment_lines l where l.payment_id=pay.id and l.status='open') then
+    return 'not_sold';
+  end if;
+  days := (pay.snapshot->>'duration_days')::integer;
+  -- Each line's days: a new slot starts now, a renewal when its slot's last
+  -- period ends. They must end in time, days that cannot be worked out do not.
+  if not coalesce((select bool_and(greatest(clock_timestamp(), internal.slot_chain_last_end(l.renews_entitlement_id))
+        + make_interval(days => days) + p_spare <= approval_ends)
+      from private.payment_lines l where l.payment_id=pay.id and l.status='open'), false) then
+    return 'ends_first';
+  end if;
+  -- And at no moment of those days may more slots run than the approval's limit,
+  -- counting slots bought before it and, for an order still to be paid, the
+  -- account's other orders that can still be paid. (On delivery only what was
+  -- delivered counts: an unpaid order never stops a paid one.)
+  slot_limit := internal.individual_slot_limit(internal.slot_limit_key(pay.owner_id));
+  with sold as (
+    select greatest(clock_timestamp(), internal.slot_chain_last_end(l.renews_entitlement_id)) as s from private.payment_lines l
+      where l.payment_id=pay.id and l.status='open'
+  ), periods as (
+    select x.s, x.s+make_interval(days => days) as e, true as sold from sold x
+    union all
+    select e.starts_at, e.ends_at, false from private.entitlements e
+      where e.owner_id=pay.owner_id and e.source='retail_paid' and e.package_id is null and e.status='active'
+        and e.ends_at>clock_timestamp()
+    union all
+    select o.s, o.s+make_interval(days => o.days), false from (
+      select greatest(clock_timestamp(), internal.slot_chain_last_end(l.renews_entitlement_id)) as s, v.duration_days as days
+      from private.payments p join private.payment_lines l on l.payment_id=p.id and l.status='open'
+        join private.plan_versions v on v.id=l.plan_version_id
+      where p_open_orders and p.owner_id=pay.owner_id and p.status='pending' and p.id<>pay.id
+        and internal.individual_slot_plan(v.plan_code)
+        and (p.checkout_expires_at>clock_timestamp() or p.checkout_claim_until>clock_timestamp()
+          or (p.checkout_url is null and p.created_at>clock_timestamp()-interval '30 minutes'))) o
+  )
+  select exists(select 1 from periods t
+    where exists(select 1 from periods n where n.sold and t.s>=n.s and t.s<n.e)
+      and (select count(*) from periods x where x.s<=t.s and x.e>t.s)>slot_limit) into too_many;
+  return case when too_many then 'over_limit' end;
+end;
+$function$;
+alter function internal.slot_payment_refusal(uuid,interval,boolean) owner to postgres;
+revoke all on function internal.slot_payment_refusal(uuid,interval,boolean) from public, anon, authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION internal.assert_slot_payment_allowed(p_payment uuid, p_spare interval, p_open_orders boolean)
+ RETURNS void
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog'
+AS $function$
+declare refusal text := internal.slot_payment_refusal(p_payment, p_spare, p_open_orders);
+begin
+  if refusal = 'ends_first' then
+    raise exception 'the approval to post does not cover these days' using errcode='PT409', detail='posting_approval_ends_first';
+  elsif refusal = 'over_limit' then
+    raise exception 'more slots at a time than the approval to post allows' using errcode='PT429', detail='posting_approval_limit';
+  elsif refusal is not null then
+    raise exception 'the approval to post does not cover this kind of order' using errcode='PT409',
+      detail='posting_approval_other_order';
+  end if;
+end;
+$function$;
+alter function internal.assert_slot_payment_allowed(uuid,interval,boolean) owner to postgres;
+revoke all on function internal.assert_slot_payment_allowed(uuid,interval,boolean) from public, anon, authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION internal.slot_place_allowed(p_owner uuid, p_entitlement uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'pg_catalog'
+AS $function$
+  -- Which places an account may put posts in. An account that posts on a posting
+  -- route approval uses the Individual slots it bought itself; not a package
+  -- (its own of before, or another member's), a free credit or a free week.
+  select internal.slot_approval_ends(p_owner) is null or exists(select 1 from private.entitlements e
+    where e.id=p_entitlement and e.owner_id=p_owner and e.source='retail_paid' and e.package_id is null and e.slot_capacity=1);
+$function$;
+alter function internal.slot_place_allowed(uuid,uuid) owner to postgres;
+revoke all on function internal.slot_place_allowed(uuid,uuid) from public, anon, authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION internal.lock_route_buyer(p_owner uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog'
+AS $function$
+begin
+  -- The person's lock, before any payment or slot is locked, for an account that
+  -- has or had a posting route approval: a stop, a payment and added days then
+  -- follow one another. Other accounts wait for nothing new.
+  if exists(select 1 from private.posting_route_permissions r where r.owner_id=p_owner) then
+    perform internal.lock_evidence_subject(p_owner);
+  end if;
+end;
+$function$;
+alter function internal.lock_route_buyer(uuid) owner to postgres;
+revoke all on function internal.lock_route_buyer(uuid) from public, anon, authenticated, service_role;
 
 CREATE OR REPLACE FUNCTION internal.individual_slot_limit(p_identity text)
  RETURNS integer
@@ -142,7 +337,10 @@ CREATE OR REPLACE FUNCTION internal.individual_slot_limit(p_identity text)
  STABLE
  SET search_path TO 'pg_catalog'
 AS $function$
-  select coalesce((select l.slot_limit from private.individual_slot_limits l
+  -- The key of a posting route approval (internal.slot_limit_key) has its own
+  -- limit, whatever staff raised: 1 for a shop, 5 for a company.
+  select coalesce((select case r.route when 'shop_visit' then 1 else 5 end from private.posting_route_permissions r
+    where r.route_key=p_identity), (select l.slot_limit from private.individual_slot_limits l
     where l.identity_hmac=p_identity and l.revoked_at is null and l.ends_at>clock_timestamp()), 4);
 $function$;
 alter function internal.individual_slot_limit(text) owner to postgres;
@@ -175,7 +373,8 @@ begin
   select * into plan from private.plan_versions v
     where v.id=p_plan_id and v.retired_at is null and v.is_public and internal.individual_slot_plan(v.plan_code);
   if not found then raise exception 'this slot is not on sale' using errcode='22023'; end if;
-  fingerprint := internal.current_verified_identity(actor);
+  -- An accepted ID review, or a running approval on an open posting route.
+  fingerprint := internal.posting_permission_key(actor, null);
   if fingerprint is null then
     raise exception 'your ID review must be accepted before you buy a slot' using errcode='PT412';
   end if;
@@ -245,6 +444,13 @@ begin
     insert into private.payment_lines (payment_id, line_number, plan_version_id, amount_cents)
       select pay.id, n, plan.id, plan.price_cents from pg_catalog.generate_series(1, p_slots) n;
   end if;
+  -- A posting route approval: its limit, and only days up to its end, with 2
+  -- hours for the payment itself.
+  -- An order already open at Ozow is answered by
+  -- internal.claim_checkout_request, so the member can still check or cancel it.
+  if pay.checkout_url is null then
+    perform internal.assert_slot_payment_allowed(pay.id, interval '2 hours', true);
+  end if;
   perform internal.price_draft_actor(); -- final live owner/session check after all waits
   return jsonb_build_object('payment_id', pay.id, 'merchant_reference', pay.merchant_reference,
     'amount_cents', pay.amount_cents::text, 'currency', pay.currency, 'status', pay.status,
@@ -287,7 +493,8 @@ begin
   select * into plan from private.plan_versions v
     where v.id=p_plan_id and v.retired_at is null and v.is_public and internal.individual_slot_plan(v.plan_code);
   if not found then raise exception 'this slot is not on sale' using errcode='22023'; end if;
-  fingerprint := internal.current_verified_identity(actor);
+  -- An accepted ID review, or a running approval on an open posting route.
+  fingerprint := internal.posting_permission_key(actor, null);
   if fingerprint is null then
     raise exception 'your ID review must be accepted before you renew a slot' using errcode='PT412';
   end if;
@@ -391,6 +598,13 @@ begin
       select pay.id, x.n, plan.id, plan.price_cents, x.id
       from unnest(p_entitlement_ids) with ordinality x(id, n);
   end if;
+  -- A posting route approval: its limit, and only days up to its end, with 2
+  -- hours for the payment itself.
+  -- An order already open at Ozow is answered by
+  -- internal.claim_checkout_request, so the member can still check or cancel it.
+  if pay.checkout_url is null then
+    perform internal.assert_slot_payment_allowed(pay.id, interval '2 hours', true);
+  end if;
   perform internal.price_draft_actor(); -- final live owner/session check after all waits
   return jsonb_build_object('payment_id', pay.id, 'merchant_reference', pay.merchant_reference,
     'amount_cents', pay.amount_cents::text, 'currency', pay.currency, 'status', pay.status,
@@ -410,6 +624,7 @@ AS $function$
 declare pay private.payments;
 begin
   perform internal.payment_invoice_config();
+  perform internal.lock_route_buyer(p_owner_id);
   select * into pay from private.payments where id=p_payment_id and owner_id=p_owner_id for update;
   if not found or pay.status<>'pending' or not exists(select 1 from private.current_account_access a where a.id=p_owner_id) then
     raise exception 'pending checkout unavailable' using errcode='PT409'; end if;
@@ -482,6 +697,13 @@ begin
         using errcode='PT409', detail='package_invoice_unpaid';
     end if;
   end if;
+  -- An account that posts on a posting route approval pays only for what that
+  -- approval still covers, also when Ozow's page is already open: the payment
+  -- could not be delivered.
+  if pay.product_kind='plan' then
+    perform internal.assert_slot_payment_allowed(pay.id,
+      case when pay.checkout_url is null then interval '2 hours' else interval '0' end, true);
+  end if;
   -- Final guard (20261117082020): a new Ozow request is never created above
   -- the most Ozow accepts in one payment; every checkout refuses first.
   if pay.checkout_url is null and pay.amount_cents > internal.online_payment_max_cents() then
@@ -518,8 +740,12 @@ declare pay private.payments;
 begin
   if length(coalesce(p_request_id,'')) not between 1 and 100 or length(coalesce(p_checkout_url,'')) not between 10 and 4096
     or p_checkout_url !~ '^https://' then raise exception 'invalid checkout response' using errcode='22023'; end if;
+  perform internal.lock_route_buyer(p_owner_id);
   select * into pay from private.payments where id=p_payment_id and owner_id=p_owner_id for update;
   if not found or pay.status<>'pending' then raise exception 'pending checkout unavailable' using errcode='PT409'; end if;
+  -- A posting route approval may have ended while Ozow prepared its page: the
+  -- member then never gets the link.
+  if pay.product_kind='plan' then perform internal.assert_slot_payment_allowed(pay.id, interval '0', true); end if;
   if pay.provider_request_id=p_request_id and pay.checkout_url=p_checkout_url then return true; end if;
   if pay.checkout_claim_token is distinct from p_claim_token or p_claim_token is null
     or pay.provider_request_id is not null then raise exception 'checkout claim superseded' using errcode='PT409'; end if;
@@ -545,6 +771,7 @@ begin
       and (e.area is null or e.area=p.area)
       and (e.owner_id=p_owner or exists(select 1 from private.entitlement_members m
         where m.entitlement_id=e.id and m.member_id=p_owner))
+      and internal.slot_place_allowed(p_owner, e.id)
       and exists(select 1 from private.current_account_access u where u.id=p_owner)
       and exists(select 1 from private.current_account_access u where u.id=e.owner_id)
       and (e.source<>'retail_paid' or exists(select 1 from private.payments pay
@@ -570,6 +797,7 @@ begin
     where internal.entitlement_usable(e.status, e.starts_at, e.ends_at)
       and (e.owner_id = actor.id or exists (select 1 from private.entitlement_members m
         where m.entitlement_id = e.id and m.member_id = actor.id))
+      and internal.slot_place_allowed(actor.id, e.id)
       and exists(select 1 from private.current_account_access u where u.id=e.owner_id)
       and (e.source<>'retail_paid' or exists(select 1 from private.payments pay
         where pay.id=e.payment_id and pay.owner_id=e.owner_id and pay.status='complete'))
@@ -598,6 +826,7 @@ AS $function$
   where internal.entitlement_usable(e.status, e.starts_at, e.ends_at)
     and (e.owner_id = p_owner or exists (select 1 from private.entitlement_members m
       where m.entitlement_id = e.id and m.member_id = p_owner))
+    and internal.slot_place_allowed(p_owner, e.id)
     and exists(select 1 from private.current_account_access u where u.id=e.owner_id)
     and (e.source<>'retail_paid' or exists(select 1 from private.payments pay
       where pay.id=e.payment_id and pay.owner_id=e.owner_id and pay.status='complete'));
@@ -629,6 +858,7 @@ begin
         where a.entitlement_id=e.id and a.released_at is null)))
       from private.entitlements e where (e.owner_id=actor or exists(select 1 from private.entitlement_members m
         where m.entitlement_id=e.id and m.member_id=actor)) and e.status='active'
+      and internal.slot_place_allowed(actor, e.id)
       and e.starts_at<=statement_timestamp() and e.ends_at>statement_timestamp()
       and exists(select 1 from private.current_account_access a where a.id=e.owner_id)),'[]')) into result;
   perform internal.price_draft_actor();
@@ -653,11 +883,11 @@ begin
       or (select count(distinct x) from unnest(p_requests) x) <> cardinality(p_requests) then
     raise exception 'between 1 and 100 rows required' using errcode='22023';
   end if;
-  if not exists(select 1 from internal.slot_package_now(actor))
+  if internal.slot_approval_ends(actor) is not null or (not exists(select 1 from internal.slot_package_now(actor))
       and not exists(select 1 from private.entitlement_members m join private.entitlements e on e.id = m.entitlement_id
         where m.member_id = actor and e.package_id is not null and e.status = 'active'
           and e.starts_at <= statement_timestamp() and e.ends_at > statement_timestamp()
-          and exists(select 1 from internal.slot_package_now(e.owner_id) n where n.package_id = e.package_id)) then
+          and exists(select 1 from internal.slot_package_now(e.owner_id) n where n.package_id = e.package_id))) then
     raise exception 'spreadsheet upload needs a running Multi-listing package' using errcode='PT402',
       detail='package_required';
   end if;
@@ -696,7 +926,9 @@ AS $function$
     'amount_cents',p.amount_cents::text,'currency',p.currency,'status',p.status,
     'fulfillment_status',p.fulfillment_status,'merchant_reference',p.merchant_reference,
     'provider_request_id',p.provider_request_id,'provider_transaction_id',p.provider_transaction_id,
-    'checkout_url',p.checkout_url,'checkout_expires_at',p.checkout_expires_at,
+    -- No link to pay an order that a posting route approval no longer covers.
+    'checkout_url',case when p.status='pending' and p.product_kind='plan' and p.checkout_url is not null
+      and internal.slot_payment_refusal(p.id, interval '0', true) is not null then null else p.checkout_url end,'checkout_expires_at',p.checkout_expires_at,
     'created_at',p.created_at,'label',coalesce(p.snapshot->>'label',initcap(p.snapshot->>'addon')||' add-on'));
 $function$;
 alter function internal.billing_payment_dto(private.payments) owner to postgres;
@@ -761,6 +993,10 @@ begin
         raise exception 'no invitation to this package team is waiting' using errcode='PT409',
           detail='package_invite_unavailable'; end if;
       if p_action='accept' then
+        -- An account with a posting route approval has its own slots only.
+        if internal.slot_approval_ends(actor) is not null then
+          raise exception 'this account cannot join a package team' using errcode='PT409',
+            detail='package_team_not_available'; end if;
         insert into private.entitlement_members(entitlement_id,member_id,added_by)
           select e.id,actor,pkg.owner_id from private.entitlements e
           where e.package_id=pkg.id and e.status='active' and e.ends_at>statement_timestamp()
@@ -892,6 +1128,7 @@ begin
   -- 93: one request id at a time (the same id sent for two members at once
   -- would otherwise pass the repeat check below twice), then one change at a
   -- time per member, and never beside a package delivery.
+  perform internal.lock_route_buyer(v_member);
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('lost-days-request:'||p_request_id::text, 707));
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('slot-package:'||v_member::text, 707));
   -- 90: the staff rules again after the waits.
@@ -957,6 +1194,12 @@ begin
         group by r.entitlement_id having sum(r.days)+p_days>30) then
       raise exception 'lost days: at most 30 days in all can be added to a slot; refund instead' using errcode='PT409',
         detail='lost_days_limit';
+    end if;
+    -- Never days beyond a posting route approval; staff refund instead.
+    if (select max(e.ends_at)+make_interval(days=>p_days) from private.entitlements e where e.id=any(v_locked))
+        > internal.slot_approval_ends(v_member) then
+      raise exception 'lost days: the account''s approval to post ends before the added days would; refund instead'
+        using errcode='PT409', detail='posting_approval_ends_first';
     end if;
     insert into private.lost_day_additions(request_id, entitlement_id, actor_id, days, starts_before, starts_after,
         ends_before, ends_after, reason)
@@ -1112,7 +1355,7 @@ begin
         -- reconciliation. A renewal of a held slot adds no slot (so it is
         -- delivered even to a person now over their limit), but the slots
         -- renewed ahead stay within the limit.
-        fingerprint := internal.individual_slot_identity(pay.owner_id);
+        fingerprint := internal.slot_limit_key(pay.owner_id);
         if fingerprint is not null then
           perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('individual-slots:'||fingerprint, 707));
         end if;
@@ -1121,12 +1364,20 @@ begin
             or (internal.individual_slots_counted(fingerprint, pay.owner_id, pay.id)->>'held')::integer
               + internal.slot_lines_adding(pay.id) <= internal.individual_slot_limit(fingerprint))
           and (cardinality(renewing) = 0
+            -- (a posting route approval has its own rule below, which counts
+            -- no unpaid order)
+            or internal.slot_approval_ends(pay.owner_id) is not null
             or internal.individual_renewals_allowed(fingerprint, pay.owner_id, pay.id, renewing))
           -- E3 (20261114154823): no Individual slot or renewal is delivered
           -- while the person's package runs (until its last 7 days), even
           -- from a checkout opened before it: reconciliation, then a refund.
           and not internal.slot_package_blocks_individual(fingerprint, pay.owner_id);
       end if;
+    end if;
+    -- A posting route approval: never what it does not cover, or after it was
+    -- paused, stopped or closed: reconciliation, then a refund.
+    if fulfillable and pay.product_kind='plan' then
+      fulfillable := internal.slot_payment_refusal(pay.id, interval '0', false) is null;
     end if;
     fulfillable := coalesce(fulfillable,false);
     update private.payments set status = 'complete', completed_at = statement_timestamp(),
@@ -1219,6 +1470,9 @@ begin
   if exists(select 1 from private.payment_refund_requests r where r.payment_id = pay.id and r.status = 'awaiting_approval') then
     raise exception 'a refund of this payment is waiting for approval' using errcode='PT409', detail='refund_awaiting_approval';
   end if;
+  if exists(select 1 from private.payment_refund_requests r where r.payment_id = pay.id and r.status in ('approved', 'sent')) then
+    raise exception 'a refund of this payment is on its way' using errcode='PT409', detail='refund_in_flight';
+  end if;
   if not exists(select 1 from private.current_account_access u where u.id = pay.owner_id) then
     raise exception 'the account that paid cannot use it now; refund instead' using errcode='PT409', detail='payment_account_unavailable';
   end if;
@@ -1247,6 +1501,8 @@ begin
     values (pay.target_post_id, snap->>'addon', pay.id, window_start,
       window_start + make_interval(days => (snap->>'days')::integer));
   else
+    -- A posting route approval: never what it does not cover now.
+    perform internal.assert_slot_payment_allowed(pay.id, interval '0', false);
     has_lines := exists(select 1 from private.payment_lines l where l.payment_id = pay.id);
     if exists(select 1 from private.entitlements e where e.payment_id = pay.id) then
       raise exception 'this payment already has a slot; check it before activating' using errcode='PT409', detail='payment_slot_exists';
@@ -1293,7 +1549,7 @@ begin
         -- Within the person's Individual slot limit (every account of the
         -- identity, each slot once; a renewal of a held slot adds none, and
         -- the slots renewed ahead stay within the limit).
-        fingerprint := internal.individual_slot_identity(pay.owner_id);
+        fingerprint := internal.slot_limit_key(pay.owner_id);
         if fingerprint is not null then
           perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('individual-slots:'||fingerprint, 707));
         end if;
@@ -1301,7 +1557,7 @@ begin
         if (internal.slot_lines_adding(pay.id) > 0
             and (internal.individual_slots_counted(fingerprint, pay.owner_id, pay.id)->>'held')::integer
               + internal.slot_lines_adding(pay.id) > internal.individual_slot_limit(fingerprint))
-          or (cardinality(renewing) > 0
+          or (cardinality(renewing) > 0 and internal.slot_approval_ends(pay.owner_id) is null
             and not internal.individual_renewals_allowed(fingerprint, pay.owner_id, pay.id, renewing)) then
           raise exception 'more slots than the person''s limit; raise the limit or refund' using errcode='PT429', detail='slot_limit_reached';
         end if;
@@ -1348,8 +1604,10 @@ AS $function$
 declare actor uuid:=internal.price_draft_actor(); verified text; fingerprint text; counted jsonb; raise_ends timestamptz;
   result jsonb;
 begin
-  verified:=internal.current_verified_identity(actor);
-  fingerprint:=coalesce(verified, internal.individual_slot_identity(actor));
+  -- "verified" says whether the member may buy: an accepted ID review, or a
+  -- running approval on an open posting route.
+  verified:=internal.posting_permission_key(actor, null);
+  fingerprint:=coalesce(verified, internal.slot_limit_key(actor));
   counted:=internal.individual_slots_counted(fingerprint, actor, null);
   select l.ends_at into raise_ends from private.individual_slot_limits l
     where l.identity_hmac=fingerprint and l.revoked_at is null and l.ends_at>clock_timestamp();
@@ -1399,11 +1657,19 @@ CREATE OR REPLACE FUNCTION internal.get_my_slots_v2()
  SET search_path TO 'pg_catalog'
 AS $function$
 declare actor uuid:=internal.price_draft_actor(); verified text; fingerprint text; counted jsonb; raise_ends timestamptz;
+  approval_ends timestamptz; shortest integer;
   result jsonb;
 begin
-  verified:=internal.current_verified_identity(actor);
-  fingerprint:=coalesce(verified, internal.individual_slot_identity(actor));
+  -- "verified" says whether the member may buy: an accepted ID review, or a
+  -- running approval on an open posting route.
+  verified:=internal.posting_permission_key(actor, null);
+  fingerprint:=coalesce(verified, internal.slot_limit_key(actor));
   counted:=internal.individual_slots_counted(fingerprint, actor, null);
+  -- With a posting route approval a slot can be renewed only while the
+  -- shortest term on sale still fits in it.
+  approval_ends:=internal.slot_approval_ends(actor);
+  select min(p.duration_days) into shortest from private.plan_versions p
+    where p.retired_at is null and p.is_public and internal.individual_slot_plan(p.plan_code);
   select l.ends_at into raise_ends from private.individual_slot_limits l
     where l.identity_hmac=fingerprint and l.revoked_at is null and l.ends_at>clock_timestamp();
   select jsonb_build_object(
@@ -1423,9 +1689,13 @@ begin
           -- the end of its unbroken run of renewed periods.
           'renewable', coalesce(internal.individual_slot_plan(v.plan_code), false) and l.status='open'
             and pay.status='complete' and internal.slot_chain_held(e.id)
-            and internal.slot_chain_last_end(e.id)<=clock_timestamp()+internal.slot_renewal_window(),
+            and internal.slot_chain_last_end(e.id)<=clock_timestamp()+internal.slot_renewal_window()
+            and (approval_ends is null or coalesce(internal.slot_chain_last_end(e.id)
+              +make_interval(days=>shortest)+interval '2 hours'<=approval_ends, false)),
           'renew_opens_at', case when coalesce(internal.individual_slot_plan(v.plan_code), false) and l.status='open'
               and pay.status='complete' and internal.slot_chain_held(e.id)
+              and (approval_ends is null or coalesce(internal.slot_chain_last_end(e.id)
+                +make_interval(days=>shortest)+interval '2 hours'<=approval_ends, false))
             then internal.slot_chain_last_end(e.id)-internal.slot_renewal_window() end,
           'renewed_until', case when internal.slot_chain_end(e.id)>e.ends_at then internal.slot_chain_end(e.id) end,
           'renewals', coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'starts_at', n.starts_at,
@@ -1494,13 +1764,16 @@ begin
   -- A post waiting for the free week (internal.queue_intro_trial) uses the
   -- offer. The free week is 7 days: the 30-day choice is not available.
   eligible:=not claimed and not exists(select 1 from private.banned_identities b where b.identity_hmac=fingerprint and b.retain_until>clock_timestamp())
-    and not internal.intro_trial_waiting(actor);
+    and not internal.intro_trial_waiting(actor)
+    -- The free week is for accounts with an ID review, not for a posting route.
+    and internal.slot_approval_ends(actor) is null;
   -- Eligibility here is a display hint, including before identity review. The
   -- existing grant derives the verified identity and rechecks claims atomically.
   with usable as (
     select e.*,pay.snapshot from private.entitlements e left join private.payments pay on pay.id=e.payment_id
     where (e.area is null or e.area=p_area) and internal.entitlement_usable(e.status,e.starts_at,e.ends_at)
       and (e.owner_id=actor or exists(select 1 from private.entitlement_members m where m.entitlement_id=e.id and m.member_id=actor))
+      and internal.slot_place_allowed(actor, e.id)
       and exists(select 1 from private.current_account_access a where a.id=e.owner_id)
       and (e.source<>'retail_paid' or (pay.status='complete' and pay.owner_id=e.owner_id))
   ) select jsonb_build_object(
@@ -1547,6 +1820,8 @@ begin
       when running.id is not null then 'running'
       when exists(select 1 from private.trial_identities t where t.owner_id=actor or t.identity_hmac=fingerprint) then 'used'
       when exists(select 1 from private.banned_identities b where b.identity_hmac=fingerprint and b.retain_until>clock_timestamp()) then 'unavailable'
+      -- The free week is for accounts with an ID review, not for a posting route.
+      when internal.slot_approval_ends(actor) is not null then 'unavailable'
       when internal.intro_trial_waiting(actor) then 'awaiting_approval'
       else 'available' end,
     'starts_at',running.starts_at,'ends_at',running.ends_at);
@@ -1557,12 +1832,5 @@ $function$;
 alter function internal.get_my_intro_trial() owner to postgres;
 revoke all on function internal.get_my_intro_trial() from public, anon, authenticated, service_role;
 grant execute on function internal.get_my_intro_trial() to authenticated;
-
-drop function internal.lock_route_buyer(uuid);
-drop function internal.slot_place_allowed(uuid,uuid);
-drop function internal.assert_slot_payment_allowed(uuid,interval,boolean);
-drop function internal.slot_payment_refusal(uuid,interval,boolean);
-drop function internal.slot_approval_ends(uuid);
-drop function internal.slot_limit_key(uuid);
 
 commit;

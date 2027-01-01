@@ -19,13 +19,13 @@
     ],
     "notYetCompared": [],
     "howToCompare": "In the Supabase SQL editor (read-only), run `set search_path to \"$user\", public;` first, so pg_get_indexdef prints `extensions.gin_trgm_ops` as the replay does, then run database/foundation/fingerprint.sql unchanged and compare each row with categories below.",
-    "matchedThroughUpdate": "20261231002500_posting_route_gate.sql",
+    "matchedThroughUpdate": "20261231170000_media_cleanup_retry_order.sql",
     "matchedFingerprints": {
       "column_grants": "5e5623672e80b927048d8553487d5442",
       "columns": "7a6253de2bc712d4ffdff2ce41ae2339",
       "constraints": "e40419473ab91f0a38fb72e4da0f715c",
       "event_triggers": "821f7d069c595c075754fad9309136ac",
-      "function_bodies": "89511a29c69d2e322926f69ef57ef7d2",
+      "function_bodies": "e9153cc81e7e40bd0c0063b6e6938ef2",
       "function_grants": "06ed1b4057b55c9d5a1b3bae3ee35300",
       "function_metadata": "e7961cfd904d3d4c0828b4ab8ecfb6c9",
       "indexes": "db27bc954decb07494d595f6efc63957",
@@ -34,15 +34,15 @@
       "triggers": "87c71168281cb8f668cd1ac9f540bd37"
     },
     "pendingApplication": [
-      "20261231141500_posting_route_slots.sql"
+      "20261231190000_posting_route_slots.sql"
     ]
   },
   "knownDifferences": [
     "Reference data is not fingerprinted. candidate.sql seeds posting-terms version posting-v2, which production does not hold: production has posting-v1 and posting-v3 (current since 20261109173012_posting_terms_v3.sql), and posting-v4 once 20261112122001_publish_posting_terms_v4.sql is applied (current from 20261112173841_switch_posting_terms_v4.sql).",
     "schema_grants: production has 8 items (d397fed9c8bd9d4fc50ebdd777899d93) and the replay 7 (categories below). The extra production item is `internal supabase_auth_admin:USAGE`, which Supabase grants when the Auth \"Before user created\" hook is switched on; no repository file creates it (see replay/hosted-auth-hook-grants.sql)."
   ],
-  "updateCount": 193,
-  "lastUpdate": "20261231141500_posting_route_slots.sql",
+  "updateCount": 194,
+  "lastUpdate": "20261231190000_posting_route_slots.sql",
   "categories": {
     "column_grants": {
       "items": 10,
@@ -62,7 +62,7 @@
     },
     "function_bodies": {
       "items": 1381,
-      "fingerprint": "10bb0187ec3c094fa6d6e7bb5bf41535"
+      "fingerprint": "56dfbee9aa5df1732caef2d03d0fc31b"
     },
     "function_grants": {
       "items": 986,

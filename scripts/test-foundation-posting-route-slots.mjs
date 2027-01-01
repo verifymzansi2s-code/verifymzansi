@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Behaviour checks for 20261231141500_posting_route_slots.sql: an account with a
+// Behaviour checks for 20261231190000_posting_route_slots.sql: an account with a
 // running approval on an open posting route buys and renews slots within its own
 // limit (1 for a shop, 5 for a company) and never beyond the end of its
 // approval; members with an accepted ID review, and accounts without anything,
@@ -32,7 +32,7 @@ import {
   runTwoAdminUpdateCheck,
 } from "./lib/foundation-staff-payment-world.mjs";
 
-const UPDATE = "20261231141500_posting_route_slots.sql";
+const UPDATE = "20261231190000_posting_route_slots.sql";
 const LABEL = "posting route slots";
 const BODIES = {
   "internal.individual_slot_limit(text)": [
@@ -657,7 +657,9 @@ await runTwoAdminUpdateCheck(
         }
         // The customer's own invoice is settled by that payment.
         assert.equal(
-          q(`select status,payment_id='${invoice.id}',paid_at is not null from private.customer_invoices where invoice_number='${invoice.number}';`),
+          q(
+            `select status,payment_id='${invoice.id}',paid_at is not null from private.customer_invoices where invoice_number='${invoice.number}';`
+          ),
           "paid|t|t"
         );
       }

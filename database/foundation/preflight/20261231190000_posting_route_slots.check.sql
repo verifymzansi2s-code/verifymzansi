@@ -1,4 +1,4 @@
--- Read-only preflight for updates/20261231141500_posting_route_slots.sql.
+-- Read-only preflight for updates/20261231190000_posting_route_slots.sql.
 --
 -- Run this file unchanged in the Supabase SQL editor before applying the
 -- update, and again after it. It needs 20261231002500_posting_route_gate.sql.

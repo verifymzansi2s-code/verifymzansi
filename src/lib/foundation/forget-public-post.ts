@@ -28,8 +28,9 @@ async function forgetPublicPostReads(id: string) {
 /**
  * Clears every cached copy behind one post's public page after the post was
  * deleted, paused, sold, hidden by staff or changed, so its page is right at
- * once from this data centre. Cloudflare's cache is cleared per data centre:
- * elsewhere, and in lists, the shared age limit applies (public-data-age.ts).
+ * once from this server copy, and from this data centre's shared cache.
+ * Another running copy's own memory, other data centres, lists, and a read
+ * already under way keep to the shared age limit (public-data-age.ts).
  * Never throws: the action itself has already succeeded.
  */
 export async function forgetPublicPost(id: string): Promise<void> {
