@@ -4,7 +4,6 @@ import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { VIEWER_CHECK_EVENT } from "@/lib/engagement";
-import { lockPageScroll } from "@/lib/scroll-lock";
 import { useAuth } from "@/hooks/use-auth";
 import { useSignedInShell } from "@/components/providers/session-hint-provider";
 
@@ -70,7 +69,6 @@ export function PrelaunchBanner() {
   const signedIn = useSignedInShell(useAuth());
   const blocked =
     signedIn || BANNER_BLOCKED_PATH_PREFIXES.some((prefix) => pathname?.startsWith(prefix));
-  // The page lock and the pop-up share this, so neither can outlast the other.
   const visible = open && !checking && !blocked;
 
   useEffect(() => {
@@ -88,11 +86,6 @@ export function PrelaunchBanner() {
     const timer = window.setTimeout(() => setOpen(true), POP_UP_DELAY_MS);
     return () => window.clearTimeout(timer);
   }, [blocked]);
-
-  // The page behind doesn't scroll while the pop-up is on screen.
-  useEffect(() => {
-    if (visible) return lockPageScroll();
-  }, [visible]);
 
   if (!visible) return null;
 

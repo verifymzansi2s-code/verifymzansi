@@ -70,6 +70,29 @@ describe("PrelaunchBanner", () => {
     expect(dialog).not.toHaveTextContent("KwaZulu-Natal");
   });
 
+  it("leaves the page scrolling until the pop-up has loaded", async () => {
+    let arrive!: () => void;
+    const loading = new Promise<void>((resolve) => (arrive = resolve));
+    vi.resetModules();
+    vi.doMock("./prelaunch-banner-dialog", async (original) => {
+      await loading;
+      return original();
+    });
+    try {
+      const { PrelaunchBanner: SlowBanner } = await import("./prelaunch-banner");
+      render(<SlowBanner />);
+      await act(() => new Promise((resolve) => setTimeout(resolve, 600)));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(pageIsLocked()).toBe(false);
+      arrive();
+      await screen.findByRole("dialog", {}, { timeout: 5000 });
+      expect(pageIsLocked()).toBe(true);
+    } finally {
+      vi.doUnmock("./prelaunch-banner-dialog");
+      vi.resetModules();
+    }
+  });
+
   it("closes on Escape and stays closed on a reload in the same tab", async () => {
     render(<PrelaunchBanner />);
     fireEvent.keyDown(await screen.findByRole("dialog"), { key: "Escape" });

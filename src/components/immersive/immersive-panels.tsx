@@ -219,7 +219,12 @@ function OwnerAvatar({ slide, size = 44 }: { slide: FeedSlide; size?: number }) 
   );
 }
 
-/** The post's link buttons (website, booking, tickets...), the main one first. */
+/** Whether the post's details carry the contact card with its full buttons. */
+export function hasContactPanel(slide: FeedSlide) {
+  return slide.right.some((section) => section.type === "contact");
+}
+
+/** The post's link buttons (website, booking, tickets...), the main one first, each address once. */
 function contactDestinations(slide: FeedSlide) {
   const ranked = slide.mainAction ? [slide.mainAction, ...(slide.otherActions ?? [])] : [];
   const destinations = ranked.flatMap((item) => {
@@ -234,8 +239,19 @@ function contactDestinations(slide: FeedSlide) {
       label: cta.label,
     });
   }
-  return { ranked, destinations };
+  return {
+    ranked,
+    destinations: destinations.filter(
+      (item, index) => destinations.findIndex((other) => other.href === item.href) === index
+    ),
+  };
 }
+
+/** Where the counted click is not simply named after the action. */
+const LINK_CLICKS: Partial<Record<MainAction, string>> = {
+  follow: "social_click",
+  tickets: "ticket_click",
+};
 
 const OUTLINE_LINK =
   "flex min-h-12 items-center justify-center gap-2 rounded-full border border-input px-4 text-sm font-semibold hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -267,7 +283,7 @@ function ContactBlock({ slide }: { slide: FeedSlide }) {
         href={href}
         target="_blank"
         rel="noopener noreferrer nofollow ugc"
-        data-contact-action={action === "follow" ? "social_click" : action + "_click"}
+        data-contact-action={LINK_CLICKS[action] ?? `${action}_click`}
         className={
           "flex min-h-12 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold " +
           (primary
@@ -638,12 +654,16 @@ function renderSection(
     case "links": {
       // A link that is already a full button above is not listed a second time. App
       // stores stay: "Get the app" opens only one of them.
-      const buttons = new Set([
-        slide.website,
-        ...contactDestinations(slide)
-          .destinations.filter((item) => item.action !== "app")
-          .map((item) => item.href),
-      ]);
+      const buttons = new Set(
+        hasContactPanel(slide)
+          ? [
+              slide.website,
+              ...contactDestinations(slide)
+                .destinations.filter((item) => item.action !== "app")
+                .map((item) => item.href),
+            ]
+          : []
+      );
       const socials = section.links.filter((link) => link.icon === "social");
       const others = section.links.filter(
         (link) => link.icon !== "social" && !buttons.has(link.href)
@@ -685,6 +705,7 @@ function renderSection(
                       href={link.href}
                       target="_blank"
                       rel="noopener noreferrer nofollow ugc"
+                      data-contact-action="social_click"
                       aria-label={link.label}
                       title={link.label}
                       className="flex h-11 w-11 items-center justify-center rounded-full border border-[color:var(--viewer-border)] text-[color:var(--viewer-muted)] transition-colors hover:bg-[var(--viewer-hover)] hover:text-[color:var(--viewer-foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--viewer-accent)]"
@@ -720,6 +741,7 @@ function renderSection(
           {section.buyUrl ? (
             <a
               href={section.buyUrl}
+              data-contact-action="ticket_click"
               target="_blank"
               rel="noopener noreferrer nofollow ugc"
               className="flex h-11 items-center justify-center gap-2 rounded-full bg-brand-gold-300 px-5 text-sm font-semibold text-brand-gold-950 transition-colors hover:bg-brand-gold-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"

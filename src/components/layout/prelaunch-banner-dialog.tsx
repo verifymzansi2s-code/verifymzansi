@@ -8,6 +8,7 @@ import { SaFlagStripe } from "@/components/brand/sa-flag-stripe";
 import { OfficialSocialLinks } from "@/components/shared/official-social-links";
 import { Button } from "@/components/ui/button";
 import { getPublicRuntimeConfig } from "@/lib/public-runtime-config";
+import { lockPageScroll } from "@/lib/scroll-lock";
 
 /**
  * Draws the decorative shield on a HiDPI canvas so this post-hydration pop-up
@@ -90,6 +91,13 @@ export function PrelaunchBannerDialog({ open, onClose }: PrelaunchBannerDialogPr
   // Browser only (loaded with ssr: false, opened after hydration), so the
   // links come from the page's runtime config without a hydration mismatch.
   const { officialSocialLinks } = getPublicRuntimeConfig();
+
+  // The page behind doesn't scroll while the pop-up is on screen. Locked here,
+  // not by the loader: on a slow connection the page must not stop scrolling
+  // before there is a pop-up to close.
+  useEffect(() => {
+    if (open) return lockPageScroll();
+  }, [open]);
 
   return (
     // Not modal: a modal marks the rest of the page aria-hidden, which breaks the

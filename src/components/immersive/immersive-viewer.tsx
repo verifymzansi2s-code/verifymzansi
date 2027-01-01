@@ -8,7 +8,11 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronUp, Moon, RotateCcw, Sun, X } from "lucide-react";
 import { ContactActionTracker } from "@/components/analytics/contact-action-tracker";
 import { ImmersiveActionRail } from "@/components/immersive/immersive-action-rail";
-import { SlideHeadline, SlideSections } from "@/components/immersive/immersive-panels";
+import {
+  SlideHeadline,
+  hasContactPanel,
+  SlideSections,
+} from "@/components/immersive/immersive-panels";
 import { ImmersiveStage, type MediaChangeCause } from "@/components/immersive/immersive-stage";
 import { ImmersiveTopBar } from "@/components/immersive/immersive-top-bar";
 import {
@@ -220,7 +224,7 @@ function PostSlide({
               views={views}
               active={active && !preview}
               analytics={analytics}
-              showContacts={tabsMode === "tabs" && tab !== "contact"}
+              showContacts={!hasContactPanel(slide) || (tabsMode === "tabs" && tab !== "contact")}
             />
           </div>
         </div>

@@ -155,25 +155,29 @@ export function ImmersiveActionRail({
         />
       ) : null}
 
-      {showContacts && slide.contact.showMessageButton ? (
+      {/* Mounted even without its icon, so a form already open (and what was typed
+          in it) survives the window being widened. */}
+      {slide.contact.showMessageButton ? (
         <ContentEnquiryAction
           config={feedContactConfig(slide)}
-          renderTrigger={(open) => (
-            <button
-              type="button"
-              onClick={open}
-              className={RAIL_LINK}
-              aria-label="Send a private enquiry"
-              tabIndex={active ? 0 : -1}
-            >
-              <span className={`${CIRCLE} ${RING}`} aria-hidden="true">
-                <MessageSquare className="h-5 w-5" />
-              </span>
-              <span className="viewer-action-label" aria-hidden="true">
-                Enquire
-              </span>
-            </button>
-          )}
+          renderTrigger={(open) =>
+            showContacts ? (
+              <button
+                type="button"
+                onClick={open}
+                className={RAIL_LINK}
+                aria-label="Send a private enquiry"
+                tabIndex={active ? 0 : -1}
+              >
+                <span className={`${CIRCLE} ${RING}`} aria-hidden="true">
+                  <MessageSquare className="h-5 w-5" />
+                </span>
+                <span className="viewer-action-label" aria-hidden="true">
+                  Enquire
+                </span>
+              </button>
+            ) : null
+          }
         />
       ) : null}
 

@@ -373,6 +373,46 @@ test.describe("public pages", () => {
     );
   });
 
+  for (const signedIn of [false, true]) {
+    test(`the phone top bar fits its name and buttons (${signedIn ? "signed in" : "signed out"})`, async ({
+      page,
+      baseURL,
+    }) => {
+      test.skip((page.viewportSize()?.width ?? 1280) >= 768, "Mobile-only layout check");
+      if (signedIn) {
+        // The bar trusts the session cookie until the lookup answers, so hold the lookup.
+        await page
+          .context()
+          .addCookies([{ name: "sb-local-auth-token", value: "x", url: baseURL! }]);
+        await page.route(/\/api\/|\/auth\/v1|\/rest\/v1/, () => {});
+      }
+      await page.goto("/privacy", { waitUntil: "domcontentloaded" });
+      const bar = page.locator("header .header-phone-actions");
+      await expect(bar.getByRole("link", { name: "Bookmarks" })).toBeVisible();
+      if (signedIn) {
+        await expect(bar.getByRole("button", { name: /notifications/i })).toBeVisible();
+      }
+      for (const width of [320, 343, 344, 359, 360, 374, 375, 386, 387, 409, 410, 447, 448]) {
+        await page.setViewportSize({ width, height: 700 });
+        const fit = await page.evaluate(() => {
+          const logo = document.querySelector("header .header-phone-logo")!;
+          const parts = [...logo.querySelectorAll("*")].map((part) => part.getBoundingClientRect());
+          const buttons = document.querySelector("header .header-phone-actions")!;
+          return {
+            name: (logo as HTMLElement).innerText.replace(/\s+/g, " "),
+            gap:
+              buttons.getBoundingClientRect().left -
+              Math.max(...parts.filter((box) => box.width > 0).map((box) => box.right)),
+            overflow: document.documentElement.scrollWidth - window.innerWidth,
+          };
+        });
+        expect(fit.name, `${width} px`).toMatch(/Verify ?Mzansi/);
+        expect(fit.gap, `${width} px`).toBeGreaterThanOrEqual(0);
+        expect(fit.overflow, `${width} px`).toBeLessThanOrEqual(0);
+      }
+    });
+  }
+
   test("phone marketplace pages load cleanly and their filters clear the tab bar", async ({
     page,
   }) => {

@@ -103,7 +103,7 @@ describe("desktop profile interactions", () => {
   it("shows contact, website and directions once each as full buttons in the panel", () => {
     render(
       <SlideSections
-        slide={reachable}
+        slide={{ ...reachable, right: [{ type: "contact", id: "contact" }] }}
         sections={[
           { type: "contact", id: "contact" },
           {
@@ -125,6 +125,55 @@ describe("desktop profile interactions", () => {
     const directions = screen.getByRole("link", { name: "Get directions: open An item in maps" });
     expect(directions).toHaveTextContent("Get directions");
     expect(directions).toHaveAttribute("data-contact-action", "directions_click");
+  });
+
+  it("keeps the website in the links of a post without a contact card", () => {
+    render(
+      <SlideSections
+        slide={{ ...reachable, right: [] }}
+        sections={[
+          {
+            type: "links",
+            id: "links",
+            title: "Links",
+            links: [{ label: "Visit website", icon: "web", href: "https://example.co.za/" }],
+          },
+        ]}
+      />
+    );
+    expect(screen.getByRole("link", { name: "Visit website" })).toBeInTheDocument();
+  });
+
+  it("counts ticket taps as tickets and shows one button per address", () => {
+    const url = "https://tickets.example.co.za/";
+    render(
+      <SlideSections
+        slide={
+          {
+            ...reachable,
+            website: url,
+            mainAction: { action: "tickets", label: "Buy tickets", href: url, stores: null },
+            otherActions: [{ action: "website", label: "Visit website", href: url, stores: null }],
+          } as FeedSlide
+        }
+        sections={[{ type: "contact", id: "contact" }]}
+      />
+    );
+    expect(screen.getByRole("link", { name: "Buy tickets" })).toHaveAttribute(
+      "data-contact-action",
+      "ticket_click"
+    );
+    expect(screen.queryByRole("link", { name: "Visit website" })).toBeNull();
+  });
+
+  it("keeps an open enquiry and its text when the icon leaves the rail", () => {
+    const { rerender } = render(
+      <ImmersiveActionRail slide={reachable} views={1} active showContacts />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Send a private enquiry" }));
+    fireEvent.change(screen.getByLabelText("Your message"), { target: { value: "Is it open?" } });
+    rerender(<ImmersiveActionRail slide={reachable} views={1} active />);
+    expect(screen.getByLabelText("Your message")).toHaveValue("Is it open?");
   });
 
   it("discards an unsubmitted filter draft when reopened", () => {
