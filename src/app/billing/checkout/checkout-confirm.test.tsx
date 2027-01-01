@@ -212,36 +212,39 @@ describe("CheckoutConfirm for Individual slots", () => {
     );
   });
 
-  it("drops an earlier link to pay when the next try is refused without one", async () => {
-    const answers = [
-      {
-        error: "You already have a pending payment.",
-        code: "PENDING_PAYMENT_EXISTS",
-        pendingPayment: {
-          id: "11111111-2222-4333-8444-999999999999",
-          checkoutUrl: "https://pay.ozow.com/x",
-          statusUrl: "/billing/success",
-          canCancel: true,
-          slots: 3,
-          amountCents: 20700,
+  it.each([403, 429])(
+    "drops an earlier link to pay when refused without one (%i)",
+    async (refused) => {
+      const answers = [
+        {
+          error: "You already have a pending payment.",
+          code: "PENDING_PAYMENT_EXISTS",
+          pendingPayment: {
+            id: "11111111-2222-4333-8444-999999999999",
+            checkoutUrl: "https://pay.ozow.com/x",
+            statusUrl: "/billing/success",
+            canCancel: true,
+            slots: 3,
+            amountCents: 20700,
+          },
         },
-      },
-      { error: "You have reached your slot limit." },
-    ];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => {
-        const body = answers.shift();
-        return new Response(JSON.stringify(body), { status: body?.code ? 409 : 429 });
-      })
-    );
-    render(<CheckoutConfirm summary={slotSummary()} />);
-    fireEvent.click(screen.getByRole("checkbox", { name: /^My slot starts now/ }));
-    fireEvent.click(payButton());
-    expect(await screen.findByTestId("unpaid-order")).toBeInTheDocument();
-    fireEvent.click(payButton());
-    await waitFor(() => expect(screen.queryByTestId("unpaid-order")).not.toBeInTheDocument());
-  });
+        { error: "You have reached your slot limit." },
+      ];
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => {
+          const body = answers.shift();
+          return new Response(JSON.stringify(body), { status: body?.code ? 409 : refused });
+        })
+      );
+      render(<CheckoutConfirm summary={slotSummary()} />);
+      fireEvent.click(screen.getByRole("checkbox", { name: /^My slot starts now/ }));
+      fireEvent.click(payButton());
+      expect(await screen.findByTestId("unpaid-order")).toBeInTheDocument();
+      fireEvent.click(payButton());
+      await waitFor(() => expect(screen.queryByTestId("unpaid-order")).not.toBeInTheDocument());
+    }
+  );
 
   it("starts on the days the link chose", () => {
     render(<CheckoutConfirm summary={slotSummary({ planId: terms[2].planId })} />);
