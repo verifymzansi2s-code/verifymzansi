@@ -166,6 +166,47 @@ describe("desktop profile interactions", () => {
     expect(screen.queryByRole("link", { name: "Visit website" })).toBeNull();
   });
 
+  it.each([
+    ["one app store", null, []],
+    ["both app stores", "https://play.google.com/one", ["App Store", "Google Play"]],
+  ])("lists app links only where they add something: %s", (_, playStore, listed) => {
+    const appStore = "https://apps.apple.com/one";
+    render(
+      <SlideSections
+        slide={
+          {
+            ...reachable,
+            right: [{ type: "contact", id: "contact" }],
+            mainAction: {
+              action: "app",
+              label: "Get the app",
+              href: null,
+              stores: { appStore, playStore },
+            },
+          } as FeedSlide
+        }
+        sections={[
+          { type: "contact", id: "contact" },
+          {
+            type: "links",
+            id: "links",
+            title: "Links",
+            links: [
+              { label: "App Store", icon: "web", href: appStore },
+              ...(playStore
+                ? [{ label: "Google Play", icon: "web" as const, href: playStore }]
+                : []),
+            ],
+          },
+        ]}
+      />
+    );
+    expect(screen.getByRole("link", { name: "Get the app" })).toHaveAttribute("href", appStore);
+    const stores = screen.queryAllByRole("link", { name: /^(App Store|Google Play)$/ });
+    expect(stores.map((link) => link.textContent)).toEqual(listed);
+    for (const link of stores) expect(link).toHaveAttribute("data-contact-action", "app_click");
+  });
+
   it("keeps an open enquiry and its text when the icon leaves the rail", () => {
     const { rerender } = render(
       <ImmersiveActionRail slide={reachable} views={1} active showContacts />

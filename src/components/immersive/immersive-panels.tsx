@@ -652,14 +652,18 @@ function renderSection(
         </SectionShell>
       );
     case "links": {
-      // A link that is already a full button above is not listed a second time. App
-      // stores stay: "Get the app" opens only one of them.
+      // A link that is already a full button above is not listed a second time.
+      // With both app stores, each stays: "Get the app" opens only one of them.
+      const { ranked, destinations } = contactDestinations(slide);
+      const stores = Object.values(
+        ranked.find((item) => item.action === "app")?.stores ?? {}
+      ).filter((url): url is string => Boolean(url));
       const buttons = new Set(
         hasContactPanel(slide)
           ? [
               slide.website,
-              ...contactDestinations(slide)
-                .destinations.filter((item) => item.action !== "app")
+              ...destinations
+                .filter((item) => item.action !== "app" || stores.length < 2)
                 .map((item) => item.href),
             ]
           : []
@@ -682,6 +686,7 @@ function renderSection(
                       href={link.href}
                       target={external ? "_blank" : undefined}
                       rel={external ? "noopener noreferrer nofollow ugc" : undefined}
+                      data-contact-action={stores.includes(link.href) ? "app_click" : undefined}
                       className="flex min-h-11 items-center gap-3 rounded-xl px-2 text-sm text-[color:var(--viewer-muted)] transition-colors hover:bg-[var(--viewer-hover)] hover:text-[color:var(--viewer-foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--viewer-accent)]"
                     >
                       <Icon

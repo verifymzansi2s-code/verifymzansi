@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { readTestCopy } from "./support/test-copy";
+import { browserSessionCookies, readTestCopy } from "./support/test-copy";
 
 // Public pages of the restored website in foundation mode: the checks of the
 // stub suite's smoke.spec.ts and golden.spec.ts that need no account or data,
@@ -380,20 +380,19 @@ test.describe("public pages", () => {
     }) => {
       test.skip((page.viewportSize()?.width ?? 1280) >= 768, "Mobile-only layout check");
       if (signedIn) {
-        // The bar trusts the session cookie until the lookup answers, so hold the lookup.
+        const session = await browserSessionCookies(readTestCopy(), "verifiedMember");
         await page
           .context()
-          .addCookies([{ name: "sb-local-auth-token", value: "x", url: baseURL! }]);
-        await page.route(/\/api\/|\/auth\/v1|\/rest\/v1/, () => {});
+          .addCookies(session.cookies.map((cookie) => ({ ...cookie, url: baseURL! })));
       }
       await page.goto("/privacy", { waitUntil: "domcontentloaded" });
       const bar = page.locator("header .header-phone-actions");
       await expect(bar.getByRole("link", { name: "Bookmarks" })).toBeVisible();
-      if (signedIn) {
-        await expect(bar.getByRole("button", { name: /notifications/i })).toBeVisible();
-      }
+      const alerts = bar.getByRole("button", { name: /notifications/i });
+      if (signedIn) await expect(alerts).toBeVisible();
       for (const width of [320, 343, 344, 359, 360, 374, 375, 386, 387, 409, 410, 447, 448]) {
         await page.setViewportSize({ width, height: 700 });
+        if (signedIn) await expect(alerts, `${width} px`).toBeVisible();
         const fit = await page.evaluate(() => {
           const logo = document.querySelector("header .header-phone-logo")!;
           const parts = [...logo.querySelectorAll("*")].map((part) => part.getBoundingClientRect());
