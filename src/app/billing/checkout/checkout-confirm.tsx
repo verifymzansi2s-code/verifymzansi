@@ -384,7 +384,7 @@ export function CheckoutConfirm({
           setPendingPayment(data.pendingPayment as PendingPayment);
         } else if (res.status < 500) {
           // Refused: an earlier link to pay no longer counts.
-          setPendingPayment(null);
+          setPendingPayment((known) => known && { ...known, checkoutUrl: null });
         }
         setError(getFriendlyCheckoutError(res.status, data.error, summary.name));
         setNeedsSignIn(res.status === 401);

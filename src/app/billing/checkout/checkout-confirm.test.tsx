@@ -242,7 +242,11 @@ describe("CheckoutConfirm for Individual slots", () => {
       fireEvent.click(payButton());
       expect(await screen.findByTestId("unpaid-order")).toBeInTheDocument();
       fireEvent.click(payButton());
-      await waitFor(() => expect(screen.queryByTestId("unpaid-order")).not.toBeInTheDocument());
+      await waitFor(() =>
+        expect(screen.queryByRole("link", { name: "Continue payment" })).not.toBeInTheDocument()
+      );
+      // Still there to check or cancel.
+      expect(screen.getByRole("button", { name: "Cancel pending payment" })).toBeInTheDocument();
     }
   );
 
