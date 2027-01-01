@@ -8,6 +8,7 @@ import { SaFlagStripe } from "@/components/brand/sa-flag-stripe";
 import { OfficialSocialLinks } from "@/components/shared/official-social-links";
 import { Button } from "@/components/ui/button";
 import { getPublicRuntimeConfig } from "@/lib/public-runtime-config";
+import { lockPageScroll } from "@/lib/scroll-lock";
 
 /**
  * Draws the decorative shield on a HiDPI canvas so this post-hydration pop-up
@@ -91,6 +92,13 @@ export function PrelaunchBannerDialog({ open, onClose }: PrelaunchBannerDialogPr
   // links come from the page's runtime config without a hydration mismatch.
   const { officialSocialLinks } = getPublicRuntimeConfig();
 
+  // The page behind doesn't scroll while the pop-up is on screen. Locked here,
+  // not by the loader: on a slow connection the page must not stop scrolling
+  // before there is a pop-up to close.
+  useEffect(() => {
+    if (open) return lockPageScroll();
+  }, [open]);
+
   return (
     // Not modal: a modal marks the rest of the page aria-hidden, which breaks the
     // hydration of streamed sections that arrive while it is open. The overlay
@@ -129,8 +137,8 @@ export function PrelaunchBannerDialog({ open, onClose }: PrelaunchBannerDialogPr
               We&apos;re launching <span className="gold-shine text-brand-gold-300">soon.</span>
             </DialogPrimitive.Title>
             <DialogPrimitive.Description className="mt-3 max-w-sm text-base leading-7 text-white/80">
-              We&apos;re launching across KwaZulu-Natal first. Look around our example pages — and
-              if you run a local business, you can already sign up.
+              Look around our example pages — and if you run a local business, you can already sign
+              up.
             </DialogPrimitive.Description>
 
             <DialogPrimitive.Close asChild>

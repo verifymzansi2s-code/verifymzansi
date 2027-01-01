@@ -97,3 +97,13 @@ steps", elsewhere at the top of the footer. The owner saw the card on Home, on
 Contact and in the phone menu and approved the design on 23 December 2026. The
 new pictures are the CI run's own output from the pinned Playwright image on
 that pull request's commit `dfc3e0df4`.
+
+## Refresh of 1 January 2027 (pull request #21)
+
+26 pictures were replaced. At 1280 px only the footer year changes (2026 to
+2027). At 800 px the year and the Bookmarks icon on the top bar change. At
+375 px the Bookmarks icon joins the top bar and the footer shows every link,
+the official accounts and the partners without "More links" (ledger group
+1084). The owner saw the before and after pictures and approved the change on
+1 January 2027. The new pictures come from the "Update Visual Baselines"
+workflow on that pull request's commit `6e76f3592`.

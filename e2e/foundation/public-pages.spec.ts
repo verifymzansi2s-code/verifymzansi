@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { readTestCopy } from "./support/test-copy";
+import { browserSessionCookies, readTestCopy } from "./support/test-copy";
 
 // Public pages of the restored website in foundation mode: the checks of the
 // stub suite's smoke.spec.ts and golden.spec.ts that need no account or data,
@@ -353,8 +353,7 @@ test.describe("public pages", () => {
     );
 
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    // On a phone the footer directory stays closed until "More links" is opened.
-    await page.locator("footer").getByText("More links", { exact: true }).click();
+    // The footer shows every link on a phone too; nothing has to be opened first.
     const footerLink = page.locator("footer").getByRole("link", { name: "Privacy Policy" });
     await footerLink.scrollIntoViewIfNeeded();
     await expect(footerLink).toBeVisible();
@@ -373,6 +372,47 @@ test.describe("public pages", () => {
       "page"
     );
   });
+
+  for (const signedIn of [false, true]) {
+    test(`the phone top bar fits its name and buttons (${signedIn ? "signed in" : "signed out"})`, async ({
+      page,
+      baseURL,
+    }) => {
+      test.skip((page.viewportSize()?.width ?? 1280) >= 768, "Mobile-only layout check");
+      if (signedIn) {
+        const session = await browserSessionCookies(readTestCopy(), "verifiedMember");
+        await page
+          .context()
+          .addCookies(session.cookies.map((cookie) => ({ ...cookie, url: baseURL! })));
+      }
+      await page.goto("/privacy", { waitUntil: "domcontentloaded" });
+      const bar = page.locator("header .header-phone-actions");
+      await expect(bar.getByRole("link", { name: "Bookmarks" })).toBeVisible();
+      const alerts = bar.getByRole("button", { name: /notifications/i });
+      if (signedIn) await expect(alerts).toBeVisible();
+      for (const width of [
+        320, 343, 344, 359, 360, 374, 375, 396, 397, 409, 410, 419, 420, 447, 448,
+      ]) {
+        await page.setViewportSize({ width, height: 700 });
+        if (signedIn) await expect(alerts, `${width} px`).toBeVisible();
+        const fit = await page.evaluate(() => {
+          const logo = document.querySelector("header .header-phone-logo")!;
+          const parts = [...logo.querySelectorAll("*")].map((part) => part.getBoundingClientRect());
+          const buttons = document.querySelector("header .header-phone-actions")!;
+          return {
+            name: (logo as HTMLElement).innerText.replace(/\s+/g, " "),
+            gap:
+              buttons.getBoundingClientRect().left -
+              Math.max(...parts.filter((box) => box.width > 0).map((box) => box.right)),
+            overflow: document.documentElement.scrollWidth - window.innerWidth,
+          };
+        });
+        expect(fit.name, `${width} px`).toMatch(/Verify ?Mzansi/);
+        expect(fit.gap, `${width} px`).toBeGreaterThanOrEqual(0);
+        expect(fit.overflow, `${width} px`).toBeLessThanOrEqual(0);
+      }
+    });
+  }
 
   test("phone marketplace pages load cleanly and their filters clear the tab bar", async ({
     page,

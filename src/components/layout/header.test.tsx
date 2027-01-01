@@ -63,6 +63,20 @@ describe("Header while the session loads", () => {
     expect(screen.queryByTestId("account-person-icon")).toBeNull();
   });
 
+  it.each([false, true])("keeps Bookmarks on both top bars (signed in: %s)", (signedIn) => {
+    mocks.auth = auth(
+      signedIn ? { isAuthenticated: true, user: { id: "m1", displayName: "Nomsa Dube" } } : {}
+    );
+    const { container } = renderHeader(signedIn);
+    const icons = [...container.querySelectorAll('a[href="/bookmarks"][aria-label="Bookmarks"]')];
+    expect(icons).toHaveLength(2);
+    expect(icons.filter((icon) => icon.closest(".header-phone-actions"))).toHaveLength(1);
+    // The name stays beside the shield on every width; only its size changes.
+    const logo = container.querySelector(".header-phone-logo")!;
+    expect(logo).toHaveTextContent("Verify Mzansi");
+    expect(logo.outerHTML).not.toMatch(/:hidden|\bhidden\s/);
+  });
+
   it("leaves the signed-out header as it was, also while loading", () => {
     mocks.auth = auth({ isLoading: true });
     renderHeader(false);

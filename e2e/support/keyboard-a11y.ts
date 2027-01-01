@@ -115,12 +115,24 @@ export function registerKeyboardA11yChecks() {
           page,
           page.getByRole("button", { name: "Report this post" })
         );
-        await expectFocusReturnsAfterEscape(
-          page,
-          page.getByRole("group", { name: "Post actions" }).getByRole("button", {
-            name: "Send a private enquiry",
-          })
-        );
+      });
+
+      test("a narrower window keeps one way to send an enquiry on each tab", async ({ page }) => {
+        await page.setViewportSize({ width: 1100, height: 768 });
+        await page.goto("/dev/immersive");
+        await withoutBackdropBlur(page);
+        const icon = page
+          .getByRole("group", { name: "Post actions" })
+          .getByRole("button", { name: "Send a private enquiry" });
+        const button = page.getByRole("button", { name: "Send an enquiry", exact: true });
+        await expect(icon).toBeVisible();
+        await expect(button).toHaveCount(0);
+        await expectFocusReturnsAfterEscape(page, icon);
+        await page.getByRole("tab", { name: "Overview" }).focus();
+        await page.keyboard.press("ArrowRight");
+        await expect(button).toBeVisible();
+        await expect(icon).toHaveCount(0);
+        await expectFocusReturnsAfterEscape(page, button);
       });
     });
 

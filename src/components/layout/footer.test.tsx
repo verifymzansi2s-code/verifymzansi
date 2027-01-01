@@ -73,14 +73,16 @@ describe("Footer", () => {
     expect(screen.getByRole("link", { name: "Pricing" })).toBeInTheDocument();
   });
 
-  it("keeps support links outside the phone directory", () => {
-    render(<Footer />);
-    const directory = screen.getByText("More links").closest("details")!;
-    expect(directory.open).toBe(false);
-    expect(directory).toHaveAttribute("class", expect.stringContaining("md:hidden"));
-    expect(document.getElementById("footer-directory")).not.toContainElement(
-      screen.getByText("Contact")
-    );
+  it("always shows every link, the official accounts and the partners, with nothing to open", () => {
+    const { container } = render(<Footer />);
+    expect(screen.queryByText("More links")).toBeNull();
+    expect(container.querySelector("details, [hidden]")).toBeNull();
+    const directory = document.getElementById("footer-directory")!;
+    expect(directory.className).not.toMatch(/\bhidden\b/);
+    for (const name of ["Search website", "Pricing", "Scam alerts", "Privacy Policy"]) {
+      expect(directory).toContainElement(screen.getByRole("link", { name }));
+    }
+    expect(directory).toContainElement(screen.getByRole("link", { name: /on Facebook/ }));
   });
 
   it("exposes public trust and safety routes", () => {

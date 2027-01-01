@@ -63,7 +63,9 @@ describe("desktop viewer gate", () => {
     resize(false);
     expect(screen.getByText("Classic profile")).toBeVisible();
     expect(mocks.track).toHaveBeenCalledTimes(1);
+    expect(document.documentElement.style.overflow).toBe("");
     resize(true);
+    expect(document.documentElement.style.overflow).toBe("hidden");
     expect(screen.getByText("Desktop viewer")).toBeVisible();
     expect(screen.getByText("Classic profile")).not.toBeVisible();
   });

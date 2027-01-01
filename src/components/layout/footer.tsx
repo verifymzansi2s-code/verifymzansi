@@ -149,15 +149,7 @@ export function Footer({ showPostBand = true }: FooterProps = {}) {
             </Link>
           ))}
         </nav>
-        <details className="peer md:hidden">
-          <summary
-            aria-controls="footer-directory"
-            className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-white"
-          >
-            More links
-          </summary>
-        </details>
-        <div id="footer-directory" className="hidden peer-open:block md:block">
+        <div id="footer-directory" className="pt-6 md:pt-0">
           <div className="grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-4 lg:grid-cols-5">
             {footerSections.map((section) => (
               <div key={section.title} className="space-y-3">
