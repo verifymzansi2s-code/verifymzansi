@@ -863,6 +863,17 @@ await runTwoAdminUpdateCheck(
         "23514",
         /cannot be changed/
       );
+      // Nor does the release of a block whose ban was lifted, at its exact moment.
+      fails(
+        `begin; set local session_replication_role=replica;
+        update private.posting_route_identities set corrected_at=null where owner_id='${person.id}';
+        update private.posting_route_blocks set lifted_at=clock_timestamp() where id='${wrong}';
+        set local session_replication_role=origin;
+        update private.posting_route_identities i set corrected_at=b.released_at from private.posting_route_blocks b
+          where i.owner_id='${person.id}' and b.id='${wrong}'; commit;`,
+        "23514",
+        /cannot be changed/
+      );
       // The right holder is free, also after another ban of the first account.
       const holder = ready("right-person");
       holder.permission = q(approvalSql(holder));

@@ -133,7 +133,7 @@ begin
       ('internal.propose_posting_route_block_release(uuid,text)',null::text,'2671df9edae9034cd464543576afa27a',false,'','v'),
       ('internal.review_posting_route_block_release(uuid,timestamp with time zone,boolean)',null::text,'6f613a6ea35d949e49c6fffe5a0723ae',false,'','v'),
       ('internal.posting_route_permission_guard()',null::text,'e938fc7203fa361d289505b977a2f03e',false,'','v'),
-      ('internal.posting_route_identity_guard()',null::text,'45eb02c9448a42ab6be40bec572b7e9c',false,'','v'),
+      ('internal.posting_route_identity_guard()',null::text,'180515d705c16eaeef80365c00b4f466',false,'','v'),
       ('internal.posting_route_fact_guard()',null::text,'1a2f4306723bf8ef19216525a014f909',false,'','v'),
       ('internal.posting_route_phone_guard()',null::text,'e8e9814e10fb3c12deea6beaf35f5682',false,'','v'),
       ('internal.posting_route_id_refused()',null::text,'f663fb83290f458d4d5361cf9ff8f6a2',false,'','v'),
@@ -646,7 +646,8 @@ begin
     if old.corrected_at is null and new.corrected_at is not null and (to_jsonb(new)-'corrected_at')=(to_jsonb(old)-'corrected_at')
       and exists(select 1 from private.posting_route_permissions r where r.id=new.permission_id and r.ended_at is not null)
       and exists(select 1 from private.posting_route_blocks b where b.owner_id=new.owner_id and b.kind='identity'
-        and b.value=new.identity_hmac and b.released_at=new.corrected_at and b.released_at>=new.recorded_at) then return new; end if;
+        and b.value=new.identity_hmac and b.released_at=new.corrected_at and b.released_at>=new.recorded_at
+        and b.lifted_at is null) then return new; end if;
     raise exception 'a confirmed identity cannot be changed' using errcode='23514'; end if;
   if new.corrected_at is not null or not exists(select 1 from private.posting_route_permissions r where r.id=new.permission_id and r.owner_id=new.owner_id
       and r.route='shop_visit' and r.ended_at is null) then

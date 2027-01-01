@@ -12,7 +12,8 @@ begin
     if old.corrected_at is null and new.corrected_at is not null and (to_jsonb(new)-'corrected_at')=(to_jsonb(old)-'corrected_at')
       and exists(select 1 from private.posting_route_permissions r where r.id=new.permission_id and r.ended_at is not null)
       and exists(select 1 from private.posting_route_blocks b where b.owner_id=new.owner_id and b.kind='identity'
-        and b.value=new.identity_hmac and b.released_at=new.corrected_at and b.released_at>=new.recorded_at) then return new; end if;
+        and b.value=new.identity_hmac and b.released_at=new.corrected_at and b.released_at>=new.recorded_at
+        and b.lifted_at is null) then return new; end if;
     raise exception 'a confirmed identity cannot be changed' using errcode='23514'; end if;
   if new.corrected_at is not null or not exists(select 1 from private.posting_route_permissions r where r.id=new.permission_id and r.owner_id=new.owner_id
       and r.route='shop_visit' and r.ended_at is null) then
