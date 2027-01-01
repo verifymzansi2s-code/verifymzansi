@@ -351,14 +351,9 @@ function HeaderInner({
               size="md"
               variant="transparent"
               priority
-              // On the narrowest phones (under 350px, or 387px signed in with alerts too) the
-              // buttons need the room: the shield stays, the wordmark steps aside.
-              className={cn(
-                "header-phone-logo",
-                isAuthenticated
-                  ? "max-[386px]:[&>span:last-child]:hidden"
-                  : "max-[349px]:[&>span:last-child]:hidden"
-              )}
+              // The name always shows beside the shield. Where the buttons need the room
+              // (narrow phones, more so signed in) the whole logo gets smaller instead.
+              className={cn("header-phone-logo", isAuthenticated && "header-phone-logo-member")}
               imageClassName="transition-transform duration-200 group-hover:scale-105"
               wordClassName="xl:text-[1.3rem]"
             />
@@ -486,7 +481,8 @@ function HeaderInner({
 
         {/* Mobile actions stay visible when the menu is closed. */}
         {/* Theme, search, bookmarks, alerts and the menu always share the bar. Under 410 px
-            (448 px signed in) the buttons step down to 40 px, closer together, so all fit. */}
+            (448 px signed in) the buttons step down to 40 px, closer together, so all fit;
+            they and the logo shrink further on the narrowest phones (globals.css). */}
         <div
           className={cn(
             "header-phone-actions flex shrink-0 items-center gap-1 justify-self-end xl:hidden",

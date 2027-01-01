@@ -636,10 +636,13 @@ function renderSection(
         </SectionShell>
       );
     case "links": {
-      // A link that is already a full button above is not listed a second time.
+      // A link that is already a full button above is not listed a second time. App
+      // stores stay: "Get the app" opens only one of them.
       const buttons = new Set([
         slide.website,
-        ...contactDestinations(slide).destinations.map((item) => item.href),
+        ...contactDestinations(slide)
+          .destinations.filter((item) => item.action !== "app")
+          .map((item) => item.href),
       ]);
       const socials = section.links.filter((link) => link.icon === "social");
       const others = section.links.filter(

@@ -71,6 +71,10 @@ describe("Header while the session loads", () => {
     const icons = [...container.querySelectorAll('a[href="/bookmarks"][aria-label="Bookmarks"]')];
     expect(icons).toHaveLength(2);
     expect(icons.filter((icon) => icon.closest(".header-phone-actions"))).toHaveLength(1);
+    // The name stays beside the shield on every width; only its size changes.
+    const logo = container.querySelector(".header-phone-logo")!;
+    expect(logo).toHaveTextContent("Verify Mzansi");
+    expect(logo.outerHTML).not.toMatch(/hidden/);
   });
 
   it("leaves the signed-out header as it was, also while loading", () => {

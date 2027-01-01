@@ -1182,3 +1182,36 @@
     zoom: 0.88;
   }
 }
+/* Narrower still, the logo keeps its name and gets smaller step by step. */
+@media (max-width: 386px) {
+  .header-phone-actions-member {
+    zoom: 0.84;
+  }
+  .header-phone-logo-member {
+    zoom: 0.86;
+  }
+}
+@media (max-width: 374px) {
+  .header-phone-logo-member {
+    zoom: 0.77;
+  }
+}
+@media (max-width: 359px) {
+  .header-phone-actions {
+    zoom: 0.84;
+  }
+  .header-phone-logo {
+    zoom: 0.77;
+  }
+  .header-phone-logo-member {
+    zoom: 0.68;
+  }
+}
+@media (max-width: 343px) {
+  .header-phone-actions-member {
+    zoom: 0.78;
+  }
+  .header-phone-logo-member {
+    zoom: 0.62;
+  }
+}
