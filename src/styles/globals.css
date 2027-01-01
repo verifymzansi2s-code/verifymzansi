@@ -1164,13 +1164,63 @@
   }
 }
 
-/* Phones under 410px: theme, search, alerts and the menu share the header bar
-   with the logo, so the buttons step down to about 40px and the logo shrinks a little. */
+/* Phones: theme, search, bookmarks and the menu share the header bar with the
+   logo, and alerts too when signed in. Under 410px (448px signed in) the buttons
+   step down to about 40px, closer together, and the logo shrinks a little.
+   Some phones draw the name about 4% wider, so each step leaves room for that. */
+@media (max-width: 447px) {
+  .header-phone-actions-member {
+    gap: 1px;
+    zoom: 0.91;
+  }
+}
+@media (max-width: 419px) {
+  .header-phone-logo-member {
+    zoom: 0.88;
+  }
+}
 @media (max-width: 409px) {
   .header-phone-actions {
+    gap: 1px;
     zoom: 0.91;
   }
   .header-phone-logo {
     zoom: 0.88;
+  }
+}
+/* Narrower still, the logo keeps its name and gets smaller step by step. */
+@media (max-width: 396px) {
+  .header-phone-actions-member {
+    zoom: 0.84;
+  }
+  .header-phone-logo-member {
+    zoom: 0.86;
+  }
+}
+@media (max-width: 374px) {
+  .header-phone-logo-member {
+    zoom: 0.77;
+  }
+}
+@media (max-width: 359px) {
+  .header-phone-actions {
+    zoom: 0.84;
+  }
+  .header-phone-logo {
+    zoom: 0.77;
+  }
+  .header-phone-logo-member {
+    zoom: 0.68;
+  }
+}
+@media (max-width: 343px) {
+  .header-phone-logo {
+    zoom: 0.72;
+  }
+  .header-phone-actions-member {
+    zoom: 0.78;
+  }
+  .header-phone-logo-member {
+    zoom: 0.62;
   }
 }

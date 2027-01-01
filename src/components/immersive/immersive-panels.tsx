@@ -219,6 +219,43 @@ function OwnerAvatar({ slide, size = 44 }: { slide: FeedSlide; size?: number }) 
   );
 }
 
+/** Whether the post's details carry the contact card with its full buttons. */
+export function hasContactPanel(slide: FeedSlide) {
+  return slide.right.some((section) => section.type === "contact");
+}
+
+/** The post's link buttons (website, booking, tickets...), the main one first, each address once. */
+function contactDestinations(slide: FeedSlide) {
+  const ranked = slide.mainAction ? [slide.mainAction, ...(slide.otherActions ?? [])] : [];
+  const destinations = ranked.flatMap((item) => {
+    const href = item.href ?? item.stores?.appStore ?? item.stores?.playStore;
+    return href ? [{ action: item.action, label: item.label, href }] : [];
+  });
+  const cta = slide.contact.cta;
+  if (cta && !destinations.some((item) => item.href === cta.href)) {
+    destinations.push({
+      action: cta.icon === "tickets" ? "tickets" : "booking",
+      href: cta.href,
+      label: cta.label,
+    });
+  }
+  return {
+    ranked,
+    destinations: destinations.filter(
+      (item, index) => destinations.findIndex((other) => other.href === item.href) === index
+    ),
+  };
+}
+
+/** Where the counted click is not simply named after the action. */
+const LINK_CLICKS: Partial<Record<MainAction, string>> = {
+  follow: "social_click",
+  tickets: "ticket_click",
+};
+
+const OUTLINE_LINK =
+  "flex min-h-12 items-center justify-center gap-2 rounded-full border border-input px-4 text-sm font-semibold hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
 function ContactBlock({ slide }: { slide: FeedSlide }) {
   const name = slide.owner.href ? (
     <Link
@@ -232,16 +269,12 @@ function ContactBlock({ slide }: { slide: FeedSlide }) {
       {slide.owner.name}
     </p>
   );
-  const ranked = slide.mainAction ? [slide.mainAction, ...(slide.otherActions ?? [])] : [];
+  const { ranked, destinations } = contactDestinations(slide);
   const links: Partial<Record<MainAction, ReactNode>> = {};
-  const destinations = ranked.flatMap((item) => {
-    const href = item.href ?? item.stores?.appStore ?? item.stores?.playStore;
-    return href ? [{ action: item.action, label: item.label, href }] : [];
-  });
-  if (slide.contact.cta && !destinations.some((item) => item.href === slide.contact.cta?.href)) {
-    const { icon, href, label } = slide.contact.cta;
-    destinations.push({ action: icon === "tickets" ? "tickets" : "booking", href, label });
-  }
+  const website =
+    slide.website && !destinations.some((item) => item.href === slide.website)
+      ? slide.website
+      : null;
   for (const { action, label, href } of destinations) {
     const Icon = action === "tickets" ? Ticket : action === "booking" ? CalendarCheck : Globe;
     const primary = ranked[0]?.action === action || !ranked.length;
@@ -250,7 +283,7 @@ function ContactBlock({ slide }: { slide: FeedSlide }) {
         href={href}
         target="_blank"
         rel="noopener noreferrer nofollow ugc"
-        data-contact-action={action === "follow" ? "social_click" : action + "_click"}
+        data-contact-action={LINK_CLICKS[action] ?? `${action}_click`}
         className={
           "flex min-h-12 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold " +
           (primary
@@ -293,11 +326,11 @@ function ContactBlock({ slide }: { slide: FeedSlide }) {
         </div>
       </div>
 
-      <div className="space-y-1 rounded-2xl bg-card p-3 text-card-foreground">
+      <div className="space-y-2 rounded-2xl bg-card p-3 text-card-foreground">
         <ContentContactActions
           ranked={ranked.map((item) => item.action)}
           links={links}
-          hasOtherContact={destinations.length > 0}
+          hasOtherContact={destinations.length > 0 || Boolean(website || slide.mapUrl)}
           phone={slide.contact.phone}
           whatsapp={slide.contact.whatsapp}
           showPhoneButton={slide.contact.showPhoneButton}
@@ -308,6 +341,31 @@ function ContactBlock({ slide }: { slide: FeedSlide }) {
           showShare={false}
           showReport={false}
         />
+        {website ? (
+          <a
+            href={website}
+            target="_blank"
+            rel="noopener noreferrer nofollow ugc"
+            data-contact-action="website_click"
+            className={OUTLINE_LINK}
+          >
+            <Globe className="size-4" aria-hidden />
+            Visit website
+          </a>
+        ) : null}
+        {slide.mapUrl ? (
+          <a
+            href={slide.mapUrl}
+            target="_blank"
+            rel="noopener noreferrer nofollow ugc"
+            data-contact-action="directions_click"
+            aria-label={`Get directions: open ${slide.title} in maps`}
+            className={OUTLINE_LINK}
+          >
+            <MapPin className="size-4" aria-hidden />
+            Get directions
+          </a>
+        ) : null}
       </div>
     </div>
   );
@@ -594,8 +652,27 @@ function renderSection(
         </SectionShell>
       );
     case "links": {
+      // A link that is already a full button above is not listed a second time.
+      // With both app stores, each stays: "Get the app" opens only one of them.
+      const { ranked, destinations } = contactDestinations(slide);
+      const stores = Object.values(
+        ranked.find((item) => item.action === "app")?.stores ?? {}
+      ).filter((url): url is string => Boolean(url));
+      const buttons = new Set(
+        hasContactPanel(slide)
+          ? [
+              slide.website,
+              ...destinations
+                .filter((item) => item.action !== "app" || stores.length < 2)
+                .map((item) => item.href),
+            ]
+          : []
+      );
       const socials = section.links.filter((link) => link.icon === "social");
-      const others = section.links.filter((link) => link.icon !== "social");
+      const others = section.links.filter(
+        (link) => link.icon !== "social" && !buttons.has(link.href)
+      );
+      if (socials.length === 0 && others.length === 0) return null;
       return (
         <SectionShell key={section.id} title={section.title}>
           {others.length > 0 ? (
@@ -609,6 +686,7 @@ function renderSection(
                       href={link.href}
                       target={external ? "_blank" : undefined}
                       rel={external ? "noopener noreferrer nofollow ugc" : undefined}
+                      data-contact-action={stores.includes(link.href) ? "app_click" : undefined}
                       className="flex min-h-11 items-center gap-3 rounded-xl px-2 text-sm text-[color:var(--viewer-muted)] transition-colors hover:bg-[var(--viewer-hover)] hover:text-[color:var(--viewer-foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--viewer-accent)]"
                     >
                       <Icon
@@ -632,6 +710,7 @@ function renderSection(
                       href={link.href}
                       target="_blank"
                       rel="noopener noreferrer nofollow ugc"
+                      data-contact-action="social_click"
                       aria-label={link.label}
                       title={link.label}
                       className="flex h-11 w-11 items-center justify-center rounded-full border border-[color:var(--viewer-border)] text-[color:var(--viewer-muted)] transition-colors hover:bg-[var(--viewer-hover)] hover:text-[color:var(--viewer-foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--viewer-accent)]"
@@ -667,6 +746,7 @@ function renderSection(
           {section.buyUrl ? (
             <a
               href={section.buyUrl}
+              data-contact-action="ticket_click"
               target="_blank"
               rel="noopener noreferrer nofollow ugc"
               className="flex h-11 items-center justify-center gap-2 rounded-full bg-brand-gold-300 px-5 text-sm font-semibold text-brand-gold-950 transition-colors hover:bg-brand-gold-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"

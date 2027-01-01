@@ -312,7 +312,7 @@ test("the video's progress line is easy to grab and states the time and length",
   await expect(seek).not.toHaveAttribute("max", "0");
 });
 
-test("message rail opens a private enquiry and action labels stay plain", async ({ page }) => {
+test("the contact panel opens a private enquiry and rail labels stay plain", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto("/dev/immersive");
   // The page is first drawn with one tabbed panel and switches to two side
@@ -320,11 +320,10 @@ test("message rail opens a private enquiry and action labels stay plain", async 
   // leaves the pointer where the button used to be.
   await expect(active(page).getByRole("complementary", { name: "Post overview" })).toBeVisible();
   const actions = page.getByRole("group", { name: "Post actions" });
-  const message = actions.getByRole("button", { name: "Send a private enquiry" });
-  await message.hover();
-  await expect(message.locator(".viewer-action-label")).toHaveCSS("opacity", "1");
-  await expect(message).not.toHaveAttribute("title");
-  await message.click();
+  // Contact is offered once, as full buttons in the panel on the right.
+  const contact = active(page).getByRole("complementary", { name: "Contact and details" });
+  await expect(actions.getByRole("button", { name: "Send a private enquiry" })).toHaveCount(0);
+  await contact.getByRole("button", { name: "Send an enquiry", exact: true }).click();
   await expect(page.getByRole("dialog")).toContainText(
     "This message is private and is never shown publicly"
   );
@@ -356,10 +355,11 @@ test("message rail opens a private enquiry and action labels stay plain", async 
   expect(await misplacedLabels()).toEqual([]);
   await expect(share).not.toHaveAttribute("title");
   await page.getByRole("button", { name: "Next profile", exact: true }).click();
-  const directions = actions.getByRole("link", { name: /in maps/ });
+  const directions = contact.getByRole("link", { name: /in maps/ });
   await expect(directions).toHaveAttribute("href", slides[1].mapUrl!);
+  await expect(actions.getByRole("link", { name: /in maps/ })).toHaveCount(0);
   await expect(actions.getByRole("button", { name: /comment/i })).toHaveCount(0);
-  await directions.hover();
+  await actions.getByRole("button", { name: "Report this post" }).hover();
   expect(await misplacedLabels()).toEqual([]);
   await page.screenshot({ path: "output/desktop-profiles/private-message-rail.png" });
 });

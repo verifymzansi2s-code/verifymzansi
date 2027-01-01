@@ -69,6 +69,7 @@ export function PrelaunchBanner() {
   const signedIn = useSignedInShell(useAuth());
   const blocked =
     signedIn || BANNER_BLOCKED_PATH_PREFIXES.some((prefix) => pathname?.startsWith(prefix));
+  const visible = open && !checking && !blocked;
 
   useEffect(() => {
     const onCheck = (event: Event) =>
@@ -86,24 +87,11 @@ export function PrelaunchBanner() {
     return () => window.clearTimeout(timer);
   }, [blocked]);
 
-  // The page behind doesn't scroll while the pop-up is open. The lock is on
-  // <html>: on <body> it turned the body into a scroll container, and the
-  // sticky header then left the screen on a scrolled page (globals.css).
-  useEffect(() => {
-    if (!open || checking) return;
-    const root = document.documentElement;
-    const previous = root.style.overflow;
-    root.style.overflow = "hidden";
-    return () => {
-      root.style.overflow = previous;
-    };
-  }, [open, checking]);
-
-  if (blocked || !open || checking) return null;
+  if (!visible) return null;
 
   return (
     <PrelaunchBannerDialog
-      open={open && !checking}
+      open
       onClose={() => {
         rememberClosed();
         setOpen(false);

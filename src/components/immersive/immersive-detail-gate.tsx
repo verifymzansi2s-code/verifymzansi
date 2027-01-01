@@ -17,6 +17,7 @@ import dynamic from "next/dynamic";
 import { PostDetailLoading } from "@/components/immersive/post-detail-loading";
 import { IMMERSIVE_MIN_WIDTH_QUERY } from "@/lib/feed/session";
 import type { FeedSlide } from "@/lib/feed/types";
+import { lockPageScroll } from "@/lib/scroll-lock";
 
 interface PreviewMedia {
   image: string | null;
@@ -159,14 +160,12 @@ export function ImmersiveDetailGate({
   useEffect(() => {
     if (mode !== "immersive") return;
     const shell = pageShell();
-    const root = document.documentElement;
-    const previousOverflow = root.style.overflow;
     // The page underneath is out of reach while the viewer is open.
     shell?.setAttribute("inert", "");
-    root.style.overflow = "hidden";
+    const releaseScroll = lockPageScroll();
     return () => {
       shell?.removeAttribute("inert");
-      root.style.overflow = previousOverflow;
+      releaseScroll();
     };
   }, [mode]);
 
