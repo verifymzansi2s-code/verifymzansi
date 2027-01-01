@@ -9,7 +9,7 @@ CREATE OR REPLACE FUNCTION internal.posting_route_blocked(p_kind text, p_value t
 AS $function$
   -- A running block on one confirmed value. Flags never block.
   select exists(select 1 from private.posting_route_blocks b
-    where b.kind=p_kind and b.value=p_value and b.kind<>'address'
+    where b.kind=p_kind and b.value=p_value and b.kind not in ('address','email_domain')
       and b.lifted_at is null and b.released_at is null and b.retain_until>clock_timestamp());
 $function$;
 alter function internal.posting_route_blocked(text,text) owner to postgres;

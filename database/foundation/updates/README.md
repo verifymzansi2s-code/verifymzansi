@@ -102,7 +102,7 @@ preflight then reports the database ahead, and a forward fix is preferred.
 `20261231203000_posting_route_blocks.sql` is not applied yet. It holds the rules
 that must stand before an approval on a posting route can be given. Both routes
 stay off, so nobody's ID check, posts, payments or partner amounts change. Four
-new private tables, sixteen new internal functions without any grant, seven
+new private tables, eighteen new internal functions without any grant, eight
 triggers and nine replaced bodies; no command, argument, result field or grant
 changes.
 
@@ -112,17 +112,21 @@ changes.
   independent of the account (`private.posting_route_staff_answers`). Neither
   may share a person, a phone number or an email address with the account or
   with the other, nor be the account's partner. The owner needs an authenticator
-  app, a company a company email address. An ended approval stays ended.
+  app, a company a company email address. The phone number is the one the owner
+  proves now and the company mailbox the one it signs in with. An approval is
+  not changed afterwards: only paused, stopped, ended or shortened.
 - `private.posting_route_identities`: the person confirmed for a shop approval,
-  as a one-way fingerprint and a name. It is not an accepted ID review. The same
-  person is never accepted twice, by an ID review and an approval, whichever
-  comes first; both take the lock the ID acceptances already took.
+  as a one-way fingerprint and a name. It is not an accepted ID review. A shop
+  gets no posting key before its person is confirmed. The same person is never
+  accepted twice, by an ID review and an approval, whichever comes first; both
+  take the lock the ID acceptances already took.
 - `private.posting_route_blocks`: when an account that has or had an approval is
   banned, the details that were checked for it are blocked for 5 years. An
-  address is a flag for staff and blocks nobody; a public mail provider is never
-  blocked; a phone number another person proves now stays free. Lifting the ban
-  lifts its blocks, not those of another ban. Two staff members can release one
-  block. `private.banned_identities` is not written.
+  address and an email domain are flags for staff and block nobody; a phone
+  number another person proves now stays free. Lifting the ban lifts its blocks,
+  not those of another ban, and needs a staff member who could release them. Two
+  staff members can release one block; releasing a phone number ends the blocked
+  account's own proof of it. `private.banned_identities` is not written.
 - `private.posting_route_id_holds`: a refused or returned ID check holds an
   approval until staff clear it, without its reason.
 - `internal.posting_permission_key(uuid,uuid)` gives no key while an approval is
@@ -131,8 +135,9 @@ changes.
   name (`PT409`, `legal_name_locked`).
 - `internal.enter_partner_code(text)` and
   `internal.payment_delivery_commission(uuid)`: for an account that has or had
-  an approval, a shared phone number or email address counts as the same person,
-  and there is no commission without an accepted ID review.
+  an approval, a partner who shares its phone number or email address, or is
+  linked to the staff of that approval, counts as the same person, and there is
+  no commission without an accepted ID review.
 
 **Order:** after `20261231141500_posting_route_slots.sql`; apply first, then
 merge. The website in use works with it unchanged. Read-only preflight:

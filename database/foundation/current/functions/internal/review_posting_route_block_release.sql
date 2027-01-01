@@ -6,9 +6,12 @@ CREATE OR REPLACE FUNCTION internal.review_posting_route_block_release(p_block u
  LANGUAGE plpgsql
  SET search_path TO 'pg_catalog'
 AS $function$
-declare actor uuid:=internal.staff_actor('account:restore'); b private.posting_route_blocks; now_at timestamptz;
+declare actor uuid:=internal.staff_actor('account:restore'); subject uuid; b private.posting_route_blocks; now_at timestamptz;
 begin
   if p_approve is null then raise exception 'decision required' using errcode='22023'; end if;
+  -- The account first, as the lifting of a ban does.
+  select x.owner_id into subject from private.posting_route_blocks x where x.id=p_block;
+  if subject is not null then perform internal.lock_evidence_subject(subject); end if;
   select x.* into b from private.posting_route_blocks x where x.id=p_block for update;
   actor:=internal.staff_actor('account:restore'); now_at:=clock_timestamp();
   if b.id is null or b.lifted_at is not null or b.released_at is not null or b.retain_until<=now_at
@@ -21,11 +24,25 @@ begin
     return jsonb_build_object('block_id',b.id,'status','rejected');
   end if;
   -- Two different people, and the first one may still do this.
-  if b.release_proposed_by is null or internal.same_identity(actor,b.release_proposed_by) then
+  if b.release_proposed_by is null or internal.posting_route_related(actor,b.release_proposed_by) then
     raise exception 'another staff member must do this' using errcode='42501',detail='posting_route_staff_not_allowed'; end if;
   perform internal.assert_posting_route_staff(b.release_proposed_by,b.owner_id,'account:restore');
+  -- A wrongly confirmed person: end that approval first.
+  if b.kind='identity' and exists(select 1 from private.posting_route_identities i join private.posting_route_permissions r on r.id=i.permission_id
+      where i.owner_id=b.owner_id and i.identity_hmac=b.value and r.ended_at is null) then
+    raise exception 'end the approval first' using errcode='PT409',detail='posting_route_block_changed'; end if;
+  if b.kind='phone' then
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('phone-release:'||b.value,2702)); end if;
   update private.posting_route_blocks set released_by=actor,released_at=now_at where id=b.id;
-  return jsonb_build_object('block_id',b.id,'status','released');
+  -- As with the release of a banned number: the blocked account's own proof
+  -- ends, so that whoever holds the number now can prove it. Not while another
+  -- block or ban still runs.
+  if b.kind='phone' and not internal.phone_number_banned(b.value) then
+    update private.verification_phone_proofs p set revoked_at=clock_timestamp()
+      where p.owner_id=b.owner_id and p.phone=b.value and p.revoked_at is null;
+  end if;
+  return jsonb_build_object('block_id',b.id,'status','released','still_blocked',
+    internal.posting_route_blocked(b.kind,b.value) or (b.kind='phone' and internal.phone_number_banned(b.value)));
 end;
 $function$;
 alter function internal.review_posting_route_block_release(uuid,timestamp with time zone,boolean) owner to postgres;

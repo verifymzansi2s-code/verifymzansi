@@ -62,16 +62,16 @@
       "fingerprint": "821f7d069c595c075754fad9309136ac"
     },
     "function_bodies": {
-      "items": 1397,
-      "fingerprint": "7027778fd1b96ebc28d4f44c449f1ba7"
+      "items": 1399,
+      "fingerprint": "af7c454e5903d8159c047b3326ad497b"
     },
     "function_grants": {
       "items": 986,
       "fingerprint": "06ed1b4057b55c9d5a1b3bae3ee35300"
     },
     "function_metadata": {
-      "items": 1397,
-      "fingerprint": "85129e4d9dae84c93d38186b80d44461"
+      "items": 1399,
+      "fingerprint": "c6258cac079b2461ec920449426daf7b"
     },
     "indexes": {
       "items": 711,
@@ -90,8 +90,8 @@
       "fingerprint": "a68294e7a9bcf7c20492a72f7c724252"
     },
     "triggers": {
-      "items": 185,
-      "fingerprint": "905528ec7aabd7af5cc689396996b906"
+      "items": 186,
+      "fingerprint": "801885e092d78ed842503ee1f00c88a1"
     }
   }
 }

@@ -14,12 +14,12 @@ with functions(signature,reviewed,applied,definer,member,volatility) as (values
       ('internal.same_identity(uuid,uuid)','535e5c87d944edd45bd2b3dce28f98b6','c9f972c57dc7f04b906c066f5a6c1668',false,'','s'),
       ('internal.assess_identity_upload(uuid,text,text,text)','ec8355fe3797a0ecdc58a0d8494c1cb5','adb182d0629314c7fe7e08e98d2383f2',true,'service_role','s'),
       ('internal.member_second_step(uuid,jsonb)','f6c34233b52010f88a6613d3c7789789','5db3717cd02df042c2a2d2182259a486',true,'','v'),
-      ('internal.posting_permission_key(uuid,uuid)','ee441ba79668a66eaae5900c597001d9','a6d945a99e249e63551050160e4fcb66',false,'','v'),
+      ('internal.posting_permission_key(uuid,uuid)','ee441ba79668a66eaae5900c597001d9','236bb681230f4f118b73162b47d59334',false,'','v'),
       ('internal.phone_number_banned(text)','07c5a85df974869e998f05d22ba00240','8044572614b6fce6a0a8d0d9b699f102',false,'','s'),
       ('internal.phone_number_banned_for(uuid,text)','38ee50fb1e1f49225e3a45dfaaa09252','5902d263db6c64ced922fcf722a37623',false,'','s'),
       ('internal.profile_guard()','ca4c4a157f59c30e1c1cc8f4ba8413af','ffef6878d6a22b7139eb6443752114bc',false,'','v'),
-      ('internal.enter_partner_code(text)','080448ecb3758866510ea2d349ad119f','b837e9fdd2a7757e5d2855de2446c53e',true,'authenticated','v'),
-      ('internal.payment_delivery_commission(uuid)','3703e545a484a08b9f5565938c84dc43','166f72131fd8f403dc2e7b115c1425a9',false,'','v'),
+      ('internal.enter_partner_code(text)','080448ecb3758866510ea2d349ad119f','2c6dcd2000339c50a6dd47195569adab',true,'authenticated','v'),
+      ('internal.payment_delivery_commission(uuid)','3703e545a484a08b9f5565938c84dc43','666b863b4dfb2e7b4177633c0cdec91d',false,'','v'),
       ('internal.staff_actor(text)','269f0871f156f57c029cedcab72f6c3f','269f0871f156f57c029cedcab72f6c3f',true,'','v'),
       ('internal.append_only_guard()','dfac5657b00f4d86a399e04e44d2ea59','dfac5657b00f4d86a399e04e44d2ea59',false,'','v'),
       ('internal.lock_evidence_subject(uuid)','3ef77cf81542607c0ba91f6687255f01','3ef77cf81542607c0ba91f6687255f01',false,'','v'),
@@ -27,22 +27,24 @@ with functions(signature,reviewed,applied,definer,member,volatility) as (values
       ('internal.posting_route_mode(text)','7f16f23615938c078778aa959ae84131','7f16f23615938c078778aa959ae84131',false,'','s'),
       ('internal.assert_staff_not_referrer(uuid,uuid)','1e9fa59ac5ab01018789e91e882e4363','1e9fa59ac5ab01018789e91e882e4363',false,'','v'),
       ('internal.retention_reason(text)','e452f846d3d2bcff13706c6e315bb53b','e452f846d3d2bcff13706c6e315bb53b',false,'','v'),
-      ('internal.posting_route_blocked(text,text)',null::text,'5e83e94135544ffe13e1b179cc4fb0df',false,'','s'),
-      ('internal.public_email_domain(text)',null::text,'cafef26255a136e106e2d69e83f6c92e',false,'','i'),
+      ('internal.posting_route_blocked(text,text)',null::text,'82ca05be81db8a6e2a86b56aa803f314',false,'','s'),
+      ('internal.public_email_domain(text)',null::text,'2f9012bcdeb637a2e679023b4e2b660a',false,'','i'),
       ('internal.posting_route_identity_clash(uuid,text)',null::text,'b38dce514293ee7edef7d24880ae37a5',false,'','s'),
       ('internal.posting_route_related(uuid,uuid)',null::text,'d5cb811b5568d9abff6b0bad94e3ec43',false,'','s'),
+      ('internal.posting_route_partner_conflict(uuid,uuid)',null::text,'3a3a6d1904ffbe59babdb414ef6e4f4c',false,'','s'),
       ('internal.assert_posting_route_staff(uuid,uuid,text)',null::text,'c62f365f7bd8186892c697d2ea209531',false,'','v'),
       ('internal.record_posting_route_staff_answer(uuid,boolean)',null::text,'6ddfa0b15816e767ea406f08e946cf54',false,'','v'),
       ('internal.record_posting_route_id_holds(uuid)',null::text,'597a6906331128f9301c434eaf9c4463',false,'','v'),
       ('internal.clear_posting_route_id_holds(uuid,text)',null::text,'83ac967a6759d3af3e6cf1c314c1dc02',false,'','v'),
-      ('internal.posting_route_held(uuid)',null::text,'e98df664905322e16ddd10df2020f5b4',false,'','s'),
-      ('internal.propose_posting_route_block_release(uuid,text)',null::text,'e7ee8448d197f21d64ec02a21b164661',false,'','v'),
-      ('internal.review_posting_route_block_release(uuid,timestamp with time zone,boolean)',null::text,'d115ef24b52f420a86348c7bf45db8db',false,'','v'),
-      ('internal.posting_route_permission_guard()',null::text,'177d61f5321a8e2c6a4f34fde691b1f9',false,'','v'),
-      ('internal.posting_route_identity_guard()',null::text,'a3f82b8913dc7d695ed67eac1476b09b',false,'','v'),
+      ('internal.posting_route_held(uuid)',null::text,'49fa90eb08a9db58b6d97ad2d068a1b1',false,'','s'),
+      ('internal.propose_posting_route_block_release(uuid,text)',null::text,'2671df9edae9034cd464543576afa27a',false,'','v'),
+      ('internal.review_posting_route_block_release(uuid,timestamp with time zone,boolean)',null::text,'95da105e1d47e8e51ec1a64b57dcedf6',false,'','v'),
+      ('internal.posting_route_permission_guard()',null::text,'60d1f47cfc8aa3a59bd2eb21eb63e4dd',false,'','v'),
+      ('internal.posting_route_identity_guard()',null::text,'632b656228e2be4967097f00c727c6c7',false,'','v'),
       ('internal.posting_route_fact_guard()',null::text,'1a2f4306723bf8ef19216525a014f909',false,'','v'),
+      ('internal.posting_route_phone_guard()',null::text,'e8e9814e10fb3c12deea6beaf35f5682',false,'','v'),
       ('internal.posting_route_id_refused()',null::text,'f663fb83290f458d4d5361cf9ff8f6a2',false,'','v'),
-      ('internal.posting_route_ban_effect()',null::text,'91e5a44a53649d858e2b2aee383dd2ec',false,'','v')
+      ('internal.posting_route_ban_effect()',null::text,'52a9596487fe7adb2142d5a68219871b',false,'','v')
 ), found as (
   select f.*,(select md5(replace(p.prosrc,E'\r\n',E'\n')) from pg_proc p where p.oid=to_regprocedure(f.signature)) as body,
     to_regprocedure(f.signature) is null or not (not exists(select 1 from pg_proc p where p.oid=to_regprocedure(f.signature)
@@ -68,7 +70,7 @@ with functions(signature,reviewed,applied,definer,member,volatility) as (values
         where i.indrelid in (select c.oid from pg_class c where c.relnamespace='private'::regnamespace and c.relname in ('posting_route_identities','posting_route_blocks','posting_route_id_holds','posting_route_staff_answers'))
       union all select 'trigger '||t.tgenabled::text||' '||pg_get_triggerdef(t.oid) from pg_trigger t join pg_class c on c.oid=t.tgrelid
         where not t.tgisinternal and c.relnamespace='private'::regnamespace and (c.relname in ('posting_route_identities','posting_route_blocks','posting_route_id_holds','posting_route_staff_answers')
-          or t.tgname in ('posting_route_permission_guard','posting_route_identity_guard','posting_route_fact_guard','posting_route_check_refused','posting_route_check_returned','posting_route_ban','posting_route_ban_lifted'))) x) as tables
+          or t.tgname in ('posting_route_permission_guard','posting_route_identity_guard','posting_route_fact_guard','posting_route_phone_guard','posting_route_check_refused','posting_route_check_returned','posting_route_ban','posting_route_ban_lifted'))) x) as tables
 ), state as (
   select bool_and(f.settings_ok) as settings_ok,bool_and(f.body is not distinct from f.reviewed) as waiting,
     bool_and(f.body is not distinct from f.applied) as done,(select c.tables from catalogue c) as tables,
@@ -77,7 +79,7 @@ with functions(signature,reviewed,applied,definer,member,volatility) as (values
   from found f
 )
 select 'summary' as kind,
-  'posting route blocks: ' || case when s.settings_ok and s.done and s.tables='201583ed98cb1c3bf531cef2c7860943' then 'already applied'
+  'posting route blocks: ' || case when s.settings_ok and s.done and s.tables='3ec1a339716af1d6785d4e1f185ea805' then 'already applied'
       when s.settings_ok and s.waiting and s.tables is null and s.approvals=0 and s.open_routes=0 then 'update not applied'
       else 'unexpected state' end
     || '; approvals: ' || s.approvals || '; open routes: ' || s.open_routes as detail
@@ -89,4 +91,4 @@ union all
 select 'problem','the settings or grants of '||f.signature||' were changed; do not apply the update' from found f where not f.settings_ok
 union all
 select 'problem','the new tables or triggers are missing or changed ('||coalesce(s.tables,'missing')||'); do not apply the update'
-  from state s where (s.done and s.tables is distinct from '201583ed98cb1c3bf531cef2c7860943') or (s.waiting and s.tables is not null);
+  from state s where (s.done and s.tables is distinct from '3ec1a339716af1d6785d4e1f185ea805') or (s.waiting and s.tables is not null);

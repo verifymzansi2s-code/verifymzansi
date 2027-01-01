@@ -42,7 +42,7 @@ const BODIES = {
   ],
   "internal.posting_permission_key(uuid,uuid)": [
     "ee441ba79668a66eaae5900c597001d9",
-    "a6d945a99e249e63551050160e4fcb66",
+    "236bb681230f4f118b73162b47d59334",
   ],
   "internal.phone_number_banned(text)": [
     "07c5a85df974869e998f05d22ba00240",
@@ -58,11 +58,11 @@ const BODIES = {
   ],
   "internal.enter_partner_code(text)": [
     "080448ecb3758866510ea2d349ad119f",
-    "b837e9fdd2a7757e5d2855de2446c53e",
+    "2c6dcd2000339c50a6dd47195569adab",
   ],
   "internal.payment_delivery_commission(uuid)": [
     "3703e545a484a08b9f5565938c84dc43",
-    "166f72131fd8f403dc2e7b115c1425a9",
+    "666b863b4dfb2e7b4177633c0cdec91d",
   ],
 };
 const FRESH = [
@@ -70,6 +70,7 @@ const FRESH = [
   "internal.public_email_domain(text)",
   "internal.posting_route_identity_clash(uuid,text)",
   "internal.posting_route_related(uuid,uuid)",
+  "internal.posting_route_partner_conflict(uuid,uuid)",
   "internal.assert_posting_route_staff(uuid,uuid,text)",
   "internal.record_posting_route_staff_answer(uuid,boolean)",
   "internal.record_posting_route_id_holds(uuid)",
@@ -80,6 +81,7 @@ const FRESH = [
   "internal.posting_route_permission_guard()",
   "internal.posting_route_identity_guard()",
   "internal.posting_route_fact_guard()",
+  "internal.posting_route_phone_guard()",
   "internal.posting_route_id_refused()",
   "internal.posting_route_ban_effect()",
 ];
@@ -367,13 +369,10 @@ await runTwoAdminUpdateCheck(
       );
       fails(approvalSql(person, { gathered_by: third.id }), "42501", NOT_ALLOWED);
       q(approvalSql(person));
+      held(person); // a shop posts only with its person confirmed
+      assert.equal(q(`select internal.slot_approval_ends('${person.id}');`), "-infinity");
+      q(identitySql(person, fingerprintOf(person.id)));
       running(person);
-      // Nor may a later change bring such a person in.
-      fails(
-        `update private.posting_route_permissions set approved_by='${without.id}' where owner_id='${person.id}';`,
-        "42501",
-        NOT_ALLOWED
-      );
       fails(
         inside(visitor, `select internal.record_posting_route_staff_answer('${visitor.id}',true);`),
         "22023"
@@ -409,6 +408,14 @@ await runTwoAdminUpdateCheck(
         select '${person.id}','partner',p.id from private.partners p where p.account_id='${partner.id}';`);
       fails(approvalSql(person, { gathered_by: partner.id }), "42501", /staff_referred_customer/);
     });
+    await check("a person who was once one of the two staff members is refused", () => {
+      const person = ready("staff-print");
+      const old = fingerprintOf("blocks-visitor-old");
+      world.pastIdentity(visitor, admin, old);
+      person.permission = q(approvalSql(person));
+      fails(identitySql(person, old), "42501", NOT_ALLOWED);
+      held(person);
+    });
     await check("the owner needs an authenticator app, a company its own email domain", () => {
       const person = answers(withoutId("blocks-app"));
       fails(approvalSql(person), "PT409", /posting_route_second_step/);
@@ -439,15 +446,37 @@ await runTwoAdminUpdateCheck(
       const person = shop("fixed");
       const change = (what) =>
         `update private.posting_route_permissions set ${what} where id='${person.permission}';`;
-      for (const what of [`owner_id='${admin2.id}'`, "route='company'", "route_key=route_key||'x'"])
-        fails(change(what), "23514");
+      for (const what of [
+        `owner_id='${admin2.id}'`,
+        "route='company'",
+        "route_key=route_key||'x'",
+        "approved_name='Another Store'",
+        `phone='${nextPhone()}'`,
+        "city_id='wc_cape_town'",
+        "address_text='9 Another Street'",
+        `gathered_by='${admin2.id}'`,
+        `approved_by='${admin2.id}'`,
+        "granted_at=granted_at-interval '1 day'",
+        "expires_at=expires_at+interval '1 day'",
+      ])
+        fails(change(what), "23514", /not changed/);
+      q(change("paused_at=now(),pause_reason='Synthetic pause'"));
+      held(person);
+      q(change("paused_at=null,pause_reason=null"));
+      running(person);
       q(change("expires_at=now()+interval '6 months'"));
       end(person);
       fails(change("ended_at=null,end_reason=null"), "23514", /stays ended/);
-      fails(change("expires_at=now()+interval '7 months'"), "23514", /stays ended/);
+      fails(change("expires_at=now()+interval '5 months'"), "23514", /stays ended/);
     });
 
     // ------------------------------------------------------ one person, once
+    /** An ID acceptance of this fingerprint, without its submission. */
+    const accept = (
+      person,
+      print
+    ) => `insert into private.accepted_identity_facts(owner_id,submission_id,identity_hmac,reviewed_by)
+        values('${person.id}',gen_random_uuid(),'${print}','${admin.id}');`;
     await check("a person confirmed for a shop is not accepted for another account", () => {
       const first = shop("person");
       running(first);
@@ -460,11 +489,6 @@ await runTwoAdminUpdateCheck(
       const plain = withoutId("blocks-later-id");
       const seen = json(assessSql(plain, first.print));
       assert.deepEqual(seen, { blocked: true, risk_score: 75 });
-      const accept = (
-        person,
-        print
-      ) => `insert into private.accepted_identity_facts(owner_id,submission_id,identity_hmac,reviewed_by)
-        values('${person.id}',gen_random_uuid(),'${print}','${admin.id}');`;
       fails(accept(plain, first.print), "42501", /identity cannot be accepted/);
       // The same account may pass the ID check, but only as the same person.
       assert.deepEqual(json(assessSql(first, first.print)), { blocked: false, risk_score: 0 });
@@ -480,6 +504,26 @@ await runTwoAdminUpdateCheck(
         "23514"
       );
     });
+    await check("an account never returns to its approval after an accepted ID review", () => {
+      const person = shop("group");
+      q(`set session_replication_role=replica; ${accept(person, person.print)}`);
+      held(person);
+      assert.equal(q(`select internal.slot_approval_ends('${person.id}');`), "-infinity");
+      q(
+        `set session_replication_role=replica; update private.accepted_identity_facts set revoked_at=now() where owner_id='${person.id}';`
+      );
+      held(person);
+      // Staff may give a new approval afterwards, but not beside an accepted ID.
+      end(person);
+      person.permission = q(approvalSql(person));
+      q(identitySql(person, person.print));
+      running(person);
+      const reviewed = answers(app(world.reviewedId("blocks-id-member", admin)));
+      reviewed.phone = q(
+        `select phone from private.verification_phone_proofs where owner_id='${reviewed.id}' and revoked_at is null;`
+      );
+      fails(approvalSql(reviewed), "PT409", NOT_CLEAR);
+    });
     await check("two approvals of one person at the same moment: one is refused", async () => {
       const { session } = psqlSessions(database);
       const pair = [ready("race"), ready("race")];
@@ -493,6 +537,7 @@ await runTwoAdminUpdateCheck(
       assert.deepEqual(results.map((r) => r.status === 0).sort(), [false, true]);
       assert.match(results.find((r) => r.status !== 0).stderr, NOT_CLEAR);
       assert.equal(kit.count(`private.posting_route_identities where identity_hmac='${print}'`), 1);
+      assert.deepEqual(pair.map((person) => key(person) === "none").sort(), [false, true]);
     });
     await check("only an open shop approval of the same account gets a confirmed person", () => {
       const office = company("2021/000002/07", "synthetic-two.example.invalid");
@@ -530,6 +575,14 @@ await runTwoAdminUpdateCheck(
     const allocated = (kind, value) =>
       q(`select internal.posting_route_blocked('${kind}','${value}');`);
 
+    /** The command that confirms a phone number by its code. */
+    const verifyPhoneSql = (person, phone) =>
+      `set session_replication_role=replica;
+      insert into private.verification_phone_challenges(id,owner_id,phone,otp_hash,attempts,expires_at)
+        values('${person.id}','${person.id}','${phone}',repeat('a',64),1,now()+interval '10 minutes')
+        on conflict(id) do nothing;
+      set session_replication_role=origin;
+      select internal.finalize_verification_phone('${person.id}','${person.id}',repeat('a',64));`;
     await check("a ban blocks what was checked for the approval; the address only flags", () => {
       const person = shop("banned");
       const old = nextPhone();
@@ -549,7 +602,13 @@ await runTwoAdminUpdateCheck(
         "42501"
       );
       const next = ready("banned-next");
-      fails(approvalSql(next, { phone: old }), "PT409", NOT_CLEAR);
+      // A number the applicant does not prove is never recorded, so never blocked.
+      fails(approvalSql(next, { phone: nextPhone() }), "PT409", NOT_CLEAR);
+      const late = ready("banned-late");
+      q(
+        `set session_replication_role=replica; update private.verification_phone_proofs set phone='${old}' where owner_id='${late.id}';`
+      );
+      fails(approvalSql(late, { phone: old }), "PT409", NOT_CLEAR);
       // The same address: allowed, staff see the flag.
       const address = q(
         `select address_text from private.posting_route_permissions where id='${person.permission}';`
@@ -557,21 +616,33 @@ await runTwoAdminUpdateCheck(
       end(person);
       next.permission = q(approvalSql(next, { address_text: address }));
       fails(identitySql(next, person.print), "PT409", NOT_CLEAR);
+      held(next);
+      q(identitySql(next, fingerprintOf(next.id)));
       running(next);
     });
-    await check("a company ban blocks its number and domain, never a public mail provider", () => {
+    await check("a company ban blocks its number; its domain only flags", () => {
       const office = company("2021/000003/07", "synthetic-three.example.invalid");
       running(office);
       ban(office);
       assert.equal(blocks(office), "email_domain,phone,registration_number");
       end(office);
-      for (const [number, domain] of [
-        ["2021/000003/07", "synthetic-four.example.invalid"],
-        ["2021/000004/07", "synthetic-three.example.invalid"],
-      ]) {
-        const person = answers(app(withoutId(`blocks-c-${++shops}`, `other@${domain}`)));
-        fails(approvalSql(person, companyInput(person, number)), "PT409", NOT_CLEAR);
-      }
+      const same = answers(app(withoutId("blocks-c-same", "other@synthetic-four.example.invalid")));
+      fails(approvalSql(same, companyInput(same, "2021/000003/07")), "PT409", NOT_CLEAR);
+      // Another company on the same domain: staff see the flag, nobody is blocked.
+      assert.equal(allocated("email_domain", "synthetic-three.example.invalid"), "f");
+      running(company("2021/000004/07", "synthetic-three.example.invalid"));
+      // Only the mailbox the owner signs in with.
+      const wrong = answers(
+        app(withoutId("blocks-c-wrong", "office@synthetic-six.example.invalid"))
+      );
+      fails(
+        approvalSql(
+          wrong,
+          companyInput(wrong, "2021/000006/07", "office@synthetic-seven.example.invalid")
+        ),
+        "PT409",
+        NOT_CLEAR
+      );
       const free = company("2021/000005/07", "synthetic-five.example.invalid");
       running(free);
     });
@@ -588,11 +659,12 @@ await runTwoAdminUpdateCheck(
       }
     );
     await check("a banned or suspended account gets no approval and no confirmed person", () => {
+      const lifter = reviewer("blocks-lifter", "admin");
       for (const kind of ["ban", "suspension"]) {
         const person = ready("already-stopped");
         const id = ban(person, kind);
         fails(approvalSql(person), "PT409", NOT_CLEAR);
-        json(liftSql(id));
+        json(liftSql(id, lifter));
         person.permission = q(approvalSql(person));
         ban(person, kind);
         fails(identitySql(person, fingerprintOf(person.id)), "PT409", NOT_CLEAR);
@@ -607,6 +679,56 @@ await runTwoAdminUpdateCheck(
       assert.equal(banned(holder.phone), "f");
       assert.equal(banned(person.phone), "t");
     });
+    await check("a ban and another person's phone check at the same moment agree", async () => {
+      const { session } = psqlSessions(database);
+      const person = shop("phone-race");
+      const old = nextPhone();
+      q(`set session_replication_role=replica; insert into private.verification_phone_proofs(owner_id,challenge_id,phone,revoked_at)
+        values('${person.id}',gen_random_uuid(),'${old}',now());`);
+      const holder = withoutId("blocks-race-holder");
+      q(
+        `set session_replication_role=replica; delete from private.verification_phone_proofs where owner_id='${holder.id}';`
+      );
+      const decision = restrict(person);
+      const results = await Promise.all([
+        session(`begin; insert into private.frontend_account_restrictions(decision_id,account_id,kind,reason,emergency,starts_at)
+          values('${decision}','${person.id}','ban','Synthetic restriction',false,now()); select pg_sleep(1.5); commit;`),
+        new Promise((done) => setTimeout(done, 500)).then(() =>
+          session(verifyPhoneSql(holder, old))
+        ),
+      ]);
+      assert.equal(results[0].status, 0, results[0].stderr);
+      const proved = results[1].status === 0;
+      if (!proved) assert.match(results[1].stderr, /phone_banned/);
+      // Never both: a proof that stands and a block on the same number.
+      assert.equal(banned(old), proved ? "f" : "t");
+    });
+    await check(
+      "two bans of accounts with crossed ID histories do not stop each other",
+      async () => {
+        const { session } = psqlSessions(database);
+        const pair = [shop("crossed"), shop("crossed")];
+        for (const person of pair) end(person);
+        const locks = (person, other) => world.pastIdentity(person, admin, other.print);
+        locks(pair[0], pair[1]);
+        locks(pair[1], pair[0]);
+        const decisions = pair.map((person) => restrict(person));
+        const results = await Promise.all(
+          pair.map((person, n) =>
+            session(`begin; insert into private.frontend_account_restrictions(decision_id,account_id,kind,reason,emergency,starts_at)
+            values('${decisions[n]}','${person.id}','ban','Synthetic restriction',false,now()); select pg_sleep(1);
+            select internal.record_identity_ban('${decisions[n]}','${pair[1 - n].print}','fraud'); commit;`)
+          )
+        );
+        for (const result of results) assert.equal(result.status, 0, result.stderr);
+      }
+    );
+    await check("a closed account gets no approval", () => {
+      const person = ready("closed");
+      q(`begin; set local session_replication_role=replica;
+        insert into private.account_closures(user_id,closed_at,evidence_delete_after) values('${person.id}',now(),now()+interval '90 days'); commit;`);
+      fails(approvalSql(person), "PT409", NOT_CLEAR);
+    });
     await check("a ban after the approval ended still blocks", () => {
       const person = shop("ended-first");
       end(person);
@@ -619,6 +741,9 @@ await runTwoAdminUpdateCheck(
       const second = ban(person);
       assert.equal(blocks(person), "address,address,identity,identity,phone,phone");
       const governor = reviewer("blocks-governor", "admin");
+      // Who could not release a block cannot lift the ban of this account either.
+      fails(liftSql(first, governor), "42501", NOT_ALLOWED);
+      answer(governor, person);
       json(liftSql(first, governor));
       assert.equal(blocks(person), "address,identity,phone");
       assert.equal(allocated("identity", person.print), "t");
@@ -657,14 +782,37 @@ await runTwoAdminUpdateCheck(
       fails(proposeSql(admin2), "PT409");
       fails(reviewSql(admin, at, true), "42501", NOT_ALLOWED);
       fails(reviewSql(admin2, "2026-01-01", true), "PT409");
+      const near = reviewer("blocks-near-admin", "admin");
+      answer(near, person);
+      q(`set session_replication_role=replica; insert into private.verification_phone_proofs(owner_id,challenge_id,phone,revoked_at)
+        select '${near.id}',gen_random_uuid(),phone,now() from private.verification_phone_proofs where owner_id='${admin.id}' and revoked_at is null;`);
+      fails(reviewSql(near, at, true), "42501", NOT_ALLOWED);
       assert.equal(json(reviewSql(admin2, at, false)).status, "rejected");
       assert.equal(banned(person.phone), "t");
       at = json(proposeSql(admin)).proposed_at;
-      assert.equal(json(reviewSql(admin2, at, true)).status, "released");
+      const follower = withoutId("blocks-follower");
+      q(
+        `set session_replication_role=replica; delete from private.verification_phone_proofs where owner_id='${follower.id}';`
+      );
+      fails(verifyPhoneSql(follower, person.phone), "PT409", /phone_banned/);
+      const released = json(reviewSql(admin2, at, true));
+      assert.deepEqual([released.status, released.still_blocked], ["released", false]);
+      assert.equal(json(verifyPhoneSql(follower, person.phone)).verified, true);
       assert.equal(banned(person.phone), "f");
       assert.equal(banned(person.phone, person), "t");
       assert.equal(allocated("identity", person.print), "t", "only that block");
       fails(proposeSql(admin), "PT409");
+      // A wrongly confirmed person: only once that approval has ended.
+      const wrong = q(
+        `select id from private.posting_route_blocks where owner_id='${person.id}' and kind='identity';`
+      );
+      const wrongSql = inside(
+        admin,
+        `select internal.propose_posting_route_block_release('${wrong}','${REASON}');`
+      );
+      fails(wrongSql, "PT409", /end the approval first/);
+      end(person);
+      assert.equal(json(wrongSql).status, "proposed");
       const flag = q(
         `select id from private.posting_route_blocks where owner_id='${person.id}' and kind='address';`
       );
@@ -721,6 +869,7 @@ await runTwoAdminUpdateCheck(
       fails(approvalSql(person), "PT409", NOT_CLEAR);
       assert.equal(json(clearSql(admin, person)).cleared, 1);
       person.permission = q(approvalSql(person));
+      q(identitySql(person, fingerprintOf(person.id)));
       running(person);
     });
     await check(
@@ -778,6 +927,17 @@ await runTwoAdminUpdateCheck(
         select '${person.id}',gen_random_uuid(),phone,now() from private.verification_phone_proofs where owner_id='${partner.id}';`);
       fails(
         asOwner(person, `select api.enter_partner_code('${code}');`),
+        "PT409",
+        /partner_code_own/
+      );
+      // Nor the code of a staff member who worked on the approval.
+      const staffPartner = reviewer("blocks-staff-partner", "moderator");
+      const shopOwner = answers(app(withoutId("blocks-staff-partner-shop")), [staffPartner, admin]);
+      q(approvalSql(shopOwner, { gathered_by: staffPartner.id }));
+      q(`update auth.sessions set aal='aal2' where user_id='${shopOwner.id}';`);
+      const staffCode = partnerOf(staffPartner);
+      fails(
+        asOwner(shopOwner, `select api.enter_partner_code('${staffCode}');`),
         "PT409",
         /partner_code_own/
       );

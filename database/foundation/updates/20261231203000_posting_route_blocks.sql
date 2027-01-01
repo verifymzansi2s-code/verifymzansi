@@ -7,34 +7,38 @@
 -- 1. private.posting_route_identities: the person confirmed for a shop approval,
 --    as a one-way fingerprint with a name. Never an accepted ID review.
 -- 2. private.posting_route_blocks: the checked details of a banned account that
---    has or had an approval, for 5 years. An address is a flag for staff only.
+--    has or had an approval, for 5 years. An address and an email domain are
+--    flags for staff only.
 -- 3. private.posting_route_id_holds: a refused or returned ID check, until staff
 --    clear it.
 -- 4. private.posting_route_staff_answers: staff say that they are independent of
 --    the account.
--- 16 new internal functions, without any grant, and 7 triggers:
+-- 18 new internal functions, without any grant, and 8 triggers:
 -- 5. An approval needs two staff members with the right capability, a current
 --    accepted ID review each and nothing that links them to the account, to its
 --    partner or to one another; an owner in good standing with an authenticator
---    app; and no refused ID check, ban or block. An ended approval stays ended.
+--    app; and no refused ID check, ban or block. An approval is not changed afterwards: only
+--    paused, stopped, ended or shortened. A shop posts only with its person
+--    confirmed.
 -- 6. A ban of an account with an approval records its blocks; lifting the ban
 --    lifts them. Two staff members can release one block.
 -- 7. The same person is never accepted twice, by an ID review and an approval,
 --    whichever comes first, under the lock both ID acceptances already take.
 -- Nine replaced bodies; no command, argument, result field or grant changes:
--- 8. internal.posting_permission_key: an approval that is held gives no key.
+-- 8. internal.posting_permission_key: an approval that is held gives no key, and
+--    none once the account had an accepted ID review after it.
 -- 9. internal.phone_number_banned, internal.phone_number_banned_for,
 --    internal.assess_identity_upload and internal.same_identity also read the
 --    new tables.
 -- 10. internal.member_second_step: an account with an open approval needs its
 --    authenticator app. internal.profile_guard: its name cannot be changed.
 -- 11. internal.enter_partner_code and internal.payment_delivery_commission: for
---    an account with an approval a shared phone or email counts as the same
---    person, and there is no commission without an accepted ID review.
+--    an account with an approval a partner who shares its phone or email, or is
+--    linked to the staff of that approval, gets nothing, and there is no commission without an accepted ID review.
 --
 -- ORDER: after 20261231141500_posting_route_slots.sql; apply first, then merge.
 -- The live website works with it unchanged.
--- It refuses with 55000 unless every function it replaces or relies on has its
+-- It refuses with 55000 unless every function it replaces or calls has its
 -- reviewed body, owner, security mode, volatility, search path and grants and
 -- nothing new is present, or all of this update is, unchanged. The first run
 -- also refuses when an approval exists or a route is open. So it may be run
@@ -65,6 +69,7 @@ begin
       ('internal.public_email_domain(text)'),
       ('internal.posting_route_identity_clash(uuid,text)'),
       ('internal.posting_route_related(uuid,uuid)'),
+      ('internal.posting_route_partner_conflict(uuid,uuid)'),
       ('internal.assert_posting_route_staff(uuid,uuid,text)'),
       ('internal.record_posting_route_staff_answer(uuid,boolean)'),
       ('internal.record_posting_route_id_holds(uuid)'),
@@ -75,6 +80,7 @@ begin
       ('internal.posting_route_permission_guard()'),
       ('internal.posting_route_identity_guard()'),
       ('internal.posting_route_fact_guard()'),
+      ('internal.posting_route_phone_guard()'),
       ('internal.posting_route_id_refused()'),
       ('internal.posting_route_ban_effect()')
     ) v(signature) where to_regprocedure(v.signature) is not null loop
@@ -87,12 +93,12 @@ begin
       ('internal.same_identity(uuid,uuid)','535e5c87d944edd45bd2b3dce28f98b6','c9f972c57dc7f04b906c066f5a6c1668',false,'','s'),
       ('internal.assess_identity_upload(uuid,text,text,text)','ec8355fe3797a0ecdc58a0d8494c1cb5','adb182d0629314c7fe7e08e98d2383f2',true,'service_role','s'),
       ('internal.member_second_step(uuid,jsonb)','f6c34233b52010f88a6613d3c7789789','5db3717cd02df042c2a2d2182259a486',true,'','v'),
-      ('internal.posting_permission_key(uuid,uuid)','ee441ba79668a66eaae5900c597001d9','a6d945a99e249e63551050160e4fcb66',false,'','v'),
+      ('internal.posting_permission_key(uuid,uuid)','ee441ba79668a66eaae5900c597001d9','236bb681230f4f118b73162b47d59334',false,'','v'),
       ('internal.phone_number_banned(text)','07c5a85df974869e998f05d22ba00240','8044572614b6fce6a0a8d0d9b699f102',false,'','s'),
       ('internal.phone_number_banned_for(uuid,text)','38ee50fb1e1f49225e3a45dfaaa09252','5902d263db6c64ced922fcf722a37623',false,'','s'),
       ('internal.profile_guard()','ca4c4a157f59c30e1c1cc8f4ba8413af','ffef6878d6a22b7139eb6443752114bc',false,'','v'),
-      ('internal.enter_partner_code(text)','080448ecb3758866510ea2d349ad119f','b837e9fdd2a7757e5d2855de2446c53e',true,'authenticated','v'),
-      ('internal.payment_delivery_commission(uuid)','3703e545a484a08b9f5565938c84dc43','166f72131fd8f403dc2e7b115c1425a9',false,'','v'),
+      ('internal.enter_partner_code(text)','080448ecb3758866510ea2d349ad119f','2c6dcd2000339c50a6dd47195569adab',true,'authenticated','v'),
+      ('internal.payment_delivery_commission(uuid)','3703e545a484a08b9f5565938c84dc43','666b863b4dfb2e7b4177633c0cdec91d',false,'','v'),
       ('internal.staff_actor(text)','269f0871f156f57c029cedcab72f6c3f','269f0871f156f57c029cedcab72f6c3f',true,'','v'),
       ('internal.append_only_guard()','dfac5657b00f4d86a399e04e44d2ea59','dfac5657b00f4d86a399e04e44d2ea59',false,'','v'),
       ('internal.lock_evidence_subject(uuid)','3ef77cf81542607c0ba91f6687255f01','3ef77cf81542607c0ba91f6687255f01',false,'','v'),
@@ -100,22 +106,24 @@ begin
       ('internal.posting_route_mode(text)','7f16f23615938c078778aa959ae84131','7f16f23615938c078778aa959ae84131',false,'','s'),
       ('internal.assert_staff_not_referrer(uuid,uuid)','1e9fa59ac5ab01018789e91e882e4363','1e9fa59ac5ab01018789e91e882e4363',false,'','v'),
       ('internal.retention_reason(text)','e452f846d3d2bcff13706c6e315bb53b','e452f846d3d2bcff13706c6e315bb53b',false,'','v'),
-      ('internal.posting_route_blocked(text,text)',null::text,'5e83e94135544ffe13e1b179cc4fb0df',false,'','s'),
-      ('internal.public_email_domain(text)',null::text,'cafef26255a136e106e2d69e83f6c92e',false,'','i'),
+      ('internal.posting_route_blocked(text,text)',null::text,'82ca05be81db8a6e2a86b56aa803f314',false,'','s'),
+      ('internal.public_email_domain(text)',null::text,'2f9012bcdeb637a2e679023b4e2b660a',false,'','i'),
       ('internal.posting_route_identity_clash(uuid,text)',null::text,'b38dce514293ee7edef7d24880ae37a5',false,'','s'),
       ('internal.posting_route_related(uuid,uuid)',null::text,'d5cb811b5568d9abff6b0bad94e3ec43',false,'','s'),
+      ('internal.posting_route_partner_conflict(uuid,uuid)',null::text,'3a3a6d1904ffbe59babdb414ef6e4f4c',false,'','s'),
       ('internal.assert_posting_route_staff(uuid,uuid,text)',null::text,'c62f365f7bd8186892c697d2ea209531',false,'','v'),
       ('internal.record_posting_route_staff_answer(uuid,boolean)',null::text,'6ddfa0b15816e767ea406f08e946cf54',false,'','v'),
       ('internal.record_posting_route_id_holds(uuid)',null::text,'597a6906331128f9301c434eaf9c4463',false,'','v'),
       ('internal.clear_posting_route_id_holds(uuid,text)',null::text,'83ac967a6759d3af3e6cf1c314c1dc02',false,'','v'),
-      ('internal.posting_route_held(uuid)',null::text,'e98df664905322e16ddd10df2020f5b4',false,'','s'),
-      ('internal.propose_posting_route_block_release(uuid,text)',null::text,'e7ee8448d197f21d64ec02a21b164661',false,'','v'),
-      ('internal.review_posting_route_block_release(uuid,timestamp with time zone,boolean)',null::text,'d115ef24b52f420a86348c7bf45db8db',false,'','v'),
-      ('internal.posting_route_permission_guard()',null::text,'177d61f5321a8e2c6a4f34fde691b1f9',false,'','v'),
-      ('internal.posting_route_identity_guard()',null::text,'a3f82b8913dc7d695ed67eac1476b09b',false,'','v'),
+      ('internal.posting_route_held(uuid)',null::text,'49fa90eb08a9db58b6d97ad2d068a1b1',false,'','s'),
+      ('internal.propose_posting_route_block_release(uuid,text)',null::text,'2671df9edae9034cd464543576afa27a',false,'','v'),
+      ('internal.review_posting_route_block_release(uuid,timestamp with time zone,boolean)',null::text,'95da105e1d47e8e51ec1a64b57dcedf6',false,'','v'),
+      ('internal.posting_route_permission_guard()',null::text,'60d1f47cfc8aa3a59bd2eb21eb63e4dd',false,'','v'),
+      ('internal.posting_route_identity_guard()',null::text,'632b656228e2be4967097f00c727c6c7',false,'','v'),
       ('internal.posting_route_fact_guard()',null::text,'1a2f4306723bf8ef19216525a014f909',false,'','v'),
+      ('internal.posting_route_phone_guard()',null::text,'e8e9814e10fb3c12deea6beaf35f5682',false,'','v'),
       ('internal.posting_route_id_refused()',null::text,'f663fb83290f458d4d5361cf9ff8f6a2',false,'','v'),
-      ('internal.posting_route_ban_effect()',null::text,'91e5a44a53649d858e2b2aee383dd2ec',false,'','v')
+      ('internal.posting_route_ban_effect()',null::text,'52a9596487fe7adb2142d5a68219871b',false,'','v')
     ) v(signature,reviewed,applied,definer,member,volatility) loop
     select md5(replace(p.prosrc,E'\r\n',E'\n')) into body from pg_proc p where p.oid=to_regprocedure(fn.signature);
     waiting:=waiting and body is not distinct from fn.reviewed;
@@ -148,13 +156,13 @@ begin
         where i.indrelid in (select c.oid from pg_class c where c.relnamespace='private'::regnamespace and c.relname in ('posting_route_identities','posting_route_blocks','posting_route_id_holds','posting_route_staff_answers'))
       union all select 'trigger '||t.tgenabled::text||' '||pg_get_triggerdef(t.oid) from pg_trigger t join pg_class c on c.oid=t.tgrelid
         where not t.tgisinternal and c.relnamespace='private'::regnamespace and (c.relname in ('posting_route_identities','posting_route_blocks','posting_route_id_holds','posting_route_staff_answers')
-          or t.tgname in ('posting_route_permission_guard','posting_route_identity_guard','posting_route_fact_guard','posting_route_check_refused','posting_route_check_returned','posting_route_ban','posting_route_ban_lifted'))) x);
+          or t.tgname in ('posting_route_permission_guard','posting_route_identity_guard','posting_route_fact_guard','posting_route_phone_guard','posting_route_check_refused','posting_route_check_returned','posting_route_ban','posting_route_ban_lifted'))) x);
   if waiting then
     if tables is not null then
       raise exception 'posting route blocks precondition: a table or trigger of this update already exists' using errcode='55000'; end if;
     if exists(select 1 from private.posting_route_permissions) or exists(select 1 from private.posting_route_settings s where s.mode<>'off') then
       raise exception 'posting route blocks precondition: an approval exists or a route is open' using errcode='55000'; end if;
-  elsif not done or tables is distinct from '201583ed98cb1c3bf531cef2c7860943' then
+  elsif not done or tables is distinct from '3ec1a339716af1d6785d4e1f185ea805' then
     raise exception 'posting route blocks precondition: only part of this update is present, or it was changed (%)',coalesce(tables,'missing') using errcode='55000';
   end if;
 end$$;
@@ -196,7 +204,7 @@ create index if not exists posting_route_blocks_owner_idx on private.posting_rou
 create index if not exists posting_route_blocks_lifted_by_idx on private.posting_route_blocks(lifted_by) where lifted_by is not null;
 create index if not exists posting_route_blocks_proposed_by_idx on private.posting_route_blocks(release_proposed_by) where release_proposed_by is not null;
 create index if not exists posting_route_blocks_released_by_idx on private.posting_route_blocks(released_by) where released_by is not null;
-comment on table private.posting_route_blocks is 'Posting routes: details checked for an approval of a banned account. An address is a flag for staff only. Separate from private.banned_identities.';
+comment on table private.posting_route_blocks is 'Posting routes: details checked for an approval of a banned account. An address and an email domain are flags for staff only. Separate from private.banned_identities.';
 
 create table if not exists private.posting_route_id_holds (
   id uuid primary key default gen_random_uuid(),
@@ -251,7 +259,7 @@ CREATE OR REPLACE FUNCTION internal.posting_route_blocked(p_kind text, p_value t
 AS $function$
   -- A running block on one confirmed value. Flags never block.
   select exists(select 1 from private.posting_route_blocks b
-    where b.kind=p_kind and b.value=p_value and b.kind<>'address'
+    where b.kind=p_kind and b.value=p_value and b.kind not in ('address','email_domain')
       and b.lifted_at is null and b.released_at is null and b.retain_until>clock_timestamp());
 $function$;
 alter function internal.posting_route_blocked(text,text) owner to postgres;
@@ -263,8 +271,8 @@ CREATE OR REPLACE FUNCTION internal.public_email_domain(p_domain text)
  IMMUTABLE
  SET search_path TO 'pg_catalog'
 AS $function$
-  -- Mail providers open to everyone: their domain says nothing about a company
-  -- and is never blocked.
+  -- Well-known mail providers open to everyone: their domain says nothing about
+  -- a company. Never complete, so a domain is a flag for staff, never a block.
   select coalesce(lower(p_domain) ~ ('(^|[.])(gmail[.]com|googlemail[.]com|yahoo[.]com|yahoo[.]co[.](za|uk|in)|ymail[.]com|rocketmail[.]com'
     '|outlook[.]com|hotmail[.](com|co[.](za|uk))|live[.](com|co[.]za)|msn[.]com|icloud[.]com|me[.]com|mac[.]com|aol[.]com'
     '|proton[.]me|protonmail[.]com|pm[.]me|gmx[.](com|net|de)|mail[.]com|zoho[.]com|zohomail[.]com|yandex[.](com|ru)|mail[.]ru'
@@ -316,6 +324,21 @@ AS $function$
 $function$;
 alter function internal.posting_route_related(uuid,uuid) owner to postgres;
 revoke all on function internal.posting_route_related(uuid,uuid) from public, anon, authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION internal.posting_route_partner_conflict(p_partner uuid, p_owner uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'pg_catalog'
+AS $function$
+  -- The partner is the account itself, shares a phone or email with it, or is
+  -- linked to a staff member who worked on one of its approvals.
+  select internal.posting_route_related(p_partner,p_owner)
+    or exists(select 1 from private.posting_route_permissions r where r.owner_id=p_owner
+      and (internal.posting_route_related(p_partner,r.gathered_by) or internal.posting_route_related(p_partner,r.approved_by)));
+$function$;
+alter function internal.posting_route_partner_conflict(uuid,uuid) owner to postgres;
+revoke all on function internal.posting_route_partner_conflict(uuid,uuid) from public, anon, authenticated, service_role;
 
 CREATE OR REPLACE FUNCTION internal.assert_posting_route_staff(p_staff uuid, p_owner uuid, p_capability text)
  RETURNS void
@@ -416,7 +439,6 @@ AS $function$
     exists(select 1 from private.posting_route_id_holds h where h.owner_id=r.owner_id and h.cleared_at is null)
     or internal.phone_number_banned(r.phone)
     or internal.posting_route_blocked('registration_number',r.registration_number)
-    or internal.posting_route_blocked('email_domain',split_part(r.sign_in_email,'@',2))
     or exists(select 1 from private.posting_route_identities i where i.permission_id=r.id
       and (internal.posting_route_blocked('identity',i.identity_hmac) or exists(select 1 from private.banned_identities b
         where b.identity_hmac=i.identity_hmac and b.retain_until>clock_timestamp())))));
@@ -429,14 +451,21 @@ CREATE OR REPLACE FUNCTION internal.propose_posting_route_block_release(p_block 
  LANGUAGE plpgsql
  SET search_path TO 'pg_catalog'
 AS $function$
-declare actor uuid:=internal.staff_actor('account:restore'); note text; b private.posting_route_blocks; now_at timestamptz;
+declare actor uuid:=internal.staff_actor('account:restore'); note text; subject uuid; b private.posting_route_blocks; now_at timestamptz;
 begin
   note:=internal.retention_reason(p_reason);
+  -- The account first, as the lifting of a ban does.
+  select x.owner_id into subject from private.posting_route_blocks x where x.id=p_block;
+  if subject is not null then perform internal.lock_evidence_subject(subject); end if;
   select x.* into b from private.posting_route_blocks x where x.id=p_block for update;
   actor:=internal.staff_actor('account:restore'); now_at:=clock_timestamp();
-  if b.id is null or b.kind='address' or b.lifted_at is not null or b.released_at is not null or b.retain_until<=now_at then
+  if b.id is null or b.kind in ('address','email_domain') or b.lifted_at is not null or b.released_at is not null or b.retain_until<=now_at then
     raise exception 'block unavailable' using errcode='PT409',detail='posting_route_block_changed'; end if;
   perform internal.assert_posting_route_staff(actor,b.owner_id,'account:restore');
+  -- A wrongly confirmed person: end that approval first.
+  if b.kind='identity' and exists(select 1 from private.posting_route_identities i join private.posting_route_permissions r on r.id=i.permission_id
+      where i.owner_id=b.owner_id and i.identity_hmac=b.value and r.ended_at is null) then
+    raise exception 'end the approval first' using errcode='PT409',detail='posting_route_block_changed'; end if;
   if b.release_proposed_at>now_at-interval '7 days' then
     raise exception 'a release is already waiting' using errcode='PT409',detail='posting_route_block_changed'; end if;
   update private.posting_route_blocks set release_proposed_by=actor,release_proposed_at=now_at,release_reason=note where id=b.id;
@@ -451,9 +480,12 @@ CREATE OR REPLACE FUNCTION internal.review_posting_route_block_release(p_block u
  LANGUAGE plpgsql
  SET search_path TO 'pg_catalog'
 AS $function$
-declare actor uuid:=internal.staff_actor('account:restore'); b private.posting_route_blocks; now_at timestamptz;
+declare actor uuid:=internal.staff_actor('account:restore'); subject uuid; b private.posting_route_blocks; now_at timestamptz;
 begin
   if p_approve is null then raise exception 'decision required' using errcode='22023'; end if;
+  -- The account first, as the lifting of a ban does.
+  select x.owner_id into subject from private.posting_route_blocks x where x.id=p_block;
+  if subject is not null then perform internal.lock_evidence_subject(subject); end if;
   select x.* into b from private.posting_route_blocks x where x.id=p_block for update;
   actor:=internal.staff_actor('account:restore'); now_at:=clock_timestamp();
   if b.id is null or b.lifted_at is not null or b.released_at is not null or b.retain_until<=now_at
@@ -466,11 +498,25 @@ begin
     return jsonb_build_object('block_id',b.id,'status','rejected');
   end if;
   -- Two different people, and the first one may still do this.
-  if b.release_proposed_by is null or internal.same_identity(actor,b.release_proposed_by) then
+  if b.release_proposed_by is null or internal.posting_route_related(actor,b.release_proposed_by) then
     raise exception 'another staff member must do this' using errcode='42501',detail='posting_route_staff_not_allowed'; end if;
   perform internal.assert_posting_route_staff(b.release_proposed_by,b.owner_id,'account:restore');
+  -- A wrongly confirmed person: end that approval first.
+  if b.kind='identity' and exists(select 1 from private.posting_route_identities i join private.posting_route_permissions r on r.id=i.permission_id
+      where i.owner_id=b.owner_id and i.identity_hmac=b.value and r.ended_at is null) then
+    raise exception 'end the approval first' using errcode='PT409',detail='posting_route_block_changed'; end if;
+  if b.kind='phone' then
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('phone-release:'||b.value,2702)); end if;
   update private.posting_route_blocks set released_by=actor,released_at=now_at where id=b.id;
-  return jsonb_build_object('block_id',b.id,'status','released');
+  -- As with the release of a banned number: the blocked account's own proof
+  -- ends, so that whoever holds the number now can prove it. Not while another
+  -- block or ban still runs.
+  if b.kind='phone' and not internal.phone_number_banned(b.value) then
+    update private.verification_phone_proofs p set revoked_at=clock_timestamp()
+      where p.owner_id=b.owner_id and p.phone=b.value and p.revoked_at is null;
+  end if;
+  return jsonb_build_object('block_id',b.id,'status','released','still_blocked',
+    internal.posting_route_blocked(b.kind,b.value) or (b.kind='phone' and internal.phone_number_banned(b.value)));
 end;
 $function$;
 alter function internal.review_posting_route_block_release(uuid,timestamp with time zone,boolean) owner to postgres;
@@ -481,14 +527,17 @@ CREATE OR REPLACE FUNCTION internal.posting_route_permission_guard()
  LANGUAGE plpgsql
  SET search_path TO 'pg_catalog'
 AS $function$
+-- address_key is generated after this trigger.
+declare life constant text[]:=array['expires_at','paused_at','pause_reason','stopped_at','stop_reason','ended_at','end_reason','address_key'];
 begin
   if tg_op='UPDATE' then
-    if (new.id,new.owner_id,new.route,new.route_key) is distinct from (old.id,old.owner_id,old.route,old.route_key) then
-      raise exception 'an approval keeps its account and route' using errcode='23514'; end if;
+    -- Only a pause, a stop, the end or an earlier expiry may be recorded. Any
+    -- other change, and a longer term, is a new approval.
+    if (to_jsonb(new)-life) is distinct from (to_jsonb(old)-life) or new.expires_at>old.expires_at then
+      raise exception 'an approval is not changed' using errcode='23514'; end if;
     if old.ended_at is not null and (new.ended_at,new.expires_at) is distinct from (old.ended_at,old.expires_at) then
       raise exception 'an ended approval stays ended' using errcode='23514'; end if;
-    if (new.gathered_by,new.approved_by,new.phone,new.registration_number,new.sign_in_email)
-      is not distinct from (old.gathered_by,old.approved_by,old.phone,old.registration_number,old.sign_in_email) then return new; end if;
+    return new;
   end if;
   perform internal.lock_evidence_subject(new.owner_id);
   -- Two people: the one who gathered never approves, also not as another
@@ -507,7 +556,12 @@ begin
     or exists(select 1 from private.posting_route_id_holds h where h.owner_id=new.owner_id and h.cleared_at is null)
     or internal.phone_number_banned_for(new.owner_id,new.phone)
     or internal.posting_route_blocked('registration_number',new.registration_number)
-    or internal.posting_route_blocked('email_domain',split_part(new.sign_in_email,'@',2)) then
+    -- Only the phone number the owner proves now, and the company mailbox the
+    -- owner signs in with: a ban may block what stands here.
+    or not exists(select 1 from private.verification_phone_proofs p where p.owner_id=new.owner_id and p.revoked_at is null and p.phone=new.phone)
+    or exists(select 1 from private.accepted_identity_facts f where f.owner_id=new.owner_id and f.revoked_at is null)
+    or (new.route='company' and not exists(select 1 from auth.users u where u.id=new.owner_id
+      and u.email_confirmed_at is not null and lower(u.email)=new.sign_in_email)) then
     raise exception 'this approval cannot be given' using errcode='PT409',detail='posting_route_not_clear'; end if;
   return new;
 end;
@@ -530,6 +584,11 @@ begin
   perform internal.lock_evidence_subject(new.owner_id);
   if not exists(select 1 from private.current_account_access a where a.id=new.owner_id) then
     raise exception 'this approval cannot be given' using errcode='PT409',detail='posting_route_not_clear'; end if;
+  -- The two staff members were compared before this person was known.
+  if exists(select 1 from private.posting_route_permissions r where r.id=new.permission_id and (
+      exists(select 1 from private.accepted_identity_facts f where f.identity_hmac=new.identity_hmac and f.owner_id in (r.gathered_by,r.approved_by))
+      or exists(select 1 from private.posting_route_identities i where i.identity_hmac=new.identity_hmac and i.owner_id in (r.gathered_by,r.approved_by)))) then
+    raise exception 'another staff member must do this' using errcode='42501',detail='posting_route_staff_not_allowed'; end if;
   -- The lock of both ID acceptances, so the same person is never accepted twice.
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(new.identity_hmac,2701));
   if internal.posting_route_identity_clash(new.owner_id,new.identity_hmac) is not null
@@ -559,6 +618,23 @@ $function$;
 alter function internal.posting_route_fact_guard() owner to postgres;
 revoke all on function internal.posting_route_fact_guard() from public, anon, authenticated, service_role;
 
+CREATE OR REPLACE FUNCTION internal.posting_route_phone_guard()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog'
+AS $function$
+begin
+  -- One order with a ban and a release of the same number: the command read the
+  -- blocks before this lock.
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('phone-release:'||new.phone,2702));
+  if internal.posting_route_blocked('phone',new.phone) then
+    raise exception 'phone number unavailable' using errcode='PT409',detail='phone_banned'; end if;
+  return new;
+end;
+$function$;
+alter function internal.posting_route_phone_guard() owner to postgres;
+revoke all on function internal.posting_route_phone_guard() from public, anon, authenticated, service_role;
+
 CREATE OR REPLACE FUNCTION internal.posting_route_id_refused()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -584,14 +660,27 @@ AS $function$
 declare v record;
 begin
   if tg_op='UPDATE' then
+    if not exists(select 1 from private.posting_route_blocks b where b.restriction_id=new.id and b.lifted_at is null) then return null; end if;
+    -- Lifting the ban lifts its blocks: only by staff who could release them.
+    perform internal.assert_posting_route_staff(new.lifted_by,new.account_id,'account:restore');
     update private.posting_route_blocks b set lifted_at=new.lifted_at,lifted_by=new.lifted_by
       where b.restriction_id=new.id and b.lifted_at is null;
     return null;
   end if;
   if not exists(select 1 from private.posting_route_permissions r where r.owner_id=new.account_id) then return null; end if;
+  -- Every fingerprint first, in one order, with those the ban of an accepted ID
+  -- locks after this; then the numbers, so that nobody proves one meanwhile.
+  for v in select distinct x.value from (select i.identity_hmac as value from private.posting_route_identities i where i.owner_id=new.account_id
+      union all select f.identity_hmac from private.accepted_identity_facts f where f.owner_id=new.account_id) x order by 1 loop
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v.value,2701));
+  end loop;
+  for v in select r.phone as value from private.posting_route_permissions r where r.owner_id=new.account_id
+      union select h.phone from private.verification_phone_proofs h where h.owner_id=new.account_id order by 1 loop
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('phone-release:'||v.value,2702));
+  end loop;
   -- Only what was checked for an approval of the banned account, and phone
   -- numbers it proved by code. A number another person proves now stays free.
-  -- The address is a flag for staff and blocks nobody.
+  -- The address and the email domain are flags for staff and block nobody.
   for v in
     select 'identity' as kind,i.identity_hmac as value from private.posting_route_identities i where i.owner_id=new.account_id
     union select 'phone',p.phone from (
@@ -608,8 +697,6 @@ begin
       where r.owner_id=new.account_id and r.address_key is not null
     order by 1,2
   loop
-    if v.kind='identity' then
-      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v.value,2701)); end if;
     insert into private.posting_route_blocks(kind,value,owner_id,restriction_id,blocked_at,retain_until)
       values(v.kind,v.value,new.account_id,new.id,new.starts_at,new.starts_at+interval '5 years')
       on conflict(restriction_id,kind,value) do nothing;
@@ -699,8 +786,8 @@ CREATE OR REPLACE FUNCTION internal.posting_permission_key(p_owner uuid, p_post 
 AS $function$
   -- An accepted ID review always comes first, whatever the post. Otherwise a
   -- running approval on an open route, while the account, phone, area and (for
-  -- a company) sign-in email are still the ones checked and nothing holds the
-  -- approval (internal.posting_route_held). Company posts get no
+  -- a company) sign-in email are still the ones checked, the person of a shop
+  -- is confirmed and nothing holds the approval (internal.posting_route_held). Company posts get no
   -- key here. A shop's post must be the owner's own, in the Business area, in
   -- the approved city, of a shop type everywhere it names one, serve customers
   -- at the shop (delivery may be added), and offer no other phone number than
@@ -712,6 +799,12 @@ AS $function$
     where r.owner_id=p_owner and internal.posting_route_mode(r.route) in ('existing_only','on')
       and r.ended_at is null and r.stopped_at is null and r.paused_at is null
       and r.granted_at<=clock_timestamp() and r.expires_at>clock_timestamp()
+      and (r.route<>'shop_visit' or exists(select 1 from private.posting_route_identities i
+        where i.permission_id=r.id and i.owner_id=r.owner_id))
+      -- Nobody in both groups: an ID accepted since ends the use of the approval,
+      -- also when that ID ends later.
+      and not exists(select 1 from private.accepted_identity_facts f where f.owner_id=r.owner_id
+        and (f.revoked_at is null or f.revoked_at>=r.granted_at))
       and not internal.posting_route_held(r.id)
       and exists(select 1 from private.current_account_access a where a.id=p_owner)
       and exists(select 1 from private.verification_phone_proofs h where h.owner_id=p_owner and h.revoked_at is null
@@ -880,7 +973,7 @@ begin
   if internal.same_identity(p.account_id,actor)
     -- An account with a posting route approval: a shared phone or email counts.
     or (exists(select 1 from private.posting_route_permissions r where r.owner_id=actor)
-      and internal.posting_route_related(p.account_id,actor)) then
+      and internal.posting_route_partner_conflict(p.account_id,actor)) then
     raise exception 'your own partner code does not count' using errcode='PT409',detail='partner_code_own'; end if;
   -- It may replace a record that names no partner; one partner, for good.
   insert into private.account_acquisitions(account_id,source,partner_id)
@@ -919,10 +1012,10 @@ begin
     return 0;
   end if;
   -- An account that has or had a posting route approval: nothing without an
-  -- accepted ID review, or when the partner shares its phone or email.
+  -- accepted ID review, or when the partner is linked to it or to its approval.
   if exists(select 1 from private.posting_route_permissions r where r.owner_id = pay.owner_id)
     and (internal.current_verified_identity(pay.owner_id) is null
-      or internal.posting_route_related(partner.account_id, pay.owner_id)) then
+      or internal.posting_route_partner_conflict(partner.account_id, pay.owner_id)) then
     return 0;
   end if;
   -- Only payments in the 12 months after the member's first payment; a
@@ -962,6 +1055,8 @@ create or replace trigger posting_route_identity_guard before insert or update o
   for each row execute function internal.posting_route_identity_guard();
 create or replace trigger posting_route_fact_guard before insert on private.accepted_identity_facts
   for each row execute function internal.posting_route_fact_guard();
+create or replace trigger posting_route_phone_guard before insert on private.verification_phone_proofs
+  for each row when (new.revoked_at is null) execute function internal.posting_route_phone_guard();
 create or replace trigger posting_route_check_refused after update of status on private.identity_checks
   for each row when (new.status='declined' and old.status<>'declined') execute function internal.posting_route_id_refused();
 create or replace trigger posting_route_check_returned after insert on private.verification_return_requests

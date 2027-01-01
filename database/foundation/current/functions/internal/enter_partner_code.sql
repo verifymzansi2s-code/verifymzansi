@@ -18,7 +18,7 @@ begin
   if internal.same_identity(p.account_id,actor)
     -- An account with a posting route approval: a shared phone or email counts.
     or (exists(select 1 from private.posting_route_permissions r where r.owner_id=actor)
-      and internal.posting_route_related(p.account_id,actor)) then
+      and internal.posting_route_partner_conflict(p.account_id,actor)) then
     raise exception 'your own partner code does not count' using errcode='PT409',detail='partner_code_own'; end if;
   -- It may replace a record that names no partner; one partner, for good.
   insert into private.account_acquisitions(account_id,source,partner_id)

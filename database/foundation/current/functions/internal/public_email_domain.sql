@@ -7,8 +7,8 @@ CREATE OR REPLACE FUNCTION internal.public_email_domain(p_domain text)
  IMMUTABLE
  SET search_path TO 'pg_catalog'
 AS $function$
-  -- Mail providers open to everyone: their domain says nothing about a company
-  -- and is never blocked.
+  -- Well-known mail providers open to everyone: their domain says nothing about
+  -- a company. Never complete, so a domain is a flag for staff, never a block.
   select coalesce(lower(p_domain) ~ ('(^|[.])(gmail[.]com|googlemail[.]com|yahoo[.]com|yahoo[.]co[.](za|uk|in)|ymail[.]com|rocketmail[.]com'
     '|outlook[.]com|hotmail[.](com|co[.](za|uk))|live[.](com|co[.]za)|msn[.]com|icloud[.]com|me[.]com|mac[.]com|aol[.]com'
     '|proton[.]me|protonmail[.]com|pm[.]me|gmx[.](com|net|de)|mail[.]com|zoho[.]com|zohomail[.]com|yandex[.](com|ru)|mail[.]ru'

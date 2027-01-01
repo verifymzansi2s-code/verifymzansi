@@ -6,14 +6,17 @@ CREATE OR REPLACE FUNCTION internal.posting_route_permission_guard()
  LANGUAGE plpgsql
  SET search_path TO 'pg_catalog'
 AS $function$
+-- address_key is generated after this trigger.
+declare life constant text[]:=array['expires_at','paused_at','pause_reason','stopped_at','stop_reason','ended_at','end_reason','address_key'];
 begin
   if tg_op='UPDATE' then
-    if (new.id,new.owner_id,new.route,new.route_key) is distinct from (old.id,old.owner_id,old.route,old.route_key) then
-      raise exception 'an approval keeps its account and route' using errcode='23514'; end if;
+    -- Only a pause, a stop, the end or an earlier expiry may be recorded. Any
+    -- other change, and a longer term, is a new approval.
+    if (to_jsonb(new)-life) is distinct from (to_jsonb(old)-life) or new.expires_at>old.expires_at then
+      raise exception 'an approval is not changed' using errcode='23514'; end if;
     if old.ended_at is not null and (new.ended_at,new.expires_at) is distinct from (old.ended_at,old.expires_at) then
       raise exception 'an ended approval stays ended' using errcode='23514'; end if;
-    if (new.gathered_by,new.approved_by,new.phone,new.registration_number,new.sign_in_email)
-      is not distinct from (old.gathered_by,old.approved_by,old.phone,old.registration_number,old.sign_in_email) then return new; end if;
+    return new;
   end if;
   perform internal.lock_evidence_subject(new.owner_id);
   -- Two people: the one who gathered never approves, also not as another
@@ -32,7 +35,12 @@ begin
     or exists(select 1 from private.posting_route_id_holds h where h.owner_id=new.owner_id and h.cleared_at is null)
     or internal.phone_number_banned_for(new.owner_id,new.phone)
     or internal.posting_route_blocked('registration_number',new.registration_number)
-    or internal.posting_route_blocked('email_domain',split_part(new.sign_in_email,'@',2)) then
+    -- Only the phone number the owner proves now, and the company mailbox the
+    -- owner signs in with: a ban may block what stands here.
+    or not exists(select 1 from private.verification_phone_proofs p where p.owner_id=new.owner_id and p.revoked_at is null and p.phone=new.phone)
+    or exists(select 1 from private.accepted_identity_facts f where f.owner_id=new.owner_id and f.revoked_at is null)
+    or (new.route='company' and not exists(select 1 from auth.users u where u.id=new.owner_id
+      and u.email_confirmed_at is not null and lower(u.email)=new.sign_in_email)) then
     raise exception 'this approval cannot be given' using errcode='PT409',detail='posting_route_not_clear'; end if;
   return new;
 end;

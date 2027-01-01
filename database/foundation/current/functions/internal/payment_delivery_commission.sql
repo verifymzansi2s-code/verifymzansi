@@ -23,10 +23,10 @@ begin
     return 0;
   end if;
   -- An account that has or had a posting route approval: nothing without an
-  -- accepted ID review, or when the partner shares its phone or email.
+  -- accepted ID review, or when the partner is linked to it or to its approval.
   if exists(select 1 from private.posting_route_permissions r where r.owner_id = pay.owner_id)
     and (internal.current_verified_identity(pay.owner_id) is null
-      or internal.posting_route_related(partner.account_id, pay.owner_id)) then
+      or internal.posting_route_partner_conflict(partner.account_id, pay.owner_id)) then
     return 0;
   end if;
   -- Only payments in the 12 months after the member's first payment; a

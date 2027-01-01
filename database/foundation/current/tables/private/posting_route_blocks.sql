@@ -37,4 +37,4 @@ CREATE INDEX posting_route_blocks_proposed_by_idx ON private.posting_route_block
 CREATE INDEX posting_route_blocks_released_by_idx ON private.posting_route_blocks USING btree (released_by) WHERE (released_by IS NOT NULL);
 CREATE INDEX posting_route_blocks_value_idx ON private.posting_route_blocks USING btree (kind, value);
 revoke all on private.posting_route_blocks from public;
-comment on table private.posting_route_blocks is 'Posting routes: details checked for an approval of a banned account. An address is a flag for staff only. Separate from private.banned_identities.';
+comment on table private.posting_route_blocks is 'Posting routes: details checked for an approval of a banned account. An address and an email domain are flags for staff only. Separate from private.banned_identities.';

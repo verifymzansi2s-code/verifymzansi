@@ -13,7 +13,6 @@ AS $function$
     exists(select 1 from private.posting_route_id_holds h where h.owner_id=r.owner_id and h.cleared_at is null)
     or internal.phone_number_banned(r.phone)
     or internal.posting_route_blocked('registration_number',r.registration_number)
-    or internal.posting_route_blocked('email_domain',split_part(r.sign_in_email,'@',2))
     or exists(select 1 from private.posting_route_identities i where i.permission_id=r.id
       and (internal.posting_route_blocked('identity',i.identity_hmac) or exists(select 1 from private.banned_identities b
         where b.identity_hmac=i.identity_hmac and b.retain_until>clock_timestamp())))));
