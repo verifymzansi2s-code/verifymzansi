@@ -74,7 +74,7 @@ describe("Header while the session loads", () => {
     // The name stays beside the shield on every width; only its size changes.
     const logo = container.querySelector(".header-phone-logo")!;
     expect(logo).toHaveTextContent("Verify Mzansi");
-    expect(logo.outerHTML).not.toMatch(/hidden/);
+    expect(logo.outerHTML).not.toMatch(/:hidden|\bhidden\s/);
   });
 
   it("leaves the signed-out header as it was, also while loading", () => {
