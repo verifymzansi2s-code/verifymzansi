@@ -29,6 +29,11 @@ begin
     select * into binding from private.identity_ban_bindings where decision_id=d.id;
     if found then
       perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(binding.identity_hmac,2701));
+      -- The released numbers of this account before the rows of the ID ban, as
+      -- the release of a banned number does.
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('phone-release:'||n.value,2702))
+        from (select distinct p.value from private.posting_route_blocks p where p.owner_id=x.account_id and p.kind='phone'
+          and p.released_at is not null and p.lifted_at is null order by 1) n;
       if exists(select 1 from private.banned_identities b where b.identity_hmac=binding.identity_hmac and b.decision_id=d.id) then
         select i.* into replacement from private.identity_ban_bindings i join private.decisions other on other.id=i.decision_id
           where i.identity_hmac=binding.identity_hmac and i.decision_id<>d.id and i.retain_until>clock_timestamp() and other.status='approved'

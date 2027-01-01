@@ -102,7 +102,7 @@ begin
       ('internal.same_identity(uuid,uuid)','535e5c87d944edd45bd2b3dce28f98b6','f61e4ce92737768230a6b80268b80f2d',false,'','s'),
       ('internal.assess_identity_upload(uuid,text,text,text)','ec8355fe3797a0ecdc58a0d8494c1cb5','adb182d0629314c7fe7e08e98d2383f2',true,'service_role','s'),
       ('internal.slot_limit_key(uuid)','1c6f86c48a2aee77dd7a830c9edba7d2','f22161828e96525602a1785136a59838',false,'','v'),
-      ('internal.lift_frontend_account_restriction(uuid,integer,text)','6cf9c2c147cf3d684583866c9c81a33a','73545bbde8d4e6188abcf0b11281d5a4',true,'authenticated','v'),
+      ('internal.lift_frontend_account_restriction(uuid,integer,text)','6cf9c2c147cf3d684583866c9c81a33a','5f61d8be09e3ddf4453d358c51437761',true,'authenticated','v'),
       ('internal.slot_approval_ends(uuid)','0d275aee161c90cae95ed61cdf284529','6a96ae9eb99a135f851d521000975bc0',false,'','v'),
       ('internal.member_second_step(uuid,jsonb)','f6c34233b52010f88a6613d3c7789789','5db3717cd02df042c2a2d2182259a486',true,'','v'),
       ('internal.posting_permission_key(uuid,uuid)','ee441ba79668a66eaae5900c597001d9','e68443e62e1e9a76d40ab6b4a264c0a6',false,'','v'),
@@ -129,11 +129,11 @@ begin
       ('internal.clear_posting_route_id_holds(uuid,text)',null::text,'83ac967a6759d3af3e6cf1c314c1dc02',false,'','v'),
       ('internal.posting_route_held(uuid)',null::text,'49fa90eb08a9db58b6d97ad2d068a1b1',false,'','s'),
       ('internal.free_posting_route_phone(uuid,text)',null::text,'dbfc49ae6abd5c38e03e56afddbc2600',false,'','v'),
-      ('internal.finish_posting_route_lift(uuid)',null::text,'2e8f76be684e7249939c775f11a8f75a',false,'','v'),
+      ('internal.finish_posting_route_lift(uuid)',null::text,'041a0f13302984509b9e8a169323490b',false,'','v'),
       ('internal.propose_posting_route_block_release(uuid,text)',null::text,'2671df9edae9034cd464543576afa27a',false,'','v'),
       ('internal.review_posting_route_block_release(uuid,timestamp with time zone,boolean)',null::text,'6f613a6ea35d949e49c6fffe5a0723ae',false,'','v'),
       ('internal.posting_route_permission_guard()',null::text,'e938fc7203fa361d289505b977a2f03e',false,'','v'),
-      ('internal.posting_route_identity_guard()',null::text,'58bcb8c97b24f910bc50433e3a1b005f',false,'','v'),
+      ('internal.posting_route_identity_guard()',null::text,'45eb02c9448a42ab6be40bec572b7e9c',false,'','v'),
       ('internal.posting_route_fact_guard()',null::text,'1a2f4306723bf8ef19216525a014f909',false,'','v'),
       ('internal.posting_route_phone_guard()',null::text,'e8e9814e10fb3c12deea6beaf35f5682',false,'','v'),
       ('internal.posting_route_id_refused()',null::text,'f663fb83290f458d4d5361cf9ff8f6a2',false,'','v'),
@@ -492,16 +492,16 @@ CREATE OR REPLACE FUNCTION internal.finish_posting_route_lift(p_restriction uuid
 AS $function$
 declare x private.frontend_account_restrictions; v record;
 begin
-  -- The end of the lifting of a ban, after its ID ban is gone and every wait:
-  -- who lifted it may still do so, and a number released under another ban that
-  -- still runs becomes free.
+  -- The end of the lifting of a ban, after its ID ban is gone: a number released
+  -- under another ban that still runs becomes free. Last, after every wait: who
+  -- lifted it may still do so.
   select r.* into x from private.frontend_account_restrictions r where r.id=p_restriction and r.lifted_at is not null;
-  if exists(select 1 from private.posting_route_blocks b where b.restriction_id=x.id) then
-    perform internal.assert_posting_route_staff(x.lifted_by,x.account_id,'account:restore'); end if;
   for v in select distinct b.value from private.posting_route_blocks b where b.owner_id=x.account_id and b.kind='phone'
       and b.released_at is not null and b.lifted_at is null order by 1 loop
     perform internal.free_posting_route_phone(x.account_id,v.value);
   end loop;
+  if exists(select 1 from private.posting_route_blocks b where b.restriction_id=x.id) then
+    perform internal.assert_posting_route_staff(x.lifted_by,x.account_id,'account:restore'); end if;
 end;
 $function$;
 alter function internal.finish_posting_route_lift(uuid) owner to postgres;
@@ -646,7 +646,7 @@ begin
     if old.corrected_at is null and new.corrected_at is not null and (to_jsonb(new)-'corrected_at')=(to_jsonb(old)-'corrected_at')
       and exists(select 1 from private.posting_route_permissions r where r.id=new.permission_id and r.ended_at is not null)
       and exists(select 1 from private.posting_route_blocks b where b.owner_id=new.owner_id and b.kind='identity'
-        and b.value=new.identity_hmac and b.released_at is not null) then return new; end if;
+        and b.value=new.identity_hmac and b.released_at=new.corrected_at and b.released_at>=new.recorded_at) then return new; end if;
     raise exception 'a confirmed identity cannot be changed' using errcode='23514'; end if;
   if new.corrected_at is not null or not exists(select 1 from private.posting_route_permissions r where r.id=new.permission_id and r.owner_id=new.owner_id
       and r.route='shop_visit' and r.ended_at is null) then
@@ -877,6 +877,11 @@ begin
     select * into binding from private.identity_ban_bindings where decision_id=d.id;
     if found then
       perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(binding.identity_hmac,2701));
+      -- The released numbers of this account before the rows of the ID ban, as
+      -- the release of a banned number does.
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('phone-release:'||n.value,2702))
+        from (select distinct p.value from private.posting_route_blocks p where p.owner_id=x.account_id and p.kind='phone'
+          and p.released_at is not null and p.lifted_at is null order by 1) n;
       if exists(select 1 from private.banned_identities b where b.identity_hmac=binding.identity_hmac and b.decision_id=d.id) then
         select i.* into replacement from private.identity_ban_bindings i join private.decisions other on other.id=i.decision_id
           where i.identity_hmac=binding.identity_hmac and i.decision_id<>d.id and i.retain_until>clock_timestamp() and other.status='approved'

@@ -8,16 +8,16 @@ CREATE OR REPLACE FUNCTION internal.finish_posting_route_lift(p_restriction uuid
 AS $function$
 declare x private.frontend_account_restrictions; v record;
 begin
-  -- The end of the lifting of a ban, after its ID ban is gone and every wait:
-  -- who lifted it may still do so, and a number released under another ban that
-  -- still runs becomes free.
+  -- The end of the lifting of a ban, after its ID ban is gone: a number released
+  -- under another ban that still runs becomes free. Last, after every wait: who
+  -- lifted it may still do so.
   select r.* into x from private.frontend_account_restrictions r where r.id=p_restriction and r.lifted_at is not null;
-  if exists(select 1 from private.posting_route_blocks b where b.restriction_id=x.id) then
-    perform internal.assert_posting_route_staff(x.lifted_by,x.account_id,'account:restore'); end if;
   for v in select distinct b.value from private.posting_route_blocks b where b.owner_id=x.account_id and b.kind='phone'
       and b.released_at is not null and b.lifted_at is null order by 1 loop
     perform internal.free_posting_route_phone(x.account_id,v.value);
   end loop;
+  if exists(select 1 from private.posting_route_blocks b where b.restriction_id=x.id) then
+    perform internal.assert_posting_route_staff(x.lifted_by,x.account_id,'account:restore'); end if;
 end;
 $function$;
 alter function internal.finish_posting_route_lift(uuid) owner to postgres;

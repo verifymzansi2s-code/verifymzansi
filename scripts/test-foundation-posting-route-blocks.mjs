@@ -42,7 +42,7 @@ const BODIES = {
   ],
   "internal.lift_frontend_account_restriction(uuid,integer,text)": [
     "6cf9c2c147cf3d684583866c9c81a33a",
-    "73545bbde8d4e6188abcf0b11281d5a4",
+    "5f61d8be09e3ddf4453d358c51437761",
   ],
   "internal.slot_approval_ends(uuid)": [
     "0d275aee161c90cae95ed61cdf284529",
@@ -854,6 +854,15 @@ await runTwoAdminUpdateCheck(
         )
       );
       assert.deepEqual([corrected.status, corrected.still_blocked], ["released", false]);
+      // That release covers only what was confirmed before it, at its own moment.
+      fails(
+        `begin; set local session_replication_role=replica;
+        update private.posting_route_identities set corrected_at=null where owner_id='${person.id}';
+        set local session_replication_role=origin;
+        update private.posting_route_identities set corrected_at=clock_timestamp() where owner_id='${person.id}'; commit;`,
+        "23514",
+        /cannot be changed/
+      );
       // The right holder is free, also after another ban of the first account.
       const holder = ready("right-person");
       holder.permission = q(approvalSql(holder));
@@ -874,65 +883,99 @@ await runTwoAdminUpdateCheck(
         "PT409"
       );
     });
-    await check("a number released under one ban is free once the other ban is lifted", () => {
-      const person = shop("two-bans");
-      for (const who of [admin, admin2]) answer(who, person);
-      ban(person);
-      const second = ban(person);
-      const id = q(
-        `select b.id from private.posting_route_blocks b where b.owner_id='${person.id}' and b.kind='phone' and b.restriction_id<>'${second}';`
-      );
-      const at = json(
-        inside(admin, `select internal.propose_posting_route_block_release('${id}','${REASON}');`)
-      ).proposed_at;
-      const released = json(
-        inside(admin2, `select internal.review_posting_route_block_release('${id}','${at}',true);`)
-      );
-      assert.equal(released.still_blocked, true);
-      const next = withoutId("blocks-two-bans-next");
-      q(
-        `set session_replication_role=replica; delete from private.verification_phone_proofs where owner_id='${next.id}';`
-      );
-      fails(verifyPhoneSql(next, person.phone), "PT409", /phone_banned/);
-      const other = reviewer("blocks-two-bans-lifter", "admin");
-      answer(other, person);
-      json(liftSql(second, other));
-      assert.equal(json(verifyPhoneSql(next, person.phone)).verified, true);
-      // The other ban also covers the number through an ID ban.
-      const mixed = shop("mixed-bans");
-      for (const who of [admin, admin2, other]) answer(who, mixed);
-      ban(mixed);
-      const withId = ban(mixed);
-      const print = fingerprintOf("blocks-mixed");
-      q(`set session_replication_role=replica;
+    await check(
+      "a number released under one ban is free once the other ban is lifted",
+      async () => {
+        const person = shop("two-bans");
+        for (const who of [admin, admin2]) answer(who, person);
+        ban(person);
+        const second = ban(person);
+        const id = q(
+          `select b.id from private.posting_route_blocks b where b.owner_id='${person.id}' and b.kind='phone' and b.restriction_id<>'${second}';`
+        );
+        const at = json(
+          inside(admin, `select internal.propose_posting_route_block_release('${id}','${REASON}');`)
+        ).proposed_at;
+        const released = json(
+          inside(
+            admin2,
+            `select internal.review_posting_route_block_release('${id}','${at}',true);`
+          )
+        );
+        assert.equal(released.still_blocked, true);
+        const next = withoutId("blocks-two-bans-next");
+        q(
+          `set session_replication_role=replica; delete from private.verification_phone_proofs where owner_id='${next.id}';`
+        );
+        fails(verifyPhoneSql(next, person.phone), "PT409", /phone_banned/);
+        const other = reviewer("blocks-two-bans-lifter", "admin");
+        answer(other, person);
+        json(liftSql(second, other));
+        assert.equal(json(verifyPhoneSql(next, person.phone)).verified, true);
+        // The other ban also covers the number through an ID ban.
+        const mixed = shop("mixed-bans");
+        for (const who of [admin, admin2, other]) answer(who, mixed);
+        ban(mixed);
+        const withId = ban(mixed);
+        const print = fingerprintOf("blocks-mixed");
+        q(`set session_replication_role=replica;
         with d as (select decision_id as id,starts_at as at from private.frontend_account_restrictions where id='${withId}'),
           b as (insert into private.identity_ban_bindings(decision_id,fact_id,identity_hmac,category,approved_at,retain_until)
             select id,gen_random_uuid(),'${print}','fraud',at,at+interval '5 years' from d)
         insert into private.banned_identities(identity_hmac,decision_id,category,banned_at,retain_until)
           select '${print}',id,'fraud',at,at+interval '5 years' from d;
         insert into private.banned_phone_numbers(identity_hmac,phone) values('${print}','${mixed.phone}');`);
-      const mixedId = q(
-        `select b.id from private.posting_route_blocks b where b.owner_id='${mixed.id}' and b.kind='phone' and b.restriction_id<>'${withId}';`
-      );
-      const mixedAt = json(
-        inside(
-          admin,
-          `select internal.propose_posting_route_block_release('${mixedId}','${REASON}');`
-        )
-      ).proposed_at;
-      json(
-        inside(
-          admin2,
-          `select internal.review_posting_route_block_release('${mixedId}','${mixedAt}',true);`
-        )
-      );
-      json(liftSql(withId, other));
-      const last = withoutId("blocks-mixed-next");
-      q(
-        `set session_replication_role=replica; delete from private.verification_phone_proofs where owner_id='${last.id}';`
-      );
-      assert.equal(json(verifyPhoneSql(last, mixed.phone)).verified, true);
-    });
+        const mixedId = q(
+          `select b.id from private.posting_route_blocks b where b.owner_id='${mixed.id}' and b.kind='phone' and b.restriction_id<>'${withId}';`
+        );
+        const mixedAt = json(
+          inside(
+            admin,
+            `select internal.propose_posting_route_block_release('${mixedId}','${REASON}');`
+          )
+        ).proposed_at;
+        json(
+          inside(
+            admin2,
+            `select internal.review_posting_route_block_release('${mixedId}','${mixedAt}',true);`
+          )
+        );
+        // Who lifts it loses the independence while the lift waits for the number.
+        const { session } = psqlSessions(database);
+        const whileLocked = async (then) => {
+          const lock = `select pg_advisory_xact_lock(hashtextextended('phone-release:${mixed.phone}',2702));`;
+          return Promise.all([
+            session(`begin; ${lock} select pg_sleep(1.5); ${then} commit;`),
+            new Promise((done) => setTimeout(done, 500)).then(() =>
+              session(liftSql(withId, other))
+            ),
+          ]);
+        };
+        let [held, lift] = await whileLocked(
+          `insert into private.posting_route_staff_answers(staff_id,owner_id,independent) values('${other.id}','${mixed.id}',false);`
+        );
+        assert.equal(held.status, 0, held.stderr);
+        assert.match(lift.stderr, /posting_route_staff_not_allowed/);
+        answer(other, mixed);
+        // The release of the same number under the ID ban at the same moment.
+        [held, lift] = await whileLocked(
+          `select 1 from private.banned_phone_numbers where phone='${mixed.phone}' for update;`
+        );
+        assert.equal(held.status, 0, held.stderr);
+        assert.equal(lift.status, 0, lift.stderr);
+        assert.equal(
+          q(
+            `select lifted_at is not null from private.frontend_account_restrictions where id='${withId}';`
+          ),
+          "t"
+        );
+        const last = withoutId("blocks-mixed-next");
+        q(
+          `set session_replication_role=replica; delete from private.verification_phone_proofs where owner_id='${last.id}';`
+        );
+        assert.equal(json(verifyPhoneSql(last, mixed.phone)).verified, true);
+      }
+    );
     await check("a partner code or a new name at the same moment as the approval", async () => {
       const { session } = psqlSessions(database);
       const later = (sql) => new Promise((done) => setTimeout(done, 500)).then(() => session(sql));
