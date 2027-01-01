@@ -344,13 +344,15 @@ function HeaderInner({
           <Link
             href="/"
             prefetch={false}
-            aria-label="VerifyMzansi — Home"
+            // The words on screen, in order, so voice control finds the link by them.
+            aria-label="Trusted marketplace Verify Mzansi, home"
             className="group flex min-w-0 items-center gap-2 rounded-lg sm:gap-3"
           >
             <BrandLogo
               size="md"
               variant="transparent"
               priority
+              decorative
               // The name always shows beside the shield. Where the buttons need the room
               // (narrow phones, more so signed in) the whole logo gets smaller instead.
               className={cn("header-phone-logo", isAuthenticated && "header-phone-logo-member")}

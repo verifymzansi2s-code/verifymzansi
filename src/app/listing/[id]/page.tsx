@@ -76,6 +76,20 @@ export default async function ListingDetailPage({ params }: ListingDetailPagePro
 
   if (!listing) notFound();
 
+  // Needs only the post's category, so it does not wait for the seller reads below.
+  const similarCategory = (listing.category ?? "").trim();
+  const similarCollectionRead = withPublicEdgeDataCache(
+    `public-similar:listings|${similarCategory.toLowerCase()}`,
+    () =>
+      readRestoredCollection(
+        foundationServerPublicApi(),
+        "listings",
+        new URLSearchParams({ category: listing.category ?? "", limit: "5" }),
+        { withEngagement: false }
+      ),
+    { ttlSeconds: 60 }
+  ).catch(() => ({ rows: [] }));
+
   preloadHeroImage(listing.video_thumbnail || listing.photos?.[0]);
 
   const publicPost = await restoredPublicDetail(id);
@@ -110,18 +124,6 @@ export default async function ListingDetailPage({ params }: ListingDetailPagePro
     : null;
 
   const sellerBusiness = await sellerBusinessRead;
-  const similarCategory = (listing.category ?? "").trim();
-  const similarCollectionRead = withPublicEdgeDataCache(
-    `public-similar:listings|${similarCategory.toLowerCase()}`,
-    () =>
-      readRestoredCollection(
-        foundationServerPublicApi(),
-        "listings",
-        new URLSearchParams({ category: listing.category ?? "", limit: "5" }),
-        { withEngagement: false }
-      ),
-    { ttlSeconds: 60 }
-  ).catch(() => ({ rows: [] }));
   const listingViewCount = listing.view_count ?? 0;
 
   const immersiveSlide = presentListingSlide(

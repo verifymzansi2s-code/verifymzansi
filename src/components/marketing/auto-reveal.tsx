@@ -10,16 +10,17 @@ const SKIP_INSIDE =
   '.reveal, [role="dialog"], [role="alertdialog"], [data-no-reveal], .scrollbar-hide, [class*="overflow-x-auto"], [class*="overflow-x-scroll"], [class*="snap-x"]';
 const STAGGER_MS = 45;
 const MAX_STAGGER_STEPS = 3;
-const KEYFRAMES: Keyframe[] = [
-  { opacity: 0.15, transform: "translateY(14px)" },
-  { opacity: 1, transform: "none" },
-];
+/**
+ * Movement only, never opacity: a waiting card can still be reached without scrolling
+ * (find in page, a keyboard jump, a full-page picture), so its words stay readable.
+ */
+const KEYFRAMES: Keyframe[] = [{ transform: "translateY(14px)" }, { transform: "none" }];
 
 /**
  * Site-wide scroll entrance. After each navigation it finds the cards below the fold and
- * lets them fade up as they arrive, staggering neighbours. It uses the Web Animations API
+ * lets them rise into place as they arrive, staggering neighbours. It uses the Web Animations API
  * and never writes classes or attributes, so it can't disturb hydration or React renders.
- * Nothing is hidden on the server, without JavaScript, above the fold, under reduced
+ * Nothing moves on the server, without JavaScript, above the fold, under reduced
  * motion or in Playwright runs, and a finished entrance leaves no styles behind.
  */
 export function AutoReveal() {
@@ -62,8 +63,8 @@ export function AutoReveal() {
       for (const el of picked) {
         const step = stepByParent.get(el.parentElement) ?? 0;
         stepByParent.set(el.parentElement, step + 1);
-        // Paused at the start of a backwards-filled animation, the card holds its hidden
-        // first frame until it scrolls into view and the animation plays.
+        // Paused at the start of a backwards-filled animation, the card holds its
+        // lowered first frame until it scrolls into view and the animation plays.
         const animation = el.animate(KEYFRAMES, {
           duration: 380,
           delay: Math.min(step, MAX_STAGGER_STEPS) * STAGGER_MS,

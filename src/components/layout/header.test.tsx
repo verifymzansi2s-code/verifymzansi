@@ -77,6 +77,16 @@ describe("Header while the session loads", () => {
     expect(logo.outerHTML).not.toMatch(/:hidden|\bhidden\s/);
   });
 
+  it("names the logo link with the words it shows, once", () => {
+    mocks.auth = auth({});
+    const { container } = renderHeader(false);
+    const home = screen.getByRole("link", { name: "Trusted marketplace Verify Mzansi, home" });
+    const shown = container.querySelector(".header-phone-logo")!.textContent!;
+    expect(shown.replace(/\s/g, "")).toBe("TrustedmarketplaceVerifyMzansi");
+    expect(home).toHaveAttribute("href", "/");
+    expect(home.querySelector('[role="img"]')).toBeNull();
+  });
+
   it("leaves the signed-out header as it was, also while loading", () => {
     mocks.auth = auth({ isLoading: true });
     renderHeader(false);
