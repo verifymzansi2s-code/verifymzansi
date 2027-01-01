@@ -82,7 +82,8 @@ describe("Header while the session loads", () => {
     const { container } = renderHeader(false);
     const home = screen.getByRole("link", { name: "Trusted marketplace Verify Mzansi, home" });
     const shown = container.querySelector(".header-phone-logo")!.textContent!;
-    expect(shown.replace(/\s/g, "")).toBe("TrustedmarketplaceVerifyMzansi");
+    expect(shown).toBe("Trusted marketplace Verify Mzansi");
+    expect(home.getAttribute("aria-label")).toContain(shown);
     expect(home).toHaveAttribute("href", "/");
     expect(home.querySelector('[role="img"]')).toBeNull();
   });

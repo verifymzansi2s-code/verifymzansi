@@ -99,6 +99,8 @@ export function BrandMark({
             Trusted marketplace
           </span>
         )}
+        {/* Not drawn: keeps the two lines separate words for a link named by them. */}
+        {hideKicker ? null : " "}
         <span
           className={cn(
             "whitespace-nowrap font-display font-bold tracking-[-0.02em]",
