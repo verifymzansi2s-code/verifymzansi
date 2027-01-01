@@ -368,6 +368,13 @@ const OWNER_TABLES = [
   // Posting routes (20261226024500_posting_route_base): A's approvals, those A
   // gathered or approved as staff, their history, and setting changes A made.
   ["posting_route_permissions", "owner_id=$1 or gathered_by=$1 or approved_by=$1"],
+  ["posting_route_identities", "owner_id=$1"],
+  [
+    "posting_route_blocks",
+    "owner_id=$1 or lifted_by=$1 or release_proposed_by=$1 or released_by=$1",
+  ],
+  ["posting_route_id_holds", "owner_id=$1 or cleared_by=$1"],
+  ["posting_route_staff_answers", "staff_id=$1 or owner_id=$1"],
   [
     "posting_route_permission_events",
     "actor_id=$1 or permission_id in (select id from private.posting_route_permissions where owner_id=$1)",

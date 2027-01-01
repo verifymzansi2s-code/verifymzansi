@@ -175,12 +175,12 @@ export interface FoundationPendingPayment {
 export class FoundationPendingPaymentError extends FoundationBillingError {
   override name = "FoundationPendingPaymentError";
 
-  constructor(readonly pendingPayment: FoundationPendingPayment) {
-    super(
-      409,
-      "You already have a pending payment for this area. Continue the payment or cancel it before choosing another plan.",
-      "PENDING_PAYMENT_EXISTS"
-    );
+  constructor(
+    readonly pendingPayment: FoundationPendingPayment,
+    message = "You already have a pending payment for this area. Continue the payment or cancel it before choosing another plan.",
+    code = "PENDING_PAYMENT_EXISTS"
+  ) {
+    super(409, message, code);
   }
 }
 /** A database command's refusal or outage (`command` below). */
@@ -209,6 +209,36 @@ const SLOT_CHECKOUT_REFUSALS: Readonly<
     "SLOT_LIMIT_REACHED",
   ],
 };
+/** Days are never sold beyond the end of an account's approval to post
+ * (20261231190000_posting_route_slots.sql). */
+const APPROVAL_ENDS_FIRST = [
+  409,
+  "Your approval to post ends before these days would, so this order cannot go ahead. If you have already paid for it, check that payment first. Contact us to renew your approval.",
+  "APPROVAL_ENDS_FIRST",
+] as const;
+/** An order made earlier that the approval no longer covers. It may already be
+ * open or paid at Ozow, so this never says that nothing was paid. */
+const APPROVAL_EXCLUDES_ORDER = [
+  409,
+  "Your approval to post does not cover this order, so it cannot be paid now. If you have already paid it, check the payment before you try again; otherwise cancel it.",
+  "APPROVAL_EXCLUDES_ORDER",
+] as const;
+function approvalRefusal(name: BillingRpcName, error: { code?: string; details?: string | null }) {
+  const reason =
+    hasDatabaseReason(error, "posting_approval_ends_first") ||
+    hasDatabaseReason(error, "posting_approval_other_order") ||
+    hasDatabaseReason(error, "posting_approval_limit");
+  if (
+    name === "claim_checkout_request" ||
+    name === "complete_checkout_request" ||
+    hasDatabaseReason(error, "posting_approval_other_order")
+  )
+    return reason ? APPROVAL_EXCLUDES_ORDER : null;
+  return (name === "start_slot_checkout" || name === "start_slot_renewal_checkout") &&
+    hasDatabaseReason(error, "posting_approval_ends_first")
+    ? APPROVAL_ENDS_FIRST
+    : null;
+}
 /** The renewal checkout's refusals (api.start_slot_renewal_checkout). */
 const RENEWAL_CHECKOUT_REFUSALS: Readonly<
   Record<string, readonly [status: 400 | 403 | 404 | 409, message: string, code: string]>
@@ -375,6 +405,12 @@ function packageTeamRefusal(error: { code?: string; details?: string | null }) {
       "No VerifyMzansi account can join with this email. Ask the person to sign up first.",
       "MEMBER_UNAVAILABLE",
     ] as const;
+  if (error.code === "PT409" && hasDatabaseReason(error, "package_team_not_available"))
+    return [
+      409,
+      "This account cannot join a package team. It posts with its own slots.",
+      "TEAM_NOT_AVAILABLE",
+    ] as const;
   if (error.code === "PT409" && hasDatabaseReason(error, "package_invite_unavailable"))
     return [409, "This invitation is no longer waiting.", "INVITE_UNAVAILABLE"] as const;
   return null;
@@ -407,51 +443,53 @@ async function command(
   const { data, error } = await billingRpc(api).rpc(name, args);
   const refusal = !error
     ? null
-    : (name === "start_slot_checkout" || name === "start_slot_renewal_checkout") &&
-        error.code === "PT409" &&
-        hasDatabaseReason(error, "package_active")
-      ? PACKAGE_ACTIVE
-      : name === "start_slot_checkout"
-        ? SLOT_CHECKOUT_REFUSALS[error.code ?? ""]
-        : name === "start_slot_renewal_checkout"
-          ? error.code === "PT409" && hasDatabaseReason(error, "renewal_not_open")
-            ? RENEWAL_NOT_OPEN
-            : RENEWAL_CHECKOUT_REFUSALS[error.code ?? ""]
-          : name === "start_package_checkout"
-            ? error.code === "PT409" && hasDatabaseReason(error, "package_invoice_unpaid")
-              ? PACKAGE_INVOICE_UNPAID
-              : error.code === "PT409" && !hasDatabaseReason(error, "package_active")
-                ? null
-                : PACKAGE_CHECKOUT_REFUSALS[error.code ?? ""]
-            : name === "start_package_add_checkout"
-              ? packageAddRefusal(error)
-              : name === "start_package_renewal_checkout"
-                ? packageRenewalRefusal(error)
-                : name === "manage_plan_member"
-                  ? packageTeamRefusal(error)
-                  : name === "cancel_my_package_renewal" &&
-                      error.code === "PT409" &&
-                      hasDatabaseReason(error, "package_renewal_not_waiting")
-                    ? ([
-                        409,
-                        "No renewal of this package is waiting to start.",
-                        "RENEWAL_NOT_WAITING",
-                      ] as const)
-                    : // A package checkout is not sent to Ozow beside a package or an
-                      // unpaid package invoice (update 20261119151152), nor an add
-                      // whose package ended, has fewer than 7 days left or whose
-                      // price is older than 30 minutes (P4b): the checkout's words.
-                      name === "claim_checkout_request" && error.code === "PT409"
-                      ? hasDatabaseReason(error, "package_invoice_unpaid")
-                        ? PACKAGE_INVOICE_UNPAID
-                        : hasDatabaseReason(error, "package_active")
-                          ? PACKAGE_CHECKOUT_REFUSALS.PT409
-                          : hasDatabaseReason(error, "package_busy")
-                            ? PACKAGE_BUSY
-                            : hasDatabaseReason(error, "package_renewal_closed")
-                              ? PACKAGE_RENEWAL_CLOSED
-                              : (packageAddRefusal(error) ?? null)
-                      : null;
+    : approvalRefusal(name, error)
+      ? approvalRefusal(name, error)
+      : (name === "start_slot_checkout" || name === "start_slot_renewal_checkout") &&
+          error.code === "PT409" &&
+          hasDatabaseReason(error, "package_active")
+        ? PACKAGE_ACTIVE
+        : name === "start_slot_checkout"
+          ? SLOT_CHECKOUT_REFUSALS[error.code ?? ""]
+          : name === "start_slot_renewal_checkout"
+            ? error.code === "PT409" && hasDatabaseReason(error, "renewal_not_open")
+              ? RENEWAL_NOT_OPEN
+              : RENEWAL_CHECKOUT_REFUSALS[error.code ?? ""]
+            : name === "start_package_checkout"
+              ? error.code === "PT409" && hasDatabaseReason(error, "package_invoice_unpaid")
+                ? PACKAGE_INVOICE_UNPAID
+                : error.code === "PT409" && !hasDatabaseReason(error, "package_active")
+                  ? null
+                  : PACKAGE_CHECKOUT_REFUSALS[error.code ?? ""]
+              : name === "start_package_add_checkout"
+                ? packageAddRefusal(error)
+                : name === "start_package_renewal_checkout"
+                  ? packageRenewalRefusal(error)
+                  : name === "manage_plan_member"
+                    ? packageTeamRefusal(error)
+                    : name === "cancel_my_package_renewal" &&
+                        error.code === "PT409" &&
+                        hasDatabaseReason(error, "package_renewal_not_waiting")
+                      ? ([
+                          409,
+                          "No renewal of this package is waiting to start.",
+                          "RENEWAL_NOT_WAITING",
+                        ] as const)
+                      : // A package checkout is not sent to Ozow beside a package or an
+                        // unpaid package invoice (update 20261119151152), nor an add
+                        // whose package ended, has fewer than 7 days left or whose
+                        // price is older than 30 minutes (P4b): the checkout's words.
+                        name === "claim_checkout_request" && error.code === "PT409"
+                        ? hasDatabaseReason(error, "package_invoice_unpaid")
+                          ? PACKAGE_INVOICE_UNPAID
+                          : hasDatabaseReason(error, "package_active")
+                            ? PACKAGE_CHECKOUT_REFUSALS.PT409
+                            : hasDatabaseReason(error, "package_busy")
+                              ? PACKAGE_BUSY
+                              : hasDatabaseReason(error, "package_renewal_closed")
+                                ? PACKAGE_RENEWAL_CLOSED
+                                : (packageAddRefusal(error) ?? null)
+                        : null;
   if (refusal) throw new FoundationBillingCommandError(...refusal);
   if (error)
     throw new FoundationBillingCommandError(
@@ -526,7 +564,8 @@ const mySlotsSchema = z.strictObject({
     held: z.number().int().nonnegative(),
     pending: z.number().int().nonnegative(),
     renewed_ahead: z.number().int().nonnegative(),
-    limit: z.number().int().min(4).max(25),
+    // 4 with an ID review (staff may raise it); 1 or 5 for other approvals.
+    limit: z.number().int().min(1).max(25),
     limit_ends_at: instant.nullable(),
   }),
 });
@@ -1012,6 +1051,37 @@ export async function openFoundationInvoiceCheckout(
  * signed in, so Ozow sends them back there instead of to the billing pages. */
 export const INVOICE_LINK_PATH = "/pay-invoice";
 
+/** An open order that the member's approval to post no longer covers cannot be
+ * continued, but its status and cancelling stay on the page. */
+async function excludedOpenOrder(
+  error: unknown,
+  quote: z.infer<typeof quoteSchema>,
+  ownerId: string,
+  app: URL,
+  service: FoundationServiceApi
+) {
+  const [, message, code] = APPROVAL_EXCLUDES_ORDER;
+  if (!(error instanceof FoundationBillingError) || error.code !== code) return error;
+  const pay = await readFoundationServicePayment(service, { id: quote.payment_id });
+  if (pay?.owner_id !== ownerId || pay.status !== "pending" || !pay.provider_request_id)
+    return error;
+  return new FoundationPendingPaymentError(
+    {
+      id: pay.id,
+      checkoutUrl: null,
+      statusUrl: `${app.origin}/billing/success?payment=${pay.id}`,
+      canCancel: canAskProvider(pay.provider_request_id),
+      ...(quote.slots !== undefined && {
+        slots: quote.slots,
+        amountCents: Number(pay.amount_cents),
+      }),
+      ...(quote.renewal === true && { renewal: true }),
+    },
+    message,
+    code
+  );
+}
+
 /** Leases the quoted payment, then reuses its Ozow request or creates one. */
 async function openFoundationCheckout(
   quote: z.infer<typeof quoteSchema>,
@@ -1023,12 +1093,13 @@ async function openFoundationCheckout(
     returnPath,
   }: { continueOpen?: boolean; returnPath?: typeof INVOICE_LINK_PATH } = {}
 ) {
-  const pay = claimSchema.parse(
-    await command(service, "claim_checkout_request", {
-      p_payment_id: quote.payment_id,
-      p_owner_id: ownerId,
-    })
-  );
+  const claimed = await command(service, "claim_checkout_request", {
+    p_payment_id: quote.payment_id,
+    p_owner_id: ownerId,
+  }).catch(async (error: unknown) => {
+    throw continueOpen ? error : await excludedOpenOrder(error, quote, ownerId, app, service);
+  });
+  const pay = claimSchema.parse(claimed);
   if (
     pay.owner_id !== ownerId ||
     pay.id !== quote.payment_id ||

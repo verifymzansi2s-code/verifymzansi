@@ -16,13 +16,16 @@ begin
   -- A post waiting for the free week (internal.queue_intro_trial) uses the
   -- offer. The free week is 7 days: the 30-day choice is not available.
   eligible:=not claimed and not exists(select 1 from private.banned_identities b where b.identity_hmac=fingerprint and b.retain_until>clock_timestamp())
-    and not internal.intro_trial_waiting(actor);
+    and not internal.intro_trial_waiting(actor)
+    -- The free week is for accounts with an ID review, not for a posting route.
+    and internal.slot_approval_ends(actor) is null;
   -- Eligibility here is a display hint, including before identity review. The
   -- existing grant derives the verified identity and rechecks claims atomically.
   with usable as (
     select e.*,pay.snapshot from private.entitlements e left join private.payments pay on pay.id=e.payment_id
     where (e.area is null or e.area=p_area) and internal.entitlement_usable(e.status,e.starts_at,e.ends_at)
       and (e.owner_id=actor or exists(select 1 from private.entitlement_members m where m.entitlement_id=e.id and m.member_id=actor))
+      and internal.slot_place_allowed(actor, e.id)
       and exists(select 1 from private.current_account_access a where a.id=e.owner_id)
       and (e.source<>'retail_paid' or (pay.status='complete' and pay.owner_id=e.owner_id))
   ) select jsonb_build_object(

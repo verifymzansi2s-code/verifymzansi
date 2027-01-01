@@ -15,11 +15,11 @@ begin
       or (select count(distinct x) from unnest(p_requests) x) <> cardinality(p_requests) then
     raise exception 'between 1 and 100 rows required' using errcode='22023';
   end if;
-  if not exists(select 1 from internal.slot_package_now(actor))
+  if internal.slot_approval_ends(actor) is not null or (not exists(select 1 from internal.slot_package_now(actor))
       and not exists(select 1 from private.entitlement_members m join private.entitlements e on e.id = m.entitlement_id
         where m.member_id = actor and e.package_id is not null and e.status = 'active'
           and e.starts_at <= statement_timestamp() and e.ends_at > statement_timestamp()
-          and exists(select 1 from internal.slot_package_now(e.owner_id) n where n.package_id = e.package_id)) then
+          and exists(select 1 from internal.slot_package_now(e.owner_id) n where n.package_id = e.package_id))) then
     raise exception 'spreadsheet upload needs a running Multi-listing package' using errcode='PT402',
       detail='package_required';
   end if;

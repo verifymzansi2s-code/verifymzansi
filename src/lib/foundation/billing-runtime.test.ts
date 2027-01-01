@@ -23,6 +23,7 @@ import {
   reconcileFoundationPayment,
   runFoundationPaymentReconciliation,
   startFoundationPackageCheckout,
+  manageFoundationPlanMember,
   startFoundationSlotCheckout,
   startFoundationSlotRenewalCheckout,
 } from "./billing-runtime";
@@ -1319,6 +1320,13 @@ describe("My slots", () => {
     expect(await readFoundationMySlots(api)).toEqual({ slots: [slot], individual });
     expect(rpc).toHaveBeenCalledExactlyOnceWith("get_my_slots_v2", {});
   });
+  it.each([1, 5])("reads a limit of %i", async (limit) => {
+    rpc.mockResolvedValueOnce({
+      data: { slots: [slot], individual: { ...individual, limit } },
+      error: null,
+    });
+    expect((await readFoundationMySlots(api)).individual.limit).toBe(limit);
+  });
   it("reads a renewal waiting to start", async () => {
     const upcoming = {
       ...slot,
@@ -1473,6 +1481,62 @@ describe("the Multi-listing package checkout (P4a)", () => {
     );
     await expect(refused).rejects.toMatchObject({ status: 409, code: "PACKAGE_ACTIVE" });
     await expect(refused).rejects.toThrow(/cannot be bought or renewed until its last 7 days/);
+  });
+  it("tells the member when an approval to post ends before the days they would buy", async () => {
+    rpc.mockResolvedValueOnce({
+      data: null,
+      error: { code: "PT409", details: "posting_approval_ends_first" },
+    });
+    const refused = startFoundationSlotCheckout(
+      api,
+      owner,
+      { planId: product, slots: 1, expectedTotalCents: 6900, coolingOffConsent: true },
+      "https://verifymzansi.com",
+      service
+    );
+    await expect(refused).rejects.toMatchObject({ status: 409, code: "APPROVAL_ENDS_FIRST" });
+    await expect(refused).rejects.toThrow(/this order cannot go ahead/);
+    expect(createOzowHostedPayment).not.toHaveBeenCalled();
+  });
+  it("refuses an earlier order that an approval to post no longer covers, without saying it was not paid", async () => {
+    const start = () =>
+      startFoundationSlotCheckout(api, owner, slotOrder, "https://verifymzansi.com", service);
+    for (const [code, details] of [
+      ["PT409", "posting_approval_ends_first"],
+      ["PT409", "posting_approval_other_order"],
+      ["PT429", "posting_approval_limit"],
+    ]) {
+      machine.mockResolvedValueOnce({ data: null, error: { code, details } });
+      const refused = start();
+      await expect(refused).rejects.toMatchObject({ status: 409, code: "APPROVAL_EXCLUDES_ORDER" });
+      await expect(refused).rejects.toThrow(/If you have already paid it, check the payment/);
+      // The order stays on the page, without a link to pay it.
+      await expect(refused).rejects.toMatchObject({
+        pendingPayment: {
+          id: payment,
+          checkoutUrl: null,
+          statusUrl: `https://verifymzansi.com/billing/success?payment=${payment}`,
+          canCancel: true,
+        },
+      });
+    }
+    expect(createOzowHostedPayment).not.toHaveBeenCalled();
+    // The approval ended while Ozow prepared its page: the member gets no link.
+    machine.mockResolvedValueOnce({ data: claimDto(), error: null }).mockResolvedValueOnce({
+      data: null,
+      error: { code: "PT409", details: "posting_approval_ends_first" },
+    });
+    await expect(start()).rejects.toMatchObject({ code: "APPROVAL_EXCLUDES_ORDER" });
+    expect(createOzowHostedPayment).toHaveBeenCalledOnce();
+  });
+  it("tells an account with an approval to post that it cannot join a package team", async () => {
+    rpc.mockResolvedValueOnce({
+      data: null,
+      error: { code: "PT409", details: "package_team_not_available" },
+    });
+    await expect(
+      manageFoundationPlanMember(api, { packageId: product, action: "accept" })
+    ).rejects.toMatchObject({ status: 409, code: "TEAM_NOT_AVAILABLE" });
   });
 });
 

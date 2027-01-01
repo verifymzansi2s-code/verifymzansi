@@ -37,6 +37,9 @@ begin
   if exists(select 1 from private.payment_refund_requests r where r.payment_id = pay.id and r.status = 'awaiting_approval') then
     raise exception 'a refund of this payment is waiting for approval' using errcode='PT409', detail='refund_awaiting_approval';
   end if;
+  if exists(select 1 from private.payment_refund_requests r where r.payment_id = pay.id and r.status in ('approved', 'sent')) then
+    raise exception 'a refund of this payment is on its way' using errcode='PT409', detail='refund_in_flight';
+  end if;
   if not exists(select 1 from private.current_account_access u where u.id = pay.owner_id) then
     raise exception 'the account that paid cannot use it now; refund instead' using errcode='PT409', detail='payment_account_unavailable';
   end if;
@@ -65,6 +68,8 @@ begin
     values (pay.target_post_id, snap->>'addon', pay.id, window_start,
       window_start + make_interval(days => (snap->>'days')::integer));
   else
+    -- A posting route approval: never what it does not cover now.
+    perform internal.assert_slot_payment_allowed(pay.id, interval '0', false);
     has_lines := exists(select 1 from private.payment_lines l where l.payment_id = pay.id);
     if exists(select 1 from private.entitlements e where e.payment_id = pay.id) then
       raise exception 'this payment already has a slot; check it before activating' using errcode='PT409', detail='payment_slot_exists';
@@ -111,7 +116,7 @@ begin
         -- Within the person's Individual slot limit (every account of the
         -- identity, each slot once; a renewal of a held slot adds none, and
         -- the slots renewed ahead stay within the limit).
-        fingerprint := internal.individual_slot_identity(pay.owner_id);
+        fingerprint := internal.slot_limit_key(pay.owner_id);
         if fingerprint is not null then
           perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('individual-slots:'||fingerprint, 707));
         end if;
@@ -119,7 +124,7 @@ begin
         if (internal.slot_lines_adding(pay.id) > 0
             and (internal.individual_slots_counted(fingerprint, pay.owner_id, pay.id)->>'held')::integer
               + internal.slot_lines_adding(pay.id) > internal.individual_slot_limit(fingerprint))
-          or (cardinality(renewing) > 0
+          or (cardinality(renewing) > 0 and internal.slot_approval_ends(pay.owner_id) is null
             and not internal.individual_renewals_allowed(fingerprint, pay.owner_id, pay.id, renewing)) then
           raise exception 'more slots than the person''s limit; raise the limit or refund' using errcode='PT429', detail='slot_limit_reached';
         end if;

@@ -10,6 +10,7 @@ AS $function$
 declare pay private.payments;
 begin
   perform internal.payment_invoice_config();
+  perform internal.lock_route_buyer(p_owner_id);
   select * into pay from private.payments where id=p_payment_id and owner_id=p_owner_id for update;
   if not found or pay.status<>'pending' or not exists(select 1 from private.current_account_access a where a.id=p_owner_id) then
     raise exception 'pending checkout unavailable' using errcode='PT409'; end if;
@@ -81,6 +82,13 @@ begin
       raise exception 'your package invoice is not paid yet; pay it, or ask us to cancel it first'
         using errcode='PT409', detail='package_invoice_unpaid';
     end if;
+  end if;
+  -- An account that posts on a posting route approval pays only for what that
+  -- approval still covers, also when Ozow's page is already open: the payment
+  -- could not be delivered.
+  if pay.product_kind='plan' then
+    perform internal.assert_slot_payment_allowed(pay.id,
+      case when pay.checkout_url is null then interval '2 hours' else interval '0' end, true);
   end if;
   -- Final guard (20261117082020): a new Ozow request is never created above
   -- the most Ozow accepts in one payment; every checkout refuses first.

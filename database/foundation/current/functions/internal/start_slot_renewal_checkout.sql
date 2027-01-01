@@ -33,7 +33,8 @@ begin
   select * into plan from private.plan_versions v
     where v.id=p_plan_id and v.retired_at is null and v.is_public and internal.individual_slot_plan(v.plan_code);
   if not found then raise exception 'this slot is not on sale' using errcode='22023'; end if;
-  fingerprint := internal.current_verified_identity(actor);
+  -- An accepted ID review, or a running approval on an open posting route.
+  fingerprint := internal.posting_permission_key(actor, null);
   if fingerprint is null then
     raise exception 'your ID review must be accepted before you renew a slot' using errcode='PT412';
   end if;
@@ -136,6 +137,13 @@ begin
     insert into private.payment_lines (payment_id, line_number, plan_version_id, amount_cents, renews_entitlement_id)
       select pay.id, x.n, plan.id, plan.price_cents, x.id
       from unnest(p_entitlement_ids) with ordinality x(id, n);
+  end if;
+  -- A posting route approval: its limit, and only days up to its end, with 2
+  -- hours for the payment itself.
+  -- An order already open at Ozow is answered by
+  -- internal.claim_checkout_request, so the member can still check or cancel it.
+  if pay.checkout_url is null then
+    perform internal.assert_slot_payment_allowed(pay.id, interval '2 hours', true);
   end if;
   perform internal.price_draft_actor(); -- final live owner/session check after all waits
   return jsonb_build_object('payment_id', pay.id, 'merchant_reference', pay.merchant_reference,

@@ -300,6 +300,18 @@ const PAYMENT_REFUSALS: ReadonlyMap<FoundationErrorReason, [number, string]> = n
     [409, "The person would hold more slots than their limit. Raise the limit or refund."],
   ],
   [
+    "posting_approval_limit",
+    [409, "The account's approval to post does not allow this many slots. Refund it instead."],
+  ],
+  [
+    "posting_approval_other_order",
+    [409, "The account's approval to post does not cover this kind of order. Refund it instead."],
+  ],
+  [
+    "posting_approval_ends_first",
+    [409, "The account's approval to post does not cover these days. Refund it instead."],
+  ],
+  [
     "staff_review_required",
     [403, "You need a current accepted ID review of your own to change payments."],
   ],

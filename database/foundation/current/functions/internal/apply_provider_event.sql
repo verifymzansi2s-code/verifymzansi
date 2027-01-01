@@ -118,7 +118,7 @@ begin
         -- reconciliation. A renewal of a held slot adds no slot (so it is
         -- delivered even to a person now over their limit), but the slots
         -- renewed ahead stay within the limit.
-        fingerprint := internal.individual_slot_identity(pay.owner_id);
+        fingerprint := internal.slot_limit_key(pay.owner_id);
         if fingerprint is not null then
           perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('individual-slots:'||fingerprint, 707));
         end if;
@@ -127,12 +127,20 @@ begin
             or (internal.individual_slots_counted(fingerprint, pay.owner_id, pay.id)->>'held')::integer
               + internal.slot_lines_adding(pay.id) <= internal.individual_slot_limit(fingerprint))
           and (cardinality(renewing) = 0
+            -- (a posting route approval has its own rule below, which counts
+            -- no unpaid order)
+            or internal.slot_approval_ends(pay.owner_id) is not null
             or internal.individual_renewals_allowed(fingerprint, pay.owner_id, pay.id, renewing))
           -- E3 (20261114154823): no Individual slot or renewal is delivered
           -- while the person's package runs (until its last 7 days), even
           -- from a checkout opened before it: reconciliation, then a refund.
           and not internal.slot_package_blocks_individual(fingerprint, pay.owner_id);
       end if;
+    end if;
+    -- A posting route approval: never what it does not cover, or after it was
+    -- paused, stopped or closed: reconciliation, then a refund.
+    if fulfillable and pay.product_kind='plan' then
+      fulfillable := internal.slot_payment_refusal(pay.id, interval '0', false) is null;
     end if;
     fulfillable := coalesce(fulfillable,false);
     update private.payments set status = 'complete', completed_at = statement_timestamp(),
