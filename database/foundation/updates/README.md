@@ -97,6 +97,127 @@ preflight then reports the database ahead, and a forward fix is preferred.
   fails) and `pnpm db:foundation:lint` (plpgsql_check; no new errors, no more
   warnings than `../lint-baseline.json`). CI runs all four.
 
+## Posting routes: bans and staff separation, 31 December 2026
+
+`20261231203000_posting_route_blocks.sql` is not applied yet. It holds the rules
+that must stand before an approval on a posting route can be given. Both routes
+stay off, so nobody's ID check, posts, payments or partner amounts change. Four
+new private tables, twenty new internal functions without any grant, eight
+triggers and twelve replaced bodies; no command, argument, result field or grant
+changes.
+
+- An approval (`private.posting_route_permissions`) needs two staff members, one
+  with `posting_route:review` who gathered and one with `posting_route:decide`,
+  each with a current accepted ID review and a recorded answer that they are
+  independent of the account (`private.posting_route_staff_answers`). Neither
+  may share a person, a phone number or an email address with the account or
+  with the other, nor be the account's partner. The owner needs an authenticator
+  app, a company a company email address. The phone number is the one the owner
+  proves now and the company mailbox the one it signs in with. An approval is
+  not changed afterwards: only paused, stopped, ended or shortened.
+- `private.posting_route_identities`: the person confirmed for a shop approval,
+  as a one-way fingerprint and a name. It is not an accepted ID review. A shop
+  gets no posting key before its person is confirmed. The same person is never
+  accepted twice, by an ID review and an approval, whichever comes first; both
+  take the lock the ID acceptances already took.
+- `private.posting_route_blocks`: when an account that has or had an approval is
+  banned, the details that were checked for it are blocked for 5 years. An
+  address and an email domain are flags for staff and block nobody; a phone
+  number another person proves now stays free. Lifting the ban lifts its blocks,
+  not those of another ban, and needs a staff member who could release them. Two
+  staff members can release one block; releasing a phone number ends the blocked
+  account's own proof of it, and releasing a person, once that approval has
+  ended, records that it was another person.
+  `internal.lift_frontend_account_restriction(uuid,integer,text)` also frees a
+  number that was released while the lifted ban still covered it.
+  `private.banned_identities` is not written.
+- `private.posting_route_id_holds`: a refused or returned ID check holds an
+  approval until staff clear it, without its reason.
+- `internal.posting_permission_key(uuid,uuid)` gives no key while an approval is
+  held, and none once the account had an accepted ID review after it: from then
+  on `internal.slot_approval_ends(uuid)` and `internal.slot_limit_key(uuid)`
+  treat it as an ordinary member too. `internal.member_second_step(uuid,jsonb)`
+  asks an account with an open approval for its authenticator app, and
+  `internal.profile_guard()` keeps its name (`PT409`, `legal_name_locked`).
+- `internal.enter_partner_code(text)` and
+  `internal.payment_delivery_commission(uuid)`: for an account that has or had
+  an approval, a partner who shares its phone number or email address, or is
+  linked to the staff of that approval, counts as the same person, and there is
+  no commission without an accepted ID review.
+
+**Order:** after `20261231190000_posting_route_slots.sql`; apply first, then
+merge. The website in use works with it unchanged. Read-only preflight:
+`../preflight/20261231203000_posting_route_blocks.check.sql` ("update not
+applied" before, "already applied" after). Rollback:
+`../rollback/20261231203000_posting_route_blocks.down.sql`, which refuses once a
+record or a setting other than `off` exists. While this update is applied, the
+rollback of the posting check update refuses. Behaviour test:
+`scripts/test-foundation-posting-route-blocks.mjs`.
+
+## Posting routes: slots and payment, 31 December 2026
+
+`20261231190000_posting_route_slots.sql` is not applied yet. An account with a
+running approval on an open posting route may buy and renew Individual slots: 1
+at a time for a shop, 5 for a company, and only days that end inside its
+approval. Both routes stay off, so nobody's slots, limits, prices or payments
+change. Six new internal functions without any grant and nineteen replaced
+bodies; no table, command, argument, result field or grant changes.
+
+- `internal.slot_limit_key(uuid)`: what an account's Individual slots are
+  counted under: its accepted ID review, else its route approval, else the last
+  ID review it had. `internal.individual_slot_identity(uuid)` is unchanged.
+- `internal.slot_approval_ends(uuid)`: until when days may be sold. There is no
+  end for an accepted ID review or for an account without any approval.
+- `internal.slot_payment_refusal(uuid,interval,boolean)`: why a payment may not
+  be sold or delivered to an account that posts on an approval: days beyond its
+  end, more slots running at one moment than its limit (slots bought earlier
+  count, and until it is paid also the account's other open orders), or an order
+  other than Individual slots bought directly.
+  `internal.assert_slot_payment_allowed(uuid,interval,boolean)` raises it:
+  `PT409` `posting_approval_ends_first`, `PT429` `posting_approval_limit` or
+  `PT409` `posting_approval_other_order`.
+  `internal.billing_payment_dto(private.payments)` then gives no link to pay;
+  the status and cancelling stay.
+- `internal.slot_place_allowed(uuid,uuid)`: an account with an approval puts
+  posts only in the Individual slots it bought itself, not in a package or a
+  free credit, also one it had before. `internal.entitlement_for_post_eligible`,
+  `internal.my_posting_capacity`, `internal.package_capacity`,
+  `internal.get_my_billing` and `internal.import_my_listing_drafts` follow it. A
+  post already in a place stays there while that slot or package runs, a renewal
+  of it included.
+- `internal.lock_route_buyer(uuid)`: the person's lock, taken before a payment
+  or slot is locked, only for an account with an approval record.
+- `internal.individual_slot_limit(text)` gives the limit of an approval. The two
+  slot checkouts, `internal.claim_checkout_request(uuid,uuid)`,
+  `internal.complete_checkout_request(uuid,uuid,uuid,text,text)`,
+  `internal.apply_provider_event(jsonb)` and
+  `internal.activate_staff_paid_payment(uuid,text)` ask that one rule. Money
+  that arrives for what the approval no longer covers is recorded and goes to
+  reconciliation, for a refund.
+- `internal.add_lost_days(text,integer,text,uuid,uuid[])` adds no days beyond
+  the approval.
+- `internal.manage_plan_member(uuid,text,text)`: an account with an approval
+  joins no package team (`PT409`, `package_team_not_available`); an accepted ID
+  review comes first.
+- For every account: `internal.activate_staff_paid_payment(uuid,text)` refuses
+  while a refund of the payment is on its way (`PT409`, `refund_in_flight`).
+- `internal.get_my_slots()`, `internal.get_my_slots_v2()`,
+  `internal.get_my_intro_trial()` and
+  `internal.get_my_frontend_posting_allowance_v2(text)` show the same. The free
+  week, packages, invoices, free credits and raised limits still need an
+  accepted ID review.
+
+**Order:** after `20261231002500_posting_route_gate.sql`; apply first, then
+merge. The website in use works with it unchanged; the new one also reads a
+limit below 4. Read-only preflight:
+`../preflight/20261231190000_posting_route_slots.check.sql` ("update not
+applied" before, "already applied" after). It refuses over any body, setting or
+grant other than the reviewed ones. Rollback:
+`../rollback/20261231190000_posting_route_slots.down.sql`, which refuses once an
+approval, a history entry or a setting other than `off` exists. While this
+update is applied, the rollback of the posting check update refuses. Behaviour
+test: `scripts/test-foundation-posting-route-slots.mjs`.
+
 ## Media clean-up: a removed file is finished only when it is gone, 31 December 2026
 
 `20261231170000_media_cleanup_retry_order.sql` is applied. Three replaced
@@ -11447,5 +11568,7 @@ Dates and times must be real (CI rejects, for example, `2026-02-30`).
   `update not applied; removals waiting: 0; tried more than once: 0`, after:
   `already applied; removals waiting: 0; tried more than once: 0`; production
   then matched the full replay (except the known schema grant difference)
+- `20261231190000_posting_route_slots.sql`: pending; apply before the merge.
+- `20261231203000_posting_route_blocks.sql`: pending; apply before the merge.
 
 <!-- applied-register:end -->

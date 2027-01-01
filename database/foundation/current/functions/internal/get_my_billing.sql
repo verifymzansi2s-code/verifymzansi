@@ -25,6 +25,7 @@ begin
         where a.entitlement_id=e.id and a.released_at is null)))
       from private.entitlements e where (e.owner_id=actor or exists(select 1 from private.entitlement_members m
         where m.entitlement_id=e.id and m.member_id=actor)) and e.status='active'
+      and internal.slot_place_allowed(actor, e.id)
       and e.starts_at<=statement_timestamp() and e.ends_at>statement_timestamp()
       and exists(select 1 from private.current_account_access a where a.id=e.owner_id)),'[]')) into result;
   perform internal.price_draft_actor();

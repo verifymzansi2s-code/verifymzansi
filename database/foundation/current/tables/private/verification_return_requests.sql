@@ -20,4 +20,5 @@ alter table private.verification_return_requests owner to postgres;
 alter table private.verification_return_requests enable row level security;
 CREATE INDEX verification_return_requests_case_idx ON private.verification_return_requests USING btree (case_id, created_at DESC);
 CREATE INDEX verification_return_requests_reviewer_id_idx ON private.verification_return_requests USING btree (reviewer_id);
+CREATE TRIGGER posting_route_check_returned AFTER INSERT ON private.verification_return_requests FOR EACH ROW EXECUTE FUNCTION internal.posting_route_id_refused();
 revoke all on private.verification_return_requests from public;

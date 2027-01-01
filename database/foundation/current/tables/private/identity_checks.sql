@@ -63,6 +63,7 @@ CREATE TRIGGER identity_check_admin_notice AFTER UPDATE OF status ON private.ide
 CREATE TRIGGER identity_check_clear_start BEFORE UPDATE ON private.identity_checks FOR EACH ROW WHEN (new.status <> 'started'::text) EXECUTE FUNCTION internal.identity_check_clear_start();
 CREATE TRIGGER identity_check_consent_fixed BEFORE UPDATE OF consent_version, consented_at ON private.identity_checks FOR EACH ROW EXECUTE FUNCTION internal.identity_check_consent_required();
 CREATE TRIGGER identity_check_consent_required BEFORE INSERT ON private.identity_checks FOR EACH ROW EXECUTE FUNCTION internal.identity_check_consent_required();
+CREATE TRIGGER posting_route_check_refused AFTER UPDATE OF status ON private.identity_checks FOR EACH ROW WHEN (new.status = 'declined'::text AND old.status <> 'declined'::text) EXECUTE FUNCTION internal.posting_route_id_refused();
 revoke all on private.identity_checks from public;
 comment on table private.identity_checks is 'Automatic ID checks: one row per check at the independent verification partner, bound to the member''s open identity case. The partner sees only the random id. status records where the result was sent (approved, with_staff, declined); the identity tables keep the verification itself.';
 comment on column private.identity_checks.consent_version is 'The version of the consent words the member agreed to before this check started (internal.identity_check_consent_version() at the time). Empty only on checks made before the consent was recorded.';

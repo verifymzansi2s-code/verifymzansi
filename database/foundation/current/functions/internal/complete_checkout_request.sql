@@ -11,8 +11,12 @@ declare pay private.payments;
 begin
   if length(coalesce(p_request_id,'')) not between 1 and 100 or length(coalesce(p_checkout_url,'')) not between 10 and 4096
     or p_checkout_url !~ '^https://' then raise exception 'invalid checkout response' using errcode='22023'; end if;
+  perform internal.lock_route_buyer(p_owner_id);
   select * into pay from private.payments where id=p_payment_id and owner_id=p_owner_id for update;
   if not found or pay.status<>'pending' then raise exception 'pending checkout unavailable' using errcode='PT409'; end if;
+  -- A posting route approval may have ended while Ozow prepared its page: the
+  -- member then never gets the link.
+  if pay.product_kind='plan' then perform internal.assert_slot_payment_allowed(pay.id, interval '0', true); end if;
   if pay.provider_request_id=p_request_id and pay.checkout_url=p_checkout_url then return true; end if;
   if pay.checkout_claim_token is distinct from p_claim_token or p_claim_token is null
     or pay.provider_request_id is not null then raise exception 'checkout claim superseded' using errcode='PT409'; end if;

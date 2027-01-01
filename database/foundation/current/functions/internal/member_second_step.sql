@@ -18,6 +18,7 @@ begin
     return;
   end if;
   if exists(select 1 from private.organisation_admins a where a.account_id=p_actor)
+    or exists(select 1 from private.posting_route_permissions r where r.owner_id=p_actor and r.ended_at is null)
     or exists(select 1 from private.frontend_business_checks c where c.owner_id=p_actor and c.status='approved'
       and c.revoked_at is null and c.expires_at>clock_timestamp()) then
     raise exception 'second sign-in step setup required' using errcode='42501', detail='second_step_setup_required';

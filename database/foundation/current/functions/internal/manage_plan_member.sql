@@ -60,6 +60,10 @@ begin
         raise exception 'no invitation to this package team is waiting' using errcode='PT409',
           detail='package_invite_unavailable'; end if;
       if p_action='accept' then
+        -- An account with a posting route approval has its own slots only.
+        if internal.slot_approval_ends(actor) is not null then
+          raise exception 'this account cannot join a package team' using errcode='PT409',
+            detail='package_team_not_available'; end if;
         insert into private.entitlement_members(entitlement_id,member_id,added_by)
           select e.id,actor,pkg.owner_id from private.entitlements e
           where e.package_id=pkg.id and e.status='active' and e.ends_at>statement_timestamp()

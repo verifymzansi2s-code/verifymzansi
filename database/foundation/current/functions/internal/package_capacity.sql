@@ -13,6 +13,7 @@ AS $function$
   where internal.entitlement_usable(e.status, e.starts_at, e.ends_at)
     and (e.owner_id = p_owner or exists (select 1 from private.entitlement_members m
       where m.entitlement_id = e.id and m.member_id = p_owner))
+    and internal.slot_place_allowed(p_owner, e.id)
     and exists(select 1 from private.current_account_access u where u.id=e.owner_id)
     and (e.source<>'retail_paid' or exists(select 1 from private.payments pay
       where pay.id=e.payment_id and pay.owner_id=e.owner_id and pay.status='complete'));
