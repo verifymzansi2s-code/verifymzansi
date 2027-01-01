@@ -390,7 +390,9 @@ test.describe("public pages", () => {
       await expect(bar.getByRole("link", { name: "Bookmarks" })).toBeVisible();
       const alerts = bar.getByRole("button", { name: /notifications/i });
       if (signedIn) await expect(alerts).toBeVisible();
-      for (const width of [320, 343, 344, 359, 360, 374, 375, 386, 387, 409, 410, 447, 448]) {
+      for (const width of [
+        320, 343, 344, 359, 360, 374, 375, 396, 397, 409, 410, 419, 420, 447, 448,
+      ]) {
         await page.setViewportSize({ width, height: 700 });
         if (signedIn) await expect(alerts, `${width} px`).toBeVisible();
         const fit = await page.evaluate(() => {
