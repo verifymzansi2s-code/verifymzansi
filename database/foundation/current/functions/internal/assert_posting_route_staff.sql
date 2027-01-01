@@ -20,6 +20,9 @@ begin
       where a.staff_id=p_staff and a.owner_id=p_owner order by a.answered_at desc,a.id desc limit 1),false) then
     raise exception 'another staff member must do this' using errcode='42501',detail='posting_route_staff_not_allowed'; end if;
   perform internal.assert_staff_not_referrer(p_staff,p_owner);
+  if exists(select 1 from private.account_acquisitions a join private.partners p on p.id=a.partner_id
+      where a.account_id=p_owner and internal.posting_route_related(p.account_id,p_staff)) then
+    raise exception 'another staff member must do this' using errcode='42501',detail='posting_route_staff_not_allowed'; end if;
 end;
 $function$;
 alter function internal.assert_posting_route_staff(uuid,uuid,text) owner to postgres;

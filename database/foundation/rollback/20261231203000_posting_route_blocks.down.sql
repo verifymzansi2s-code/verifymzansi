@@ -1,7 +1,7 @@
 -- Reviewed rollback for updates/20261231203000_posting_route_blocks.sql.
 -- Not part of the replay. Run it only if that update must be undone, after the
 -- owner has decided so; prefer a forward fix. The website needs no change. It
--- puts back the nine earlier bodies and removes the new triggers, functions and
+-- puts back the ten earlier bodies and removes the new triggers, functions and
 -- tables. It refuses (55000) once anything was recorded for a posting route: an
 -- approval, a confirmed person, a block, a hold, an answer or a setting other
 -- than off. It also refuses once a part of the update was changed, or another
@@ -18,6 +18,7 @@ begin
   for fn in select to_regprocedure(v.signature) as signature from (values
       ('internal.same_identity(uuid,uuid)'),
       ('internal.assess_identity_upload(uuid,text,text,text)'),
+      ('internal.slot_approval_ends(uuid)'),
       ('internal.member_second_step(uuid,jsonb)'),
       ('internal.posting_permission_key(uuid,uuid)'),
       ('internal.phone_number_banned(text)'),
@@ -35,6 +36,7 @@ begin
       ('internal.record_posting_route_id_holds(uuid)'),
       ('internal.clear_posting_route_id_holds(uuid,text)'),
       ('internal.posting_route_held(uuid)'),
+      ('internal.free_posting_route_phone(uuid,text)'),
       ('internal.propose_posting_route_block_release(uuid,text)'),
       ('internal.review_posting_route_block_release(uuid,timestamp with time zone,boolean)'),
       ('internal.posting_route_permission_guard()'),
@@ -50,14 +52,15 @@ begin
     execute format('alter function %s called on null input',fn.signature);
   end loop;
   for fn in select * from (values
-      ('internal.same_identity(uuid,uuid)','535e5c87d944edd45bd2b3dce28f98b6','c9f972c57dc7f04b906c066f5a6c1668',false,'','s'),
+      ('internal.same_identity(uuid,uuid)','535e5c87d944edd45bd2b3dce28f98b6','f61e4ce92737768230a6b80268b80f2d',false,'','s'),
       ('internal.assess_identity_upload(uuid,text,text,text)','ec8355fe3797a0ecdc58a0d8494c1cb5','adb182d0629314c7fe7e08e98d2383f2',true,'service_role','s'),
+      ('internal.slot_approval_ends(uuid)','0d275aee161c90cae95ed61cdf284529','6a96ae9eb99a135f851d521000975bc0',false,'','v'),
       ('internal.member_second_step(uuid,jsonb)','f6c34233b52010f88a6613d3c7789789','5db3717cd02df042c2a2d2182259a486',true,'','v'),
-      ('internal.posting_permission_key(uuid,uuid)','ee441ba79668a66eaae5900c597001d9','236bb681230f4f118b73162b47d59334',false,'','v'),
+      ('internal.posting_permission_key(uuid,uuid)','ee441ba79668a66eaae5900c597001d9','e68443e62e1e9a76d40ab6b4a264c0a6',false,'','v'),
       ('internal.phone_number_banned(text)','07c5a85df974869e998f05d22ba00240','8044572614b6fce6a0a8d0d9b699f102',false,'','s'),
       ('internal.phone_number_banned_for(uuid,text)','38ee50fb1e1f49225e3a45dfaaa09252','5902d263db6c64ced922fcf722a37623',false,'','s'),
       ('internal.profile_guard()','ca4c4a157f59c30e1c1cc8f4ba8413af','ffef6878d6a22b7139eb6443752114bc',false,'','v'),
-      ('internal.enter_partner_code(text)','080448ecb3758866510ea2d349ad119f','2c6dcd2000339c50a6dd47195569adab',true,'authenticated','v'),
+      ('internal.enter_partner_code(text)','080448ecb3758866510ea2d349ad119f','88854c2afaab6d612622442e2f6952c0',true,'authenticated','v'),
       ('internal.payment_delivery_commission(uuid)','3703e545a484a08b9f5565938c84dc43','666b863b4dfb2e7b4177633c0cdec91d',false,'','v'),
       ('internal.staff_actor(text)','269f0871f156f57c029cedcab72f6c3f','269f0871f156f57c029cedcab72f6c3f',true,'','v'),
       ('internal.append_only_guard()','dfac5657b00f4d86a399e04e44d2ea59','dfac5657b00f4d86a399e04e44d2ea59',false,'','v'),
@@ -71,19 +74,20 @@ begin
       ('internal.posting_route_identity_clash(uuid,text)',null::text,'b38dce514293ee7edef7d24880ae37a5',false,'','s'),
       ('internal.posting_route_related(uuid,uuid)',null::text,'d5cb811b5568d9abff6b0bad94e3ec43',false,'','s'),
       ('internal.posting_route_partner_conflict(uuid,uuid)',null::text,'3a3a6d1904ffbe59babdb414ef6e4f4c',false,'','s'),
-      ('internal.assert_posting_route_staff(uuid,uuid,text)',null::text,'c62f365f7bd8186892c697d2ea209531',false,'','v'),
+      ('internal.assert_posting_route_staff(uuid,uuid,text)',null::text,'87dfd121f77b6f13f624519b2cdec11a',false,'','v'),
       ('internal.record_posting_route_staff_answer(uuid,boolean)',null::text,'6ddfa0b15816e767ea406f08e946cf54',false,'','v'),
       ('internal.record_posting_route_id_holds(uuid)',null::text,'597a6906331128f9301c434eaf9c4463',false,'','v'),
       ('internal.clear_posting_route_id_holds(uuid,text)',null::text,'83ac967a6759d3af3e6cf1c314c1dc02',false,'','v'),
       ('internal.posting_route_held(uuid)',null::text,'49fa90eb08a9db58b6d97ad2d068a1b1',false,'','s'),
+      ('internal.free_posting_route_phone(uuid,text)',null::text,'dbfc49ae6abd5c38e03e56afddbc2600',false,'','v'),
       ('internal.propose_posting_route_block_release(uuid,text)',null::text,'2671df9edae9034cd464543576afa27a',false,'','v'),
-      ('internal.review_posting_route_block_release(uuid,timestamp with time zone,boolean)',null::text,'95da105e1d47e8e51ec1a64b57dcedf6',false,'','v'),
-      ('internal.posting_route_permission_guard()',null::text,'60d1f47cfc8aa3a59bd2eb21eb63e4dd',false,'','v'),
-      ('internal.posting_route_identity_guard()',null::text,'632b656228e2be4967097f00c727c6c7',false,'','v'),
+      ('internal.review_posting_route_block_release(uuid,timestamp with time zone,boolean)',null::text,'6f613a6ea35d949e49c6fffe5a0723ae',false,'','v'),
+      ('internal.posting_route_permission_guard()',null::text,'e938fc7203fa361d289505b977a2f03e',false,'','v'),
+      ('internal.posting_route_identity_guard()',null::text,'fb64ee8a2b2c112665d31a3c74769065',false,'','v'),
       ('internal.posting_route_fact_guard()',null::text,'1a2f4306723bf8ef19216525a014f909',false,'','v'),
       ('internal.posting_route_phone_guard()',null::text,'e8e9814e10fb3c12deea6beaf35f5682',false,'','v'),
       ('internal.posting_route_id_refused()',null::text,'f663fb83290f458d4d5361cf9ff8f6a2',false,'','v'),
-      ('internal.posting_route_ban_effect()',null::text,'52a9596487fe7adb2142d5a68219871b',false,'','v')
+      ('internal.posting_route_ban_effect()',null::text,'ab1c418f8a34d54272518b07809cb488',false,'','v')
     ) v(signature,reviewed,applied,definer,member,volatility) loop
     select md5(replace(p.prosrc,E'\r\n',E'\n')) into body from pg_proc p where p.oid=to_regprocedure(fn.signature);
     waiting:=waiting and body is not distinct from fn.reviewed;
@@ -117,16 +121,17 @@ begin
       union all select 'trigger '||t.tgenabled::text||' '||pg_get_triggerdef(t.oid) from pg_trigger t join pg_class c on c.oid=t.tgrelid
         where not t.tgisinternal and c.relnamespace='private'::regnamespace and (c.relname in ('posting_route_identities','posting_route_blocks','posting_route_id_holds','posting_route_staff_answers')
           or t.tgname in ('posting_route_permission_guard','posting_route_identity_guard','posting_route_fact_guard','posting_route_phone_guard','posting_route_check_refused','posting_route_check_returned','posting_route_ban','posting_route_ban_lifted'))) x);
-  if not done or tables is distinct from '3ec1a339716af1d6785d4e1f185ea805' then
+  if not done or tables is distinct from 'dc39360b1a6ca027f8485bdb7bfbf74e' then
     raise exception 'posting route blocks rollback precondition: this is not the unchanged update; fix forward' using errcode='55000'; end if;
   -- Postgres does not record which functions a function body calls.
   select string_agg(p.oid::regprocedure::text,', ' order by p.oid::regprocedure::text) into dependants
     from pg_proc p join pg_namespace n on n.oid=p.pronamespace
     where n.nspname in('api','internal','private','public')
-      and coalesce(pg_get_function_sqlbody(p.oid),p.prosrc) ~* 'posting_route_identities|posting_route_blocks|posting_route_id_holds|posting_route_staff_answers|posting_route_blocked|public_email_domain|posting_route_identity_clash|posting_route_related|posting_route_partner_conflict|assert_posting_route_staff|record_posting_route_staff_answer|record_posting_route_id_holds|clear_posting_route_id_holds|posting_route_held|propose_posting_route_block_release|review_posting_route_block_release|posting_route_permission_guard|posting_route_identity_guard|posting_route_fact_guard|posting_route_phone_guard|posting_route_id_refused|posting_route_ban_effect'
+      and coalesce(pg_get_function_sqlbody(p.oid),p.prosrc) ~* 'posting_route_identities|posting_route_blocks|posting_route_id_holds|posting_route_staff_answers|posting_route_blocked|public_email_domain|posting_route_identity_clash|posting_route_related|posting_route_partner_conflict|assert_posting_route_staff|record_posting_route_staff_answer|record_posting_route_id_holds|clear_posting_route_id_holds|posting_route_held|free_posting_route_phone|propose_posting_route_block_release|review_posting_route_block_release|posting_route_permission_guard|posting_route_identity_guard|posting_route_fact_guard|posting_route_phone_guard|posting_route_id_refused|posting_route_ban_effect'
       and p.oid not in(select to_regprocedure(v.signature)::oid from (values
         ('internal.same_identity(uuid,uuid)'),
         ('internal.assess_identity_upload(uuid,text,text,text)'),
+        ('internal.slot_approval_ends(uuid)'),
         ('internal.member_second_step(uuid,jsonb)'),
         ('internal.posting_permission_key(uuid,uuid)'),
         ('internal.phone_number_banned(text)'),
@@ -144,6 +149,7 @@ begin
         ('internal.record_posting_route_id_holds(uuid)'),
         ('internal.clear_posting_route_id_holds(uuid,text)'),
         ('internal.posting_route_held(uuid)'),
+        ('internal.free_posting_route_phone(uuid,text)'),
         ('internal.propose_posting_route_block_release(uuid,text)'),
         ('internal.review_posting_route_block_release(uuid,timestamp with time zone,boolean)'),
         ('internal.posting_route_permission_guard()'),
@@ -213,6 +219,23 @@ $function$;
 alter function internal.assess_identity_upload(uuid,text,text,text) owner to postgres;
 revoke all on function internal.assess_identity_upload(uuid,text,text,text) from public, anon, authenticated, service_role;
 grant execute on function internal.assess_identity_upload(uuid,text,text,text) to service_role;
+
+CREATE OR REPLACE FUNCTION internal.slot_approval_ends(p_owner uuid)
+ RETURNS timestamp with time zone
+ LANGUAGE sql
+ SET search_path TO 'pg_catalog'
+AS $function$
+  -- Until when days may be sold to an account. No answer means no end: an
+  -- accepted ID review, or an account that never had a posting route approval
+  -- (the ID check decides about those). An approval that does not run now, or
+  -- whose route is closed, answers -infinity: nothing may be sold.
+  select case when internal.current_verified_identity(p_owner) is null
+      and exists(select 1 from private.posting_route_permissions r where r.owner_id=p_owner)
+    then coalesce((select r.expires_at from private.posting_route_permissions r
+      where r.owner_id=p_owner and r.route_key=internal.posting_permission_key(p_owner, null)), '-infinity') end;
+$function$;
+alter function internal.slot_approval_ends(uuid) owner to postgres;
+revoke all on function internal.slot_approval_ends(uuid) from public, anon, authenticated, service_role;
 
 CREATE OR REPLACE FUNCTION internal.member_second_step(p_actor uuid, p_claims jsonb)
  RETURNS void
@@ -488,6 +511,7 @@ drop function internal.posting_route_identity_guard();
 drop function internal.posting_route_permission_guard();
 drop function internal.review_posting_route_block_release(uuid,timestamp with time zone,boolean);
 drop function internal.propose_posting_route_block_release(uuid,text);
+drop function internal.free_posting_route_phone(uuid,text);
 drop function internal.posting_route_held(uuid);
 drop function internal.clear_posting_route_id_holds(uuid,text);
 drop function internal.record_posting_route_id_holds(uuid);

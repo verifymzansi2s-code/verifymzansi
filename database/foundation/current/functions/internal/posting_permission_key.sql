@@ -22,7 +22,7 @@ AS $function$
       and r.ended_at is null and r.stopped_at is null and r.paused_at is null
       and r.granted_at<=clock_timestamp() and r.expires_at>clock_timestamp()
       and (r.route<>'shop_visit' or exists(select 1 from private.posting_route_identities i
-        where i.permission_id=r.id and i.owner_id=r.owner_id))
+        where i.permission_id=r.id and i.owner_id=r.owner_id and i.corrected_at is null))
       -- Nobody in both groups: an ID accepted since ends the use of the approval,
       -- also when that ID ends later.
       and not exists(select 1 from private.accepted_identity_facts f where f.owner_id=r.owner_id

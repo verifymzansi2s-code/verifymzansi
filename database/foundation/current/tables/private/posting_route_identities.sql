@@ -7,6 +7,7 @@ create table private.posting_route_identities (
   identity_hmac text not null,
   confirmed_name text not null,
   recorded_at timestamp with time zone default statement_timestamp() not null,
+  corrected_at timestamp with time zone,
   constraint posting_route_identities_hmac_check CHECK (identity_hmac ~ '^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$'::text),
   constraint posting_route_identities_name_check CHECK (confirmed_name = btrim(confirmed_name) AND char_length(confirmed_name) >= 2 AND char_length(confirmed_name) <= 200 AND confirmed_name !~ '[[:cntrl:]]'::text),
   constraint posting_route_identities_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES auth.users(id) ON DELETE RESTRICT,
@@ -19,4 +20,4 @@ CREATE INDEX posting_route_identities_hmac_idx ON private.posting_route_identiti
 CREATE INDEX posting_route_identities_owner_idx ON private.posting_route_identities USING btree (owner_id);
 CREATE TRIGGER posting_route_identity_guard BEFORE INSERT OR UPDATE ON private.posting_route_identities FOR EACH ROW EXECUTE FUNCTION internal.posting_route_identity_guard();
 revoke all on private.posting_route_identities from public;
-comment on table private.posting_route_identities is 'Posting routes: the person confirmed for a shop approval, as a one-way fingerprint and a name. Never an accepted ID review and never shown.';
+comment on table private.posting_route_identities is 'Posting routes: the person confirmed for a shop approval, as a one-way fingerprint and a name. Never an accepted ID review and never shown. corrected_at: staff found that it was another person; it counts nowhere any more.';

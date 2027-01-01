@@ -14,11 +14,15 @@ begin
     -- other change, and a longer term, is a new approval.
     if (to_jsonb(new)-life) is distinct from (to_jsonb(old)-life) or new.expires_at>old.expires_at then
       raise exception 'an approval is not changed' using errcode='23514'; end if;
-    if old.ended_at is not null and (new.ended_at,new.expires_at) is distinct from (old.ended_at,old.expires_at) then
+    if old.ended_at is not null and (to_jsonb(new)-'address_key'::text) is distinct from (to_jsonb(old)-'address_key'::text) then
       raise exception 'an ended approval stays ended' using errcode='23514'; end if;
+    if old.stopped_at is not null and (new.stopped_at,new.stop_reason) is distinct from (old.stopped_at,old.stop_reason) then
+      raise exception 'a stop is not undone here' using errcode='23514'; end if;
     return new;
   end if;
   perform internal.lock_evidence_subject(new.owner_id);
+  -- No change of name while this is being given.
+  perform 1 from private.profiles p where p.account_id=new.owner_id for update;
   -- Two people: the one who gathered never approves, also not as another
   -- account of the same person.
   perform internal.assert_posting_route_staff(new.gathered_by,new.owner_id,'posting_route:review');

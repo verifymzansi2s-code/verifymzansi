@@ -50,8 +50,8 @@
       "fingerprint": "5e5623672e80b927048d8553487d5442"
     },
     "columns": {
-      "items": 1746,
-      "fingerprint": "8c0700732bf1f8efc857c4089d2400ed"
+      "items": 1747,
+      "fingerprint": "25b98928e7e7cec8f2c5c9accdd32b61"
     },
     "constraints": {
       "items": 1507,
@@ -62,16 +62,16 @@
       "fingerprint": "821f7d069c595c075754fad9309136ac"
     },
     "function_bodies": {
-      "items": 1399,
-      "fingerprint": "af7c454e5903d8159c047b3326ad497b"
+      "items": 1400,
+      "fingerprint": "4abd39958d00b2e777af123264ef55c1"
     },
     "function_grants": {
       "items": 986,
       "fingerprint": "06ed1b4057b55c9d5a1b3bae3ee35300"
     },
     "function_metadata": {
-      "items": 1399,
-      "fingerprint": "c6258cac079b2461ec920449426daf7b"
+      "items": 1400,
+      "fingerprint": "b3557dde13828ecfcd34afac56bdb7d7"
     },
     "indexes": {
       "items": 711,

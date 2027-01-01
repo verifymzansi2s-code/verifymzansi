@@ -11,6 +11,9 @@ declare actor uuid:=internal.price_draft_actor(); p private.partners; linked uui
 begin
   if p_code is null or p_code !~ '^[A-Za-z0-9]{4,16}$' then
     raise exception 'invalid code' using errcode='22023',detail='partner_code_invalid'; end if;
+  -- One after the other with a posting route approval of this account.
+  perform internal.lock_evidence_subject(actor);
+  actor:=internal.price_draft_actor();
   if not (internal.my_partner_code_box()->>'open')::boolean then
     raise exception 'a partner code can no longer be entered' using errcode='PT409',detail='partner_code_closed'; end if;
   select * into p from private.partners x where x.code=upper(p_code) and x.status='active';

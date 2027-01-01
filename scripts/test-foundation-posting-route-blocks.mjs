@@ -30,11 +30,15 @@ const LABEL = "posting route blocks";
 const BODIES = {
   "internal.same_identity(uuid,uuid)": [
     "535e5c87d944edd45bd2b3dce28f98b6",
-    "c9f972c57dc7f04b906c066f5a6c1668",
+    "f61e4ce92737768230a6b80268b80f2d",
   ],
   "internal.assess_identity_upload(uuid,text,text,text)": [
     "ec8355fe3797a0ecdc58a0d8494c1cb5",
     "adb182d0629314c7fe7e08e98d2383f2",
+  ],
+  "internal.slot_approval_ends(uuid)": [
+    "0d275aee161c90cae95ed61cdf284529",
+    "6a96ae9eb99a135f851d521000975bc0",
   ],
   "internal.member_second_step(uuid,jsonb)": [
     "f6c34233b52010f88a6613d3c7789789",
@@ -42,7 +46,7 @@ const BODIES = {
   ],
   "internal.posting_permission_key(uuid,uuid)": [
     "ee441ba79668a66eaae5900c597001d9",
-    "236bb681230f4f118b73162b47d59334",
+    "e68443e62e1e9a76d40ab6b4a264c0a6",
   ],
   "internal.phone_number_banned(text)": [
     "07c5a85df974869e998f05d22ba00240",
@@ -58,7 +62,7 @@ const BODIES = {
   ],
   "internal.enter_partner_code(text)": [
     "080448ecb3758866510ea2d349ad119f",
-    "2c6dcd2000339c50a6dd47195569adab",
+    "88854c2afaab6d612622442e2f6952c0",
   ],
   "internal.payment_delivery_commission(uuid)": [
     "3703e545a484a08b9f5565938c84dc43",
@@ -76,6 +80,7 @@ const FRESH = [
   "internal.record_posting_route_id_holds(uuid)",
   "internal.clear_posting_route_id_holds(uuid,text)",
   "internal.posting_route_held(uuid)",
+  "internal.free_posting_route_phone(uuid,text)",
   "internal.propose_posting_route_block_release(uuid,text)",
   "internal.review_posting_route_block_release(uuid,timestamp with time zone,boolean)",
   "internal.posting_route_permission_guard()",
@@ -464,6 +469,16 @@ await runTwoAdminUpdateCheck(
       held(person);
       q(change("paused_at=null,pause_reason=null"));
       running(person);
+      const stopped = shop("stopped");
+      const stop = (what) =>
+        `update private.posting_route_permissions set ${what} where id='${stopped.permission}';`;
+      q(stop("stopped_at=now(),stop_reason='Synthetic stop'"));
+      held(stopped);
+      for (const what of ["stopped_at=null,stop_reason=null", "stop_reason='Another reason'"]) {
+        fails(stop(what), "23514", /not undone/);
+      }
+      end(stopped);
+      fails(stop("stopped_at=null,stop_reason=null"), "23514", /stays ended/);
       q(change("expires_at=now()+interval '6 months'"));
       end(person);
       fails(change("ended_at=null,end_reason=null"), "23514", /stays ended/);
@@ -508,11 +523,12 @@ await runTwoAdminUpdateCheck(
       const person = shop("group");
       q(`set session_replication_role=replica; ${accept(person, person.print)}`);
       held(person);
-      assert.equal(q(`select internal.slot_approval_ends('${person.id}');`), "-infinity");
       q(
         `set session_replication_role=replica; update private.accepted_identity_facts set revoked_at=now() where owner_id='${person.id}';`
       );
       held(person);
+      // For slots and packages an ordinary member with an ended ID review.
+      assert.equal(q(`select internal.slot_approval_ends('${person.id}') is null;`), "t");
       // Staff may give a new approval afterwards, but not beside an accepted ID.
       end(person);
       person.permission = q(approvalSql(person));
@@ -812,9 +828,25 @@ await runTwoAdminUpdateCheck(
       );
       fails(wrongSql, "PT409", /end the approval first/);
       end(person);
-      assert.equal(json(wrongSql).status, "proposed");
+      const wrongAt = json(wrongSql).proposed_at;
+      const corrected = json(
+        inside(
+          admin2,
+          `select internal.review_posting_route_block_release('${wrong}','${wrongAt}',true);`
+        )
+      );
+      assert.deepEqual([corrected.status, corrected.still_blocked], ["released", false]);
+      // The right holder is free, also after another ban of the first account.
+      const holder = ready("right-person");
+      holder.permission = q(approvalSql(holder));
+      q(identitySql(holder, person.print));
+      running(holder);
+      assert.equal(q(`select internal.same_identity('${holder.id}','${person.id}');`), "f");
+      ban(person);
+      assert.equal(allocated("identity", person.print), "f");
+      running(holder);
       const flag = q(
-        `select id from private.posting_route_blocks where owner_id='${person.id}' and kind='address';`
+        `select id from private.posting_route_blocks where owner_id='${person.id}' and kind='address' limit 1;`
       );
       fails(
         inside(
@@ -823,6 +855,71 @@ await runTwoAdminUpdateCheck(
         ),
         "PT409"
       );
+    });
+    await check("a number released under one ban is free once the other ban is lifted", () => {
+      const person = shop("two-bans");
+      for (const who of [admin, admin2]) answer(who, person);
+      ban(person);
+      const second = ban(person);
+      const id = q(
+        `select b.id from private.posting_route_blocks b where b.owner_id='${person.id}' and b.kind='phone' and b.restriction_id<>'${second}';`
+      );
+      const at = json(
+        inside(admin, `select internal.propose_posting_route_block_release('${id}','${REASON}');`)
+      ).proposed_at;
+      const released = json(
+        inside(admin2, `select internal.review_posting_route_block_release('${id}','${at}',true);`)
+      );
+      assert.equal(released.still_blocked, true);
+      const next = withoutId("blocks-two-bans-next");
+      q(
+        `set session_replication_role=replica; delete from private.verification_phone_proofs where owner_id='${next.id}';`
+      );
+      fails(verifyPhoneSql(next, person.phone), "PT409", /phone_banned/);
+      const other = reviewer("blocks-two-bans-lifter", "admin");
+      answer(other, person);
+      json(liftSql(second, other));
+      assert.equal(json(verifyPhoneSql(next, person.phone)).verified, true);
+    });
+    await check("a partner code or a new name at the same moment as the approval", async () => {
+      const { session } = psqlSessions(database);
+      const later = (sql) => new Promise((done) => setTimeout(done, 500)).then(() => session(sql));
+      const staffPartner = reviewer("blocks-race-partner", "moderator");
+      const code = partnerOf(staffPartner);
+      const first = answers(app(withoutId("blocks-race-code")), [staffPartner, admin]);
+      q(`update auth.sessions set aal='aal2' where user_id='${first.id}';`);
+      const both = [
+        approvalSql(first, { gathered_by: staffPartner.id }),
+        staff(first, `select api.enter_partner_code('${code}');`),
+      ];
+      let [one, two] = await Promise.all([
+        session(`begin; ${both[0]} select pg_sleep(1.5); commit;`),
+        later(both[1]),
+      ]);
+      assert.equal(one.status, 0, one.stderr);
+      assert.match(two.stderr, /partner_code_own/);
+      const second = answers(app(withoutId("blocks-race-code-two")), [staffPartner, admin]);
+      q(`update auth.sessions set aal='aal2' where user_id='${second.id}';`);
+      [one, two] = await Promise.all([
+        session(
+          `begin; ${staff(second, `select api.enter_partner_code('${code}');`)} select pg_sleep(1.5); commit;`
+        ),
+        later(approvalSql(second, { gathered_by: staffPartner.id })),
+      ]);
+      assert.equal(one.status, 0, one.stderr);
+      assert.match(two.stderr, /staff_referred_customer|posting_route_staff_not_allowed/);
+      const named = ready("race-name");
+      q(
+        `update private.profiles set display_name='Synthetic Name' where account_id='${named.id}';`
+      );
+      [one, two] = await Promise.all([
+        session(`begin; ${approvalSql(named)} select pg_sleep(1.5); commit;`),
+        later(
+          `update private.profiles set display_name='Another Name' where account_id='${named.id}';`
+        ),
+      ]);
+      assert.equal(one.status, 0, one.stderr);
+      assert.match(two.stderr, /legal_name_locked/);
     });
     await check("an ID ban recorded later stops a running approval of that person", () => {
       const person = shop("id-ban");

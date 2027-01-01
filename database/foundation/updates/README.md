@@ -102,8 +102,8 @@ preflight then reports the database ahead, and a forward fix is preferred.
 `20261231203000_posting_route_blocks.sql` is not applied yet. It holds the rules
 that must stand before an approval on a posting route can be given. Both routes
 stay off, so nobody's ID check, posts, payments or partner amounts change. Four
-new private tables, eighteen new internal functions without any grant, eight
-triggers and nine replaced bodies; no command, argument, result field or grant
+new private tables, nineteen new internal functions without any grant, eight
+triggers and ten replaced bodies; no command, argument, result field or grant
 changes.
 
 - An approval (`private.posting_route_permissions`) needs two staff members, one
@@ -126,11 +126,15 @@ changes.
   number another person proves now stays free. Lifting the ban lifts its blocks,
   not those of another ban, and needs a staff member who could release them. Two
   staff members can release one block; releasing a phone number ends the blocked
-  account's own proof of it. `private.banned_identities` is not written.
+  account's own proof of it, and releasing a person, once that approval has
+  ended, records that it was another person. `private.banned_identities` is not
+  written.
 - `private.posting_route_id_holds`: a refused or returned ID check holds an
   approval until staff clear it, without its reason.
 - `internal.posting_permission_key(uuid,uuid)` gives no key while an approval is
-  held. `internal.member_second_step(uuid,jsonb)` asks an account with an open
+  held, and none once the account had an accepted ID review after it: from then
+  on `internal.slot_approval_ends(uuid)` treats it as an ordinary member too.
+  `internal.member_second_step(uuid,jsonb)` asks an account with an open
   approval for its authenticator app, and `internal.profile_guard()` keeps its
   name (`PT409`, `legal_name_locked`).
 - `internal.enter_partner_code(text)` and
