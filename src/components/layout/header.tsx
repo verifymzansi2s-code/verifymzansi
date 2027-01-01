@@ -7,6 +7,7 @@ import { useState, useEffect, useCallback, useRef, useSyncExternalStore } from "
 import {
   Menu,
   X,
+  Bell,
   Bookmark,
   LayoutDashboard,
   Settings,
@@ -62,7 +63,12 @@ const REGISTER_HREF = "/register?authFresh=20260515";
 const NotificationBell = dynamic(
   () => import("@/components/notification-bell").then((mod) => mod.NotificationBell),
   {
-    loading: () => <span className="inline-block h-9 w-9" aria-hidden="true" />,
+    // The same icon in the same space, so the bell never blinks out while its code loads.
+    loading: () => (
+      <span className="inline-flex h-10 w-10 items-center justify-center" aria-hidden="true">
+        <Bell className="h-5 w-5" />
+      </span>
+    ),
   }
 );
 const LiveLeadNotifier = dynamic(() =>
@@ -344,13 +350,15 @@ function HeaderInner({
           <Link
             href="/"
             prefetch={false}
-            aria-label="VerifyMzansi — Home"
+            // The words on screen, in order, so voice control finds the link by them.
+            aria-label="Trusted marketplace Verify Mzansi, home"
             className="group flex min-w-0 items-center gap-2 rounded-lg sm:gap-3"
           >
             <BrandLogo
               size="md"
               variant="transparent"
               priority
+              decorative
               // The name always shows beside the shield. Where the buttons need the room
               // (narrow phones, more so signed in) the whole logo gets smaller instead.
               className={cn("header-phone-logo", isAuthenticated && "header-phone-logo-member")}

@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
+import { useAuthStore } from "@/stores/auth-store";
 import { SessionHintProvider, useSignedInShell } from "./session-hint-provider";
 
 function renderShell(hasSession: boolean, auth: { isAuthenticated: boolean; isLoading: boolean }) {
@@ -11,6 +12,16 @@ function renderShell(hasSession: boolean, auth: { isAuthenticated: boolean; isLo
 }
 
 describe("useSignedInShell", () => {
+  beforeEach(() => useAuthStore.setState({ user: null, signedOutKnown: false }));
+
+  it("does not flash signed in again once a lookup found nobody", () => {
+    const loading = { isAuthenticated: false, isLoading: true };
+    useAuthStore.getState().reset();
+    expect(renderShell(true, loading)).toBe(false);
+    useAuthStore.getState().setUser({ id: "m", email: "", displayName: "M", role: "user" });
+    expect(renderShell(true, loading)).toBe(true);
+  });
+
   it("shows the signed-in shell while a hinted session is still loading", () => {
     expect(renderShell(true, { isAuthenticated: false, isLoading: true })).toBe(true);
   });

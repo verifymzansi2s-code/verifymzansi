@@ -183,6 +183,31 @@ describe("ListingDetailPage", () => {
     expect(storefrontSeller).toHaveBeenCalledTimes(1);
   });
 
+  it("starts similar posts while the seller reads are still running", async () => {
+    listingDetail.mockResolvedValue({
+      id: "listing-8",
+      owner_id: "",
+      title: "Bike",
+      category: "sport",
+      photos: [],
+    });
+    let finishDetail!: (value: unknown) => void;
+    let finishSeller!: (value: null) => void;
+    publicDetail.mockReturnValueOnce(new Promise((resolve) => (finishDetail = resolve)));
+    storefrontSeller.mockReturnValueOnce(new Promise((resolve) => (finishSeller = resolve)));
+    readCollection.mockClear();
+    // A failed similar read leaves its section out and the post intact.
+    readCollection.mockRejectedValue(new Error("unavailable"));
+    const rendering = ListingDetailPage({ params: Promise.resolve({ id: "listing-8" }) });
+    await vi.waitFor(() => expect(readCollection).toHaveBeenCalledTimes(1));
+    expect(readCollection.mock.calls[0][2].get("category")).toBe("sport");
+    finishDetail(null);
+    finishSeller(null);
+    render(await rendering);
+    expect(screen.getByText("Listing Detail Mock")).toBeInTheDocument();
+    expect(readCollection).toHaveBeenCalledTimes(1);
+  });
+
   it("calls notFound when the listing is missing", async () => {
     listingDetail.mockResolvedValue(null);
 
