@@ -77,6 +77,9 @@ let inFlightAuthFetch: Promise<void> | null = null;
 let authListenerConsumers = 0;
 let sharedAuthUnsubscribe: (() => void) | null = null;
 let sharedListenerGeneration = 0;
+// A lookup that settled while nothing listened for sign-in changes may already
+// be out of date, so the next page checks again instead of trusting it.
+let settledUnobserved = false;
 
 function getSupabaseClient(): Promise<SupabaseClient> {
   if (!supabaseClientPromise) {
@@ -204,9 +207,10 @@ async function fetchAuthUserShared(options?: { force?: boolean }): Promise<void>
 
   if (!options?.force) {
     if (inFlightAuthFetch) return inFlightAuthFetch;
-    if (store.user) return;
+    if (store.user && !settledUnobserved) return;
   }
 
+  settledUnobserved = false;
   const requestVersion = ++authRequestVersion;
   const isCurrentRequest = () => requestVersion === authRequestVersion;
 
@@ -302,6 +306,7 @@ async function fetchAuthUserShared(options?: { force?: boolean }): Promise<void>
         role: foundationSessionRole(account.staff),
       });
       latest.setProfile(nextProfile);
+      settledUnobserved = authListenerConsumers === 0;
     };
     try {
       for (let attempt = 1; ; attempt += 1) {

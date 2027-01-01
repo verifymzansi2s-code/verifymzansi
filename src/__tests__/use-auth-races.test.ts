@@ -345,6 +345,22 @@ describe("auth session request races", () => {
       expect(useAuthStore.getState().user).toBeNull();
     });
 
+    it("checks again when a lookup settled while no page was listening", async () => {
+      const hook = await load("member");
+      const pending = deferred<Account>();
+      fetchFoundationAccountSession.mockReturnValue(pending.promise);
+      const refreshed = refresh(hook);
+      await waitFor(() => expect(fetchFoundationAccountSession).toHaveBeenCalledTimes(2));
+      hook.unmount();
+      pending.resolve(account("member"));
+      await refreshed;
+
+      getUser.mockResolvedValue({ data: { user: user("other") }, error: null });
+      fetchFoundationAccountSession.mockResolvedValue(account("other"));
+      renderHook(() => useAuth());
+      await waitFor(() => expect(useAuthStore.getState().user?.id).toBe("other"));
+    });
+
     it("stops retrying once nothing on the page uses it", async () => {
       vi.useFakeTimers();
       try {

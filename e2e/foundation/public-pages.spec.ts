@@ -456,8 +456,10 @@ test.describe("public pages", () => {
     expect(opened.blank).toBe(0);
     await page.locator('.header-phone-actions a[href="/bookmarks"]').click();
     await expect(page).toHaveURL(/\/bookmarks/);
+    await expect(page.getByRole("heading", { level: 1, name: /bookmarks/i })).toBeVisible();
     await expect(bell).toBeVisible();
-    await expect.poll(async () => (await frames()).bars).toBeGreaterThan(opened.bars + 20);
+    const arrived = await frames();
+    await expect.poll(async () => (await frames()).bars).toBeGreaterThan(arrived.bars + 20);
     expect((await frames()).blank).toBe(0);
   });
 
