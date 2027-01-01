@@ -17,6 +17,8 @@ begin
       when running.id is not null then 'running'
       when exists(select 1 from private.trial_identities t where t.owner_id=actor or t.identity_hmac=fingerprint) then 'used'
       when exists(select 1 from private.banned_identities b where b.identity_hmac=fingerprint and b.retain_until>clock_timestamp()) then 'unavailable'
+      -- The free week is for accounts with an ID review, not for a posting route.
+      when internal.slot_approval_ends(actor) is not null then 'unavailable'
       when internal.intro_trial_waiting(actor) then 'awaiting_approval'
       else 'available' end,
     'starts_at',running.starts_at,'ends_at',running.ends_at);

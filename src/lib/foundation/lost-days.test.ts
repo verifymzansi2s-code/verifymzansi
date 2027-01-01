@@ -189,6 +189,7 @@ describe("addLostDays", () => {
       ["PT409", "remedy_already_given", 409, /one remedy only/],
       ["42501", "staff_referred_customer", 403, /referred as a partner/],
       ["PT409", "lost_days_busy", 409, /changed just now/],
+      ["PT409", "posting_approval_ends_first", 409, /approval to post ends before/],
       ["PT409", "lost_days_request_reused", 409, /already sent/],
       ["22023", "lost_days_days_invalid", 422, /1 to 30 days/],
       ["22023", "lost_days_reason_required", 422, /5 to 500 characters/],

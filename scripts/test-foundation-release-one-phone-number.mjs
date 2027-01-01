@@ -437,7 +437,9 @@ await runTwoAdminUpdateCheck(SETUP, async (run) => {
   if (later.length) {
     applySteps(database, later);
     await check("later updates keep the release rule", () => {
-      assert.equal(bodyMd5(BANNED), UPDATED[BANNED]);
+      // 20261231203000_posting_route_blocks.sql also asks the blocks of posting
+      // routes; the release rule itself is checked below.
+      assert.equal(bodyMd5(BANNED), "8044572614b6fce6a0a8d0d9b699f102");
       const again = world.verified("release-later", reviewer);
       formerly(again, "+27730000009");
       ban(restriction(again), again);

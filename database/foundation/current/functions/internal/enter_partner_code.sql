@@ -11,11 +11,17 @@ declare actor uuid:=internal.price_draft_actor(); p private.partners; linked uui
 begin
   if p_code is null or p_code !~ '^[A-Za-z0-9]{4,16}$' then
     raise exception 'invalid code' using errcode='22023',detail='partner_code_invalid'; end if;
+  -- One after the other with a posting route approval of this account.
+  perform internal.lock_evidence_subject(actor);
+  actor:=internal.price_draft_actor();
   if not (internal.my_partner_code_box()->>'open')::boolean then
     raise exception 'a partner code can no longer be entered' using errcode='PT409',detail='partner_code_closed'; end if;
   select * into p from private.partners x where x.code=upper(p_code) and x.status='active';
   if not found then raise exception 'partner code not found' using errcode='PT404',detail='partner_code_unknown'; end if;
-  if internal.same_identity(p.account_id,actor) then
+  if internal.same_identity(p.account_id,actor)
+    -- An account with a posting route approval: a shared phone or email counts.
+    or (exists(select 1 from private.posting_route_permissions r where r.owner_id=actor)
+      and internal.posting_route_partner_conflict(p.account_id,actor)) then
     raise exception 'your own partner code does not count' using errcode='PT409',detail='partner_code_own'; end if;
   -- It may replace a record that names no partner; one partner, for good.
   insert into private.account_acquisitions(account_id,source,partner_id)

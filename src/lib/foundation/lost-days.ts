@@ -44,6 +44,10 @@ const REFUSALS: ReadonlyMap<FoundationErrorReason, [number, string]> = new Map([
       "A paid term can get at most 30 lost days in all, and this would go over. Refund the member instead.",
     ],
   ],
+  [
+    "posting_approval_ends_first",
+    [409, "The account's approval to post ends before the added days would. Refund instead."],
+  ],
   ["lost_days_busy", [409, "The member's slots changed just now. Check them again, then retry."]],
   ["lost_days_changed", [409, LOST_DAYS_CHANGED_MESSAGE]],
   [
