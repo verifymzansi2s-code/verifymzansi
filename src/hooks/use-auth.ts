@@ -155,6 +155,23 @@ export async function clearClientAccountState(): Promise<void> {
   document.cookie = "x-phone-ok=; path=/; max-age=0";
 }
 
+/** One more try before a visitor with a session cookie is shown as signed out. */
+const LOOKUP_RETRY_MS = 1_500;
+
+/** The sign-in service could not be reached or was busy: no answer about the session. */
+function isTemporaryAuthError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const { name, status } = error as { name?: unknown; status?: unknown };
+  return name === "AuthRetryableFetchError" || status === 429;
+}
+
+/** The account read was answered with a refusal, not a failure. */
+function isRefusal(error: unknown): boolean {
+  return Boolean(
+    error && typeof error === "object" && (error as { reason?: unknown }).reason === "forbidden"
+  );
+}
+
 async function fetchAuthUserShared(options?: { force?: boolean }): Promise<void> {
   const store = useAuthStore.getState();
 
@@ -178,14 +195,18 @@ async function fetchAuthUserShared(options?: { force?: boolean }): Promise<void>
   store.setLoading(true);
   const run = (async () => {
     let signIn = "";
-    try {
+    let sessionUserId: string | null = null;
+    const lookUp = async () => {
       const supabase = await getSupabaseClient();
       if (!isCurrentRequest()) return;
       const {
         data: { user: authUser },
+        error: userError,
       } = await supabase.auth.getUser();
       if (!isCurrentRequest()) return;
 
+      // No answer is not "signed out": the catch below decides.
+      if (!authUser && isTemporaryAuthError(userError)) throw userError;
       if (!authUser) {
         useAuthStore.getState().reset();
         return;
@@ -194,6 +215,7 @@ async function fetchAuthUserShared(options?: { force?: boolean }): Promise<void>
       // app: every account read would be refused (second_step_required),
       // so ask nothing until the two-step page raises the session. Right
       // after signing in, open that page instead of looking signed out.
+      sessionUserId = authUser.id;
       signIn = `${authUser.id}:${authUser.last_sign_in_at ?? ""}`;
       const { data: level } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
       if (!isCurrentRequest()) return;
@@ -246,19 +268,38 @@ async function fetchAuthUserShared(options?: { force?: boolean }): Promise<void>
         role: foundationSessionRole(account.staff),
       });
       latest.setProfile(nextProfile);
-    } catch (err) {
-      if (!isCurrentRequest()) return;
-      // The account read asks for the second sign-in step (for example an
-      // organisation administrator who must set up an authenticator app).
-      const step = secondStepOf(err);
-      if (step) {
-        if (!openSecondStepOnce(step, signIn)) useAuthStore.getState().reset();
-        return;
+    };
+    try {
+      for (let attempt = 1; ; attempt += 1) {
+        try {
+          await lookUp();
+          return;
+        } catch (err) {
+          if (!isCurrentRequest()) return;
+          // The account read asks for the second sign-in step (for example an
+          // organisation administrator who must set up an authenticator app).
+          const step = secondStepOf(err);
+          if (step) {
+            if (!openSecondStepOnce(step, signIn)) useAuthStore.getState().reset();
+            return;
+          }
+          const refused = isRefusal(err);
+          const shown = useAuthStore.getState().user;
+          // A dropped connection says nothing about the session: whoever was already
+          // confirmed stays. Every account read and action is still checked on the server.
+          if (!refused && shown && (!sessionUserId || shown.id === sessionUserId)) return;
+          if (!refused && !shown && attempt === 1) {
+            await new Promise((resolve) => setTimeout(resolve, LOOKUP_RETRY_MS));
+            if (!isCurrentRequest()) return;
+            continue;
+          }
+          log.error("Failed to fetch user", {
+            error: err instanceof Error ? err.message : String(err),
+          });
+          useAuthStore.getState().reset();
+          return;
+        }
       }
-      log.error("Failed to fetch user", {
-        error: err instanceof Error ? err.message : String(err),
-      });
-      useAuthStore.getState().reset();
     } finally {
       if (isCurrentRequest()) {
         inFlightAuthFetch = null;

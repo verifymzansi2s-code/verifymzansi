@@ -7,6 +7,7 @@ import { useState, useEffect, useCallback, useRef, useSyncExternalStore } from "
 import {
   Menu,
   X,
+  Bell,
   Bookmark,
   LayoutDashboard,
   Settings,
@@ -62,7 +63,12 @@ const REGISTER_HREF = "/register?authFresh=20260515";
 const NotificationBell = dynamic(
   () => import("@/components/notification-bell").then((mod) => mod.NotificationBell),
   {
-    loading: () => <span className="inline-block h-9 w-9" aria-hidden="true" />,
+    // The same icon in the same space, so the bell never blinks out while its code loads.
+    loading: () => (
+      <span className="inline-flex h-10 w-10 items-center justify-center" aria-hidden="true">
+        <Bell className="h-5 w-5" />
+      </span>
+    ),
   }
 );
 const LiveLeadNotifier = dynamic(() =>

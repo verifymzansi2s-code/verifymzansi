@@ -414,6 +414,51 @@ test.describe("public pages", () => {
     });
   }
 
+  test("a member's notification icon never blinks out of the phone top bar", async ({
+    page,
+    baseURL,
+  }) => {
+    test.skip((page.viewportSize()?.width ?? 1280) >= 768, "Mobile-only layout check");
+    const session = await browserSessionCookies(readTestCopy(), "verifiedMember");
+    await page
+      .context()
+      .addCookies(session.cookies.map((cookie) => ({ ...cookie, url: baseURL! })));
+    // A slow phone: every script arrives late, the icon's own code included.
+    await page.route("**/_next/static/chunks/**", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      await route.continue();
+    });
+    await page.addInitScript(() => {
+      const seen = { bars: 0, blank: 0 };
+      (window as never as { bellFrames: typeof seen }).bellFrames = seen;
+      const look = () => {
+        for (const bar of document.querySelectorAll(".header-phone-actions")) {
+          if (!bar.getBoundingClientRect().width) continue;
+          seen.bars += 1;
+          if (!bar.querySelector(".lucide-bell")?.getBoundingClientRect().width) seen.blank += 1;
+        }
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    const frames = () =>
+      page.evaluate(
+        () => (window as never as { bellFrames: { bars: number; blank: number } }).bellFrames
+      );
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    const bell = page.locator(".header-phone-actions").getByRole("button", {
+      name: /notifications/i,
+    });
+    await expect(bell).toBeVisible();
+    await page.waitForLoadState("load");
+    await page.locator('.header-phone-actions a[href="/bookmarks"]').click();
+    await expect(page).toHaveURL(/\/bookmarks/);
+    await expect(bell).toBeVisible();
+    const seen = await frames();
+    expect(seen.bars).toBeGreaterThan(10);
+    expect(seen.blank).toBe(0);
+  });
+
   test("phone marketplace pages load cleanly and their filters clear the tab bar", async ({
     page,
   }) => {

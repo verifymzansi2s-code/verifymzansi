@@ -25,6 +25,10 @@ import { formatRelativeTime, formatSaLongDate } from "@/lib/utils/format";
 // A fallback only: realtime signals refresh the bell as soon as something changes.
 const NOTIFICATION_REFRESH_INTERVAL_MS = 60_000;
 
+/** Whose notifications the store holds. Every page mounts its own bells, and the same
+ * member's unread count must not vanish and return with each of them. */
+let inboxAccountId: string | undefined;
+
 function mapNotificationRow(n: Record<string, unknown>): Notification | null {
   const dbId = n.id;
   // Rows without a valid DB id cannot be mutated (PATCH/DELETE would no-op
@@ -151,13 +155,10 @@ export function NotificationBell({ userId }: { userId?: string }) {
   useEffect(() => {
     accountGenerationRef.current += 1;
     currentUserRef.current = userId;
-    if (!userId) {
-      clearAll();
-      return;
-    }
-
     // Flush previous user's notifications before fetching
-    clearAll();
+    if (!userId || inboxAccountId !== userId) clearAll();
+    inboxAccountId = userId;
+    if (!userId) return;
 
     const controller = new AbortController();
     void refreshNotifications({ signal: controller.signal });
