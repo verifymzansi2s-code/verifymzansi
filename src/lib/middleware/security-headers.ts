@@ -227,11 +227,39 @@ function isRouteOwnedCacheApi(request: NextRequest): boolean {
   );
 }
 
+/**
+ * Small public files that are the same for every visitor. They never run
+ * scripts or hold a form, so they need no nonce, CSRF token or cookie. Exact
+ * addresses only: anything below them is an ordinary page.
+ */
+const PUBLIC_FILE_PATHS = new Set(["/manifest.webmanifest", "/robots.txt"]);
+
+/** Nothing may load, run or frame: for answers that are not application HTML. */
+const NON_DOCUMENT_CSP =
+  "default-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+
+const PRODUCTION_HOST = "verifymzansi.com";
+
+/**
+ * One hour, and only for the production site at its own address. Every other
+ * copy or host (staging, local, an unknown Host header) answers privately, so
+ * its robots rules can never be kept as the live site's.
+ */
+function getPublicFileCacheControl(request: NextRequest): string {
+  const isProductionSite =
+    process.env.ENVIRONMENT === "production" &&
+    request.nextUrl.host === PRODUCTION_HOST &&
+    request.headers.get("host")?.toLowerCase() === PRODUCTION_HOST;
+  const isRead = request.method === "GET" || request.method === "HEAD";
+  return isProductionSite && isRead ? "public, max-age=3600" : "private, no-cache, must-revalidate";
+}
+
 function shouldSkipCsrfBootstrap(request: NextRequest): boolean {
   // Layout bootstrap is only for document reads. API/mutation requests must
   // retain the client's token, including missing and incorrect proof.
   return (
     request.nextUrl.pathname.startsWith("/api/") ||
+    PUBLIC_FILE_PATHS.has(request.nextUrl.pathname) ||
     isCacheableAssetRequest(request.nextUrl.pathname) ||
     !["GET", "HEAD"].includes(request.method)
   );
@@ -392,7 +420,7 @@ export function withSecurityHeaders(
       proxyResponse.status === 429 &&
         proxyResponse.headers.get("content-type")?.startsWith("text/html")
         ? BUSY_PAGE_POLICY
-        : "default-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+        : NON_DOCUMENT_CSP
     );
     // An error (a throttled page, a refused address) is never kept by a
     // browser or shared cache: it must not outlive the problem.
@@ -407,15 +435,21 @@ export function withSecurityHeaders(
   // A Set-Cookie on cacheable responses forces browsers and CDNs to treat them
   // as private, overriding the cache policy chosen by the handler.
   if (shouldSkipCsrfBootstrap(request)) {
+    // Before any cookie work: these answers never set or clear a cookie.
+    if (PUBLIC_FILE_PATHS.has(pathname)) {
+      applySecurityHeaders(proxyResponse, NON_DOCUMENT_CSP);
+      if (!proxyResponse.headers.has("Cache-Control")) {
+        proxyResponse.headers.set("Cache-Control", getPublicFileCacheControl(request));
+      }
+      return proxyResponse;
+    }
+
     if (shouldClearPlaywrightSession) {
       clearPlaywrightSessionCookie(proxyResponse);
     }
 
     if (pathname.startsWith("/api/")) {
-      applySecurityHeaders(
-        proxyResponse,
-        "default-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
-      );
+      applySecurityHeaders(proxyResponse, NON_DOCUMENT_CSP);
       if (shouldPreventApiCaching(request)) {
         applyNoStoreCacheControl(proxyResponse);
       }
