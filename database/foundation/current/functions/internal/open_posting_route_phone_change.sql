@@ -17,6 +17,10 @@ begin
   if not exists(select 1 from private.posting_route_permissions r where r.id=p_permission and r.route='shop_visit' and r.ended_at is null
       and r.stopped_at is null and r.expires_at>clock_timestamp() for update) or internal.posting_route_held(p_permission) then
     raise exception 'this approval is not running' using errcode='PT409',detail='posting_route_stop_changed'; end if;
+  -- One change until the next visit, and one opening at a time.
+  if internal.posting_route_phone_change_open(subject) is not null or exists(select 1 from private.posting_route_permission_events e
+      where e.permission_id=p_permission and e.event='phone_changed') then
+    raise exception 'a change was opened already' using errcode='PT409',detail='posting_route_phone_opened'; end if;
   insert into private.posting_route_permission_events(permission_id,event,actor_id,reason) values(p_permission,'phone_opened',actor,note);
   return jsonb_build_object('permission_id',p_permission,'until',clock_timestamp()+interval '24 hours');
 end;

@@ -29,8 +29,8 @@ begin
   perform pg_catalog.pg_advisory_xact_lock(9325,(extract(epoch from p_at)/3600)::integer);
   if p_at=any(internal.unavailable_viewing_hours(actor,null,x.id,false))
     -- Visits of that hour that still wait for a visitor each need one too.
-    or (select count(*) from internal.posting_route_visitors(x.id,actor,p_at))<=(select count(*) from private.posting_route_cases c
-      where c.ended_at is null and c.id<>x.id and c.visit_at=p_at and c.visitor_id is null) then
+    or not internal.posting_route_hour_fits(x.id||array(select c.id from private.posting_route_cases c
+      where c.ended_at is null and c.id<>x.id and c.visit_at=p_at and c.visitor_id is null order by c.id),'{}',p_at) then
     raise exception 'appointment conflict' using errcode='PT409',detail='posting_route_hour_taken'; end if;
   perform internal.void_posting_route_visit(x.id);
   update private.posting_route_cases c set state='booked',version=c.version+1,visit_at=p_at,visitor_id=null,consent_version=p_consent,

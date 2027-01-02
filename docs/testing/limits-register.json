@@ -19294,8 +19294,13 @@
     },
     {
       "file": "database/foundation/current/functions/internal/choose_posting_route_spot_check.sql",
-      "contains": "order by r.granted_at desc,r.id desc limit 4) last",
-      "reason": "reads the last four approvals for the same choice; refuses nobody"
+      "contains": "order by r.granted_at desc,r.id desc limit 3) last",
+      "reason": "reads the three approvals before this one for the same choice; refuses nobody"
+    },
+    {
+      "file": "database/foundation/current/functions/internal/save_posting_route_visit_details.sql",
+      "contains": "if char_length(internal.posting_route_address_key(place))<5",
+      "reason": "an address needs at least five letters or digits; a check of what was typed, with no upper limit"
     }
   ]
 }

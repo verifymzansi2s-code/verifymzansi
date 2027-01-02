@@ -22,6 +22,9 @@ begin
     or not exists(select 1 from private.posting_route_case_events e join private.posting_route_case_photos p on p.artifact_id=e.artifact_id
       where e.case_id=x.id and p.case_id=x.id and p.owner_shown and e.event='photo_viewed' and e.actor_id=actor and e.created_at>=x.reported_at)) then
     raise exception 'the video call comes on a later day, after looking at the photo with the owner' using errcode='PT409',detail='posting_route_call_early'; end if;
+  if p_kind='video' and (select c.confirmed from private.posting_route_case_calls c where c.case_id=x.id and c.kind='number'
+      order by c.called_at desc,c.id desc limit 1) is distinct from true then
+    raise exception 'the call to a number you found comes first' using errcode='PT409',detail='posting_route_calls'; end if;
   if (select count(*) from private.posting_route_case_calls c where c.case_id=x.id)>=10 then
     raise exception 'too many calls' using errcode='PT429'; end if;
   insert into private.posting_route_case_calls(case_id,kind,caller_id,confirmed,source) values(x.id,p_kind,actor,p_confirmed,source_text);

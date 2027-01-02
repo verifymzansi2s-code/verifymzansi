@@ -54,7 +54,7 @@ const BODIES = {
   ],
   "internal.finalize_verification_phone(uuid,uuid,text)": [
     "ee0f0b3ff5a0b1f335e673e4f33f72e7",
-    "ac44838fccd0b72c1732396c4aa042d2",
+    "5d82d5a5fd81273a42f58de82315fc4d",
   ],
   "internal.run_slot_renewals(integer)": [
     "743a4aed375e1f401142000ebe09fd22",
@@ -64,6 +64,7 @@ const BODIES = {
 const FRESH = [
   "internal.posting_route_account_clear(uuid)",
   "internal.posting_basis(uuid)",
+  "internal.pause_posting_route_posts(uuid)",
   "internal.view_posting_route_photo(uuid,uuid)",
   "internal.record_posting_route_call(uuid,integer,text,boolean,text)",
   "internal.choose_posting_route_spot_check(uuid)",
@@ -80,7 +81,7 @@ const APPLIED = /^shop visit approval: already applied; approvals: 0; open route
 await runTwoAdminUpdateCheck(
   { update: UPDATE, label: "shop-visit-approval", title: "Shop visit approval" },
   async ({ database, check, kit, world, admin, admin2 }) => {
-    const { q, json, staff, member, fails } = kit;
+    const { q, json, staff, member, service, fails } = kit;
     useReviewedIdentity(kit, admin, admin2);
     createLivePosts(kit);
     const livePost = (p) => q(`select vmtest.live_post('${p.id}','${admin.id}');`);
@@ -102,7 +103,88 @@ await runTwoAdminUpdateCheck(
       pause(id);
       return [putBack(one, id), status(id)];
     };
+    /** A package that runs, with its grant. */
+    const runningPackage = (label) => {
+      const p = { o: world.reviewedId(label, admin), id: randomUUID(), entitlement: randomUUID() };
+      const pay = randomUUID();
+      q(`set session_replication_role=replica;
+        insert into private.slot_packages(id,owner_id,term_days,slot_count) values('${p.id}','${p.o.id}',30,5);
+        insert into private.payments(id,owner_id,product_kind,plan_version_id,amount_cents,currency,snapshot,status,fulfillment_status,completed_at,provider_transaction_id)
+          select '${pay}','${p.o.id}','plan',id,5000,'ZAR','{}','complete','fulfilled',now(),'synthetic-${pay.slice(0, 8)}' from private.plan_versions limit 1;
+        insert into private.payment_lines(id,payment_id,line_number,plan_version_id,amount_cents) select '${pay}','${pay}',1,id,5000 from private.plan_versions limit 1;
+        insert into private.entitlements(id,owner_id,source,payment_id,payment_line_id,package_id,slot_capacity,max_photos,max_videos,starts_at,ends_at)
+          values('${p.entitlement}','${p.o.id}','retail_paid','${pay}','${pay}','${p.id}',5,10,1,now()-interval '1 day',now()+interval '20 days');`);
+      return p;
+    };
+    /** What other replaced commands answer an ordinary member. */
+    const ordinary = (label) => {
+      const answers = [];
+      const said = (sql) => {
+        const r = kit.run(sql);
+        answers.push(
+          r.status
+            ? (/ERROR: +(\S+: [^\n]+)/.exec(r.stderr)?.[1] ?? "failed")
+            : r.stdout.trim().replace(/[0-9a-f-]{36}|20\d\d-\d\d-\d\d[T ][\d:.+Z]+/g, "…")
+        );
+        return r;
+      };
+      const p = world.reviewedId(`${label}-id`, admin);
+      const plain = world.user(`${label}-plain`);
+      let k = 0;
+      const phone = (who, number, hash = `${"k".repeat(40)}${label}${++k}`) => {
+        const r = said(
+          service(
+            `select api.create_verification_phone_challenge('${who.id}','${number}','${hash}');`
+          )
+        );
+        const c = /"challenge_id": ?"([0-9a-f-]{36})"/.exec(r.stdout)?.[1];
+        if (!c) return;
+        q(`update private.verification_phone_challenges set attempts=1 where id='${c}';`);
+        const end = service(
+          `select api.finalize_verification_phone('${who.id}','${c}','${hash}');`
+        );
+        said(end);
+        said(end);
+      };
+      const later = () =>
+        q(
+          `set session_replication_role=replica;update private.verification_phone_proofs set contact_changed_at=now()-interval '20 days' where owner_id in('${p.id}','${plain.id}');delete from private.verification_phone_challenges where owner_id in('${p.id}','${plain.id}') and verified_at is null;`
+        );
+      const base = label === "compat-a" ? "+2783555010" : "+2783555020";
+      phone(plain, `${base}1`);
+      later();
+      // Without an ID review no change; with one, after 15 days only.
+      phone(plain, `${base}2`);
+      phone(p, `${base}3`);
+      phone(p, `${base}4`);
+      later();
+      phone(p, `${base}5`);
+      const pack = runningPackage(`${label}-team`);
+      for (const who of [p, plain]) {
+        q(
+          `insert into private.package_team_invites(package_id,member_id) values('${pack.id}','${who.id}');`
+        );
+        said(member(who, `select api.manage_plan_member('${pack.entitlement}','accept',null);`));
+      }
+      const mail = (who) => q(`select email from auth.users where id='${who.id}';`);
+      for (const who of [world.reviewedId(`${label}-credit`, admin), plain])
+        said(
+          staff(admin, `select api.give_free_credit('${mail(who)}',1,7,'Synthetic credit reason');`)
+        );
+      said(service("select api.run_slot_renewals(100);"));
+      return answers.map((x) =>
+        x
+          .replaceAll(label, "L")
+          .replaceAll(base, "+phone")
+          .replace(/v\d+[^ "]*@/g, "@")
+      );
+    };
     let before;
+    let usual;
+    await check("before the update: what the other commands answer a member", () => {
+      usual = ordinary("compat-a");
+      assert.ok(usual.filter((x) => x.includes('"verified"')).length >= 4, usual.join("\n"));
+    });
     await check("before the update: a member puts an unchanged post back", () => {
       before = member1("approval-before");
       assert.equal(before[0], "live");
@@ -117,6 +199,19 @@ await runTwoAdminUpdateCheck(
     await check("for members nothing changes", () =>
       assert.deepEqual(member1("approval-after"), before)
     );
+    await check("the other commands answer a member as before", () =>
+      assert.deepEqual(ordinary("compat-b"), usual)
+    );
+    await check("the rollback refuses while a post still says what it was approved on", () => {
+      const id = livePost(world.reviewedId("approval-rollback", admin));
+      const set = (value) =>
+        q(
+          `update private.frontend_post_approval_snapshots set basis=${value} where post_id='${id}';`
+        );
+      set("gen_random_uuid()");
+      fails(kit.rollbackSql, "55000", /records exist/);
+      set("null");
+    });
     await check("nobody can call the new commands", () => {
       for (const role of ["anon", "authenticated", "service_role"])
         for (const f of FRESH)
@@ -163,6 +258,10 @@ await runTwoAdminUpdateCheck(
       view(v, admin2);
       no(admin, callSql(v, "video"), /posting_route_call_early/);
       const seen = view(v);
+      // A number that was not confirmed is no number: the video waits.
+      call(admin, callSql(v, "number", false));
+      no(admin, callSql(v, "video"), /posting_route_calls/);
+      call(admin, callSql(v, "number"));
       assert.equal(seen.owner_shown, true);
       assert.match(seen.word, /^[A-Z]+ \d{4}$/);
       q(
@@ -238,13 +337,17 @@ await runTwoAdminUpdateCheck(
     await check("no approval without both calls confirmed, the latest of each", () => {
       const v = visited("approval-both");
       no(admin, approveSql(v), CHANGED);
+      view(v);
+      no(admin, callSql(v, "video"), /posting_route_calls/);
       call(admin, callSql(v, "number"));
       no(admin, approveSql(v), /posting_route_calls/);
-      view(v);
       call(admin, callSql(v, "video"));
       call(admin, callSql(v, "number", false));
       no(admin, approveSql(v), /posting_route_calls/);
+      // Another number: the video call is made again, on that one.
       call(admin, callSql(v, "number"));
+      no(admin, approveSql(v), /posting_route_calls/);
+      call(admin, callSql(v, "video"));
       assert.ok(approve(v));
     });
     await check("two people: nobody who visited, or is close to a visitor, approves", () => {
@@ -304,6 +407,7 @@ await runTwoAdminUpdateCheck(
     });
     await check("an account with something else running, or a payment open, waits", () => {
       const v = called("approval-clear");
+      const pack = runningPackage("approval-clear-team");
       const own = `insert into private.entitlements(id,owner_id,source,granted_by,slot_capacity,max_photos,max_videos,starts_at,ends_at) values`;
       for (const [add, drop] of [
         [
@@ -316,7 +420,7 @@ await runTwoAdminUpdateCheck(
           "set session_replication_role=replica;delete from private.entitlement_members where entitlement_id='00000000-0000-4000-8000-00000000c1ea';delete from private.entitlements where id='00000000-0000-4000-8000-00000000c1ea';",
         ],
         [
-          `set session_replication_role=replica;insert into private.package_team_invites(package_id,member_id) values(gen_random_uuid(),'${v.o.id}');`,
+          `set session_replication_role=replica;insert into private.package_team_invites(package_id,member_id) values('${pack.id}','${v.o.id}');`,
           `set session_replication_role=replica;delete from private.package_team_invites where member_id='${v.o.id}';`,
         ],
         [
@@ -338,6 +442,9 @@ await runTwoAdminUpdateCheck(
         no(admin, approveSql(v), NOT_CLEAR);
         q(drop);
       }
+      // An invitation to a package that ended: nobody can accept it any more.
+      q(`set session_replication_role=replica;insert into private.package_team_invites(package_id,member_id) values('${pack.id}','${v.o.id}');
+        update private.entitlements set starts_at=starts_at-interval '60 days',ends_at=ends_at-interval '60 days' where package_id='${pack.id}';`);
       assert.ok(approve(v));
     });
     await check("the phone number, the second step, a ban and the route are checked again", () => {
@@ -410,6 +517,18 @@ await runTwoAdminUpdateCheck(
     const hold = (sql) => `begin;\n${sql}\nselect pg_sleep(2);\ncommit;`;
     const two = async (first, second) =>
       (await Promise.all([session(hold(first)), sessionAfter(700, second)])).map((r) => r.status);
+    await check("at the same moment: a number blocked meanwhile stops the approval", async () => {
+      const v = called("approval-race-phone");
+      const result = await two(
+        `select pg_advisory_xact_lock(hashtextextended('phone-release:${v.o.phone}',2702));
+         set local session_replication_role=replica;
+         insert into private.posting_route_blocks(kind,value,owner_id,blocked_at,retain_until) select 'phone','${v.o.phone}','${visitor2.id}',t,t+interval '5 years' from (select now() t) x;`,
+        inside(admin, `select internal.${approveSql(v)};`)
+      );
+      assert.equal(result[0], 0);
+      assert.notEqual(result[1], 0);
+      assert.equal(permission(v), null);
+    });
     await check("at the same moment: one approval of one visit", async () => {
       const v = called("approval-race");
       const sql = (by) => inside(by, `select internal.${approveSql(v)};`);
@@ -423,15 +542,28 @@ await runTwoAdminUpdateCheck(
     });
     await check("at the same moment: accepting an invitation waits for the approval", async () => {
       const v = called("approval-race2");
-      const sql = `select pg_advisory_xact_lock(hashtextextended('${v.o.id}',2408));`;
-      const started = Date.now();
-      const result = await two(
-        sql,
-        member(v.o, `select api.manage_plan_member('${randomUUID()}','accept',null);`)
+      const pack = runningPackage("approval-race-team");
+      q(
+        `insert into private.package_team_invites(package_id,member_id) values('${pack.id}','${v.o.id}');`
       );
-      assert.equal(result[0], 0);
-      assert.notEqual(result[1], 0);
-      assert.ok(Date.now() - started > 1900);
+      // The owner of a shop is signed in with both steps.
+      const accept = staff(
+        v.o,
+        `select api.manage_plan_member('${pack.entitlement}','accept',null);`
+      );
+      let waited = 0;
+      const started = Date.now();
+      const [first, second] = await Promise.all([
+        session(hold(`select pg_advisory_xact_lock(hashtextextended('${v.o.id}',2408));`)),
+        sessionAfter(700, accept).then((r) => {
+          waited = Date.now() - started;
+          return r;
+        }),
+      ]);
+      assert.equal(first.status, 0);
+      // It answers only after the first one is done, and then as it always did.
+      assert.ok(waited > 1900, `waited ${waited} ${second.stdout}${second.stderr}`);
+      assert.match(second.stdout + second.stderr, /ERROR|\{/);
     });
     q(CLOSE_SHOP_VISITS);
     await check("the rollback refuses once an approval is recorded", () =>

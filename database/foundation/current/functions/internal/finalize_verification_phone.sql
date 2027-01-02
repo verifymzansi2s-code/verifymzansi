@@ -37,7 +37,8 @@ begin
   insert into private.verification_phone_proofs(owner_id,challenge_id,phone,contact_changed_at)
     values(p_owner,challenge.id,challenge.phone,case when old_proof.phone=challenge.phone then old_proof.contact_changed_at else clock_timestamp() end) returning * into proof;
   update private.verification_phone_challenges set verified_at=proof.verified_at where id=challenge.id;
-  if opened is not null then insert into private.posting_route_permission_events(permission_id,event) values(opened,'phone_changed'); end if;
+  if opened is not null then insert into private.posting_route_permission_events(permission_id,event) values(opened,'phone_changed');
+    perform internal.pause_posting_route_posts(p_owner); end if;
   insert into private.outbox_events(kind,subject_id,owner_id,dedupe_key)
     values('verification_phone_confirmed',proof.id,p_owner,'verification_phone_confirmed:'||proof.id);
   return jsonb_build_object('verified',true,'reused',false,'proof_id',proof.id);

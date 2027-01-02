@@ -1,5 +1,5 @@
 -- Shop visits, from the invitation to the report (2 January 2027). Both routes
--- stay off and no other setting can be stored. 23 new internal functions, none with
+-- stay off and no other setting can be stored. 24 new internal functions, none with
 -- a grant: no member, staff member or server can call one until a later update
 -- gives it a door, so nothing changes for anybody.
 --
@@ -37,6 +37,7 @@ begin
       ('internal.posting_route_own_identity(uuid,text)'),
       ('internal.join_posting_route_case(uuid,uuid,uuid,text)'),
       ('internal.posting_route_visitors(uuid,uuid,timestamp with time zone)'),
+      ('internal.posting_route_hour_fits(uuid[],uuid[],timestamp with time zone)'),
       ('internal.void_posting_route_visit(uuid)'),
       ('internal.invite_posting_route_visit(uuid)'),
       ('internal.save_posting_route_visit_details(uuid,integer,text,text,text)'),
@@ -74,19 +75,20 @@ begin
       ('internal.posting_route_text(text,integer,integer)',null::text,'26f65aff8c50dc6fb226d4339690b85a',false,'','vv'),
       ('internal.lock_posting_route_case(uuid,integer)',null::text,'20cf6e66d50860b663667b066982f5ee',false,'','vv'),
       ('internal.assert_posting_route_visit_open(boolean)',null::text,'69c38746871038ce775f4ac417bfb8a1',false,'','vv'),
-      ('internal.posting_route_took_part(uuid,uuid,text)',null::text,'f07f57ee326e5f23cfc6dcfcee1e181b',false,'','vv'),
+      ('internal.posting_route_took_part(uuid,uuid,text)',null::text,'bc2a633761da333e734700b7cddb0391',false,'','vv'),
       ('internal.posting_route_address_key(text)',null::text,'eb4f699b2ad561dbf29a63d95ac5b45f',false,'','vv'),
       ('internal.posting_route_own_identity(uuid,text)',null::text,'d6e738f10e7820560174861a3adde407',false,'','vv'),
       ('internal.join_posting_route_case(uuid,uuid,uuid,text)',null::text,'bf45435eb6fdb195cc11313b2fd7ef16',false,'','vv'),
       ('internal.posting_route_visitors(uuid,uuid,timestamp with time zone)',null::text,'7a6ff538df34012433bc435851d7a7bc',false,'','vv'),
+      ('internal.posting_route_hour_fits(uuid[],uuid[],timestamp with time zone)',null::text,'28c9ff11337e7b6ae55d592e71f4173d',false,'','vv'),
       ('internal.void_posting_route_visit(uuid)',null::text,'6962f830f155d48ac445e5b1b1e78a63',false,'','vv'),
       ('internal.invite_posting_route_visit(uuid)',null::text,'ab89c8598a080f0489d467373f7f523f',false,'','vv'),
-      ('internal.save_posting_route_visit_details(uuid,integer,text,text,text)',null::text,'b75729367f5bb997a1c256f7a747d81f',false,'','vv'),
-      ('internal.book_posting_route_visit(uuid,integer,timestamp with time zone,text)',null::text,'abf04dfdcea3a5012fc51ff4efeadd35',false,'','vv'),
-      ('internal.choose_posting_route_visitor(uuid,integer,uuid)',null::text,'84a2c602baeebf0aedb183a64dd4034c',false,'','vv'),
-      ('internal.show_posting_route_code(uuid,integer,uuid,text)',null::text,'f83414c7b90a06425d6cb2f6b27ac0a0',false,'','vv'),
-      ('internal.use_posting_route_code(uuid,integer,text)',null::text,'f127832ef7d83f8f4085edb6d3045c5e',false,'','vv'),
-      ('internal.record_posting_route_id_entry(uuid,integer,uuid,uuid,uuid,text)',null::text,'e3ae15cf2593cddc7562fdde3b40816f',false,'','vv'),
+      ('internal.save_posting_route_visit_details(uuid,integer,text,text,text)',null::text,'86595661fc985d7f194341e4e408543f',false,'','vv'),
+      ('internal.book_posting_route_visit(uuid,integer,timestamp with time zone,text)',null::text,'7d90bd83625cd2779c451abd3dab8fe5',false,'','vv'),
+      ('internal.choose_posting_route_visitor(uuid,integer,uuid)',null::text,'7e3eb0a68920b333a569ad028c686f3b',false,'','vv'),
+      ('internal.show_posting_route_code(uuid,integer,uuid,text)',null::text,'90f746a78eebd3edeffc4a6a478fced6',false,'','vv'),
+      ('internal.use_posting_route_code(uuid,integer,text)',null::text,'0c1da514c6643c0a6c0d23dd17b6adf6',false,'','vv'),
+      ('internal.record_posting_route_id_entry(uuid,integer,uuid,uuid,uuid,text)',null::text,'fa19ab63f5dcdfb47243b7ba4af9c8ac',false,'','vv'),
       ('internal.posting_route_visit_in_hand(uuid)',null::text,'8ed7f8c2762eb8e85d5ed27dfee67fc6',false,'','vv'),
       ('internal.reserve_posting_route_photo(uuid,text,text,boolean,numeric,numeric)',null::text,'80fe3c15b72306d9a61ff18795340ed9',false,'','vv'),
       ('internal.remove_posting_route_photo(uuid,uuid)',null::text,'f15f6957fbf84c3aa745ad5cca4b7a6f',false,'','vv'),
@@ -207,7 +209,12 @@ begin
   return exists(select 1 from private.posting_route_permissions r where r.owner_id=p_owner
       and (internal.posting_route_related(r.gathered_by,p_staff) or (p_side='gathering' and internal.posting_route_related(r.approved_by,p_staff))))
     or exists(select 1 from private.posting_route_cases c join private.posting_route_case_people p on p.case_id=c.id
-      where c.owner_id=p_owner and c.state='approved' and (p.side='gathering' or p_side='gathering') and internal.posting_route_related(p.staff_id,p_staff));
+      where c.owner_id=p_owner and c.state='approved' and (p.side='gathering' or p_side='gathering') and internal.posting_route_related(p.staff_id,p_staff))
+    -- A visit that took place and was refused or cancelled: that visitor does not
+    -- try again, and does not approve the next one.
+    or exists(select 1 from private.posting_route_cases c where c.owner_id=p_owner and c.ended_at is not null and c.state<>'approved'
+      and exists(select 1 from private.posting_route_case_events e where e.case_id=c.id and e.event in('id_matched','reported','visitor_refused'))
+      and internal.posting_route_related(c.visitor_id,p_staff));
 end;
 $function$;
 alter function internal.posting_route_took_part(uuid,uuid,text) owner to postgres;
@@ -288,6 +295,26 @@ $function$;
 alter function internal.posting_route_visitors(uuid,uuid,timestamp with time zone) owner to postgres;
 revoke all on function internal.posting_route_visitors(uuid,uuid,timestamp with time zone) from public, anon, authenticated, service_role;
 
+-- Whether every one of these visits can have a visitor of its own at that hour,
+-- besides the people already used. A handful of visits and staff at most.
+CREATE OR REPLACE FUNCTION internal.posting_route_hour_fits(p_cases uuid[], p_used uuid[], p_at timestamptz)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog'
+AS $function$
+declare v uuid; subject uuid;
+begin
+  if coalesce(cardinality(p_cases),0)=0 then return true; end if;
+  select c.owner_id into subject from private.posting_route_cases c where c.id=p_cases[1];
+  for v in select x from internal.posting_route_visitors(p_cases[1],subject,p_at) x where not x=any(p_used) order by 1 loop
+    if internal.posting_route_hour_fits(p_cases[2:],p_used||v,p_at) then return true; end if;
+  end loop;
+  return false;
+end;
+$function$;
+alter function internal.posting_route_hour_fits(uuid[],uuid[],timestamp with time zone) owner to postgres;
+revoke all on function internal.posting_route_hour_fits(uuid[],uuid[],timestamp with time zone) from public, anon, authenticated, service_role;
+
 -- What belongs to one booking goes when the booking, or its visitor, changes.
 CREATE OR REPLACE FUNCTION internal.void_posting_route_visit(p_case uuid)
  RETURNS void
@@ -360,6 +387,7 @@ begin
   if p_premises is null or p_premises not in('standalone_shop','mall_store') then
     raise exception 'a shop with its own premises is required' using errcode='22023'; end if;
   shop:=internal.posting_route_text(p_name,2,120); place:=internal.posting_route_text(p_address,5,300);
+  if char_length(internal.posting_route_address_key(place))<5 then raise exception 'a full address is required' using errcode='22023'; end if;
   update private.posting_route_cases c set state='drafting',version=c.version+1,
     details=jsonb_build_object('name',shop,'address',place,'premises',p_premises) where c.id=x.id;
   insert into private.posting_route_case_events(case_id,event,actor_id) values(x.id,'details_saved',actor);
@@ -399,8 +427,8 @@ begin
   perform pg_catalog.pg_advisory_xact_lock(9325,(extract(epoch from p_at)/3600)::integer);
   if p_at=any(internal.unavailable_viewing_hours(actor,null,x.id,false))
     -- Visits of that hour that still wait for a visitor each need one too.
-    or (select count(*) from internal.posting_route_visitors(x.id,actor,p_at))<=(select count(*) from private.posting_route_cases c
-      where c.ended_at is null and c.id<>x.id and c.visit_at=p_at and c.visitor_id is null) then
+    or not internal.posting_route_hour_fits(x.id||array(select c.id from private.posting_route_cases c
+      where c.ended_at is null and c.id<>x.id and c.visit_at=p_at and c.visitor_id is null order by c.id),'{}',p_at) then
     raise exception 'appointment conflict' using errcode='PT409',detail='posting_route_hour_taken'; end if;
   perform internal.void_posting_route_visit(x.id);
   update private.posting_route_cases c set state='booked',version=c.version+1,visit_at=p_at,visitor_id=null,consent_version=p_consent,
@@ -419,7 +447,7 @@ CREATE OR REPLACE FUNCTION internal.choose_posting_route_visitor(p_case uuid, p_
  LANGUAGE plpgsql
  SET search_path TO 'pg_catalog'
 AS $function$
-declare actor uuid:=internal.staff_actor('posting_route:configure'); x private.posting_route_cases;
+declare actor uuid:=internal.staff_actor('posting_route:configure'); x private.posting_route_cases; waiting uuid[];
 begin
   if p_version is null then raise exception 'the version is required' using errcode='22023'; end if;
   x:=internal.lock_posting_route_case(p_case,p_version);
@@ -438,6 +466,11 @@ begin
   perform pg_catalog.pg_advisory_xact_lock(9325,(extract(epoch from x.visit_at)/3600)::integer);
   if not exists(select 1 from internal.posting_route_visitors(x.id,x.owner_id,x.visit_at) v where v=p_visitor) then
     raise exception 'appointment conflict' using errcode='PT409',detail='posting_route_hour_taken'; end if;
+  -- Not the one person another visit of that hour needs, while somebody else can go.
+  waiting:=array(select c.id from private.posting_route_cases c
+    where c.ended_at is null and c.id<>x.id and c.visit_at=x.visit_at and c.visitor_id is null order by c.id);
+  if not internal.posting_route_hour_fits(waiting,array[p_visitor],x.visit_at) and internal.posting_route_hour_fits(x.id||waiting,'{}',x.visit_at) then
+    raise exception 'another visit needs this visitor' using errcode='PT409',detail='posting_route_visitor_needed'; end if;
   perform internal.void_posting_route_visit(x.id);
   update private.posting_route_cases c set visitor_id=p_visitor,version=c.version+1 where c.id=x.id;
   insert into private.posting_route_case_events(case_id,event,actor_id) values(x.id,'visitor_chosen',actor);
@@ -462,6 +495,7 @@ begin
   actor:=internal.price_draft_actor(); now_at:=clock_timestamp();
   if x.owner_id<>actor then raise exception 'shop visit not found' using errcode='PT404'; end if;
   perform internal.assert_posting_route_visit_open(x.renewal_of is not null);
+  now_at:=clock_timestamp();
   if x.state<>'booked' or x.visitor_id is null or x.visitor_id is distinct from p_visitor or x.identity_hmac is not null
     or now_at<x.visit_at or now_at>=x.visit_at+interval '1 hour' then
     raise exception 'the visit is not now' using errcode='PT409',detail='posting_route_visit_changed'; end if;
@@ -493,6 +527,7 @@ begin
   if x.visitor_id is distinct from actor then raise exception 'shop visit not found' using errcode='PT404'; end if;
   perform internal.assert_posting_route_visit_open(x.renewal_of is not null);
   perform internal.join_posting_route_case(x.id,x.owner_id,actor,'gathering');
+  now_at:=clock_timestamp();
   if x.state<>'booked' or x.identity_hmac is not null or now_at<x.visit_at or now_at>=x.visit_at+interval '1 hour' then
     raise exception 'the visit is not now' using errcode='PT409',detail='posting_route_visit_changed'; end if;
   if (select count(*) from private.posting_route_case_events e where e.case_id=x.id and e.event='code_refused' and e.created_at>=x.visit_at)>=5 then
@@ -531,6 +566,9 @@ begin
   me:=case p_actor when x.owner_id then 'owner' when x.visitor_id then 'visitor' end;
   if me is null then raise exception 'shop visit not found' using errcode='PT404'; end if;
   perform internal.assert_posting_route_visit_open(x.renewal_of is not null);
+  -- Nothing below waits for anybody: the time is of now.
+  perform internal.join_posting_route_case(x.id,x.owner_id,x.visitor_id,'gathering');
+  now_at:=clock_timestamp();
   select * into code from private.posting_route_case_codes c where c.id=p_code and c.case_id=x.id and c.case_version=x.version
     and c.visitor_id=x.visitor_id and c.used_at is not null and c.expires_at>now_at;
   -- Both are still signed in as they were when the code was shown and scanned.
@@ -540,7 +578,6 @@ begin
       and ((s.id=code.owner_session and s.user_id=x.owner_id) or (s.id=code.visitor_session and s.user_id=x.visitor_id)))<>2
     or (select count(*) from private.current_account_access a where a.id in(x.owner_id,x.visitor_id))<>2 then
     raise exception 'show a new code' using errcode='PT409',detail='posting_route_visit_changed'; end if;
-  perform internal.join_posting_route_case(x.id,x.owner_id,x.visitor_id,'gathering');
   if (select count(*) from private.posting_route_case_events e where e.case_id=x.id and e.event in('id_mismatch','id_conflict') and e.created_at>=x.visit_at)>=3
     or (select count(*) from private.posting_route_case_events e join private.posting_route_cases c on c.id=e.case_id
       where c.owner_id=x.owner_id and e.event in('id_mismatch','id_conflict') and e.created_at>now_at-interval '24 hours')>=5 then

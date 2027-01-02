@@ -14,6 +14,7 @@ begin
   actor:=internal.price_draft_actor(); now_at:=clock_timestamp();
   if x.owner_id<>actor then raise exception 'shop visit not found' using errcode='PT404'; end if;
   perform internal.assert_posting_route_visit_open(x.renewal_of is not null);
+  now_at:=clock_timestamp();
   if x.state<>'booked' or x.visitor_id is null or x.visitor_id is distinct from p_visitor or x.identity_hmac is not null
     or now_at<x.visit_at or now_at>=x.visit_at+interval '1 hour' then
     raise exception 'the visit is not now' using errcode='PT409',detail='posting_route_visit_changed'; end if;

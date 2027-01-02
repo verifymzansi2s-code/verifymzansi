@@ -14,6 +14,7 @@ begin
   if x.visitor_id is distinct from actor then raise exception 'shop visit not found' using errcode='PT404'; end if;
   perform internal.assert_posting_route_visit_open(x.renewal_of is not null);
   perform internal.join_posting_route_case(x.id,x.owner_id,actor,'gathering');
+  now_at:=clock_timestamp();
   if x.state<>'booked' or x.identity_hmac is not null or now_at<x.visit_at or now_at>=x.visit_at+interval '1 hour' then
     raise exception 'the visit is not now' using errcode='PT409',detail='posting_route_visit_changed'; end if;
   if (select count(*) from private.posting_route_case_events e where e.case_id=x.id and e.event='code_refused' and e.created_at>=x.visit_at)>=5 then

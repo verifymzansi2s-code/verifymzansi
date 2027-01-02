@@ -247,5 +247,10 @@ export function shopApprovalWorld(kit, w, admin) {
     json(
       `select coalesce((select to_jsonb(r) from private.posting_route_permissions r where r.owner_id='${v.o.id}'),'null'::jsonb);`
     );
-  return { visited, view, callSql, called, approveSql, approve, permission };
+  /** Whether visitors can see a post: both lists the site reads. */
+  const shown = (id) =>
+    q(
+      `select exists(select 1 from private.public_eligible_posts x where x.id='${id}') and exists(select 1 from private.post_search_documents d where d.post_id='${id}' and d.is_visible);`
+    );
+  return { visited, view, callSql, called, approveSql, approve, permission, shown };
 }

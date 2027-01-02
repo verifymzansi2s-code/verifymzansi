@@ -34,6 +34,7 @@ const FRESH = [
   "internal.posting_route_took_part(uuid,uuid,text)",
   "internal.posting_route_address_key(text)",
   "internal.posting_route_own_identity(uuid,text)",
+  "internal.posting_route_hour_fits(uuid[],uuid[],timestamptz)",
   "internal.join_posting_route_case(uuid,uuid,uuid,text)",
   "internal.posting_route_visitors(uuid,uuid,timestamp with time zone)",
   "internal.void_posting_route_visit(uuid)",
@@ -191,6 +192,7 @@ await runTwoAdminUpdateCheck(
         "'Shop 800101 5009 087','12 Example Street','mall_store'",
         "'Shop','8001015009087 Street','mall_store'",
         "'Shop','12 Example Street','home_based'",
+        "'Shop','7 . . . . . . .','mall_store'",
       ])
         no(v.o, `save_posting_route_visit_details('${v.id}',1,${bad})`, /22023/);
       save(v);
@@ -366,16 +368,55 @@ await runTwoAdminUpdateCheck(
       save(a);
       save(b);
       book(a);
-      // Other staff are free, but only one person can visit the second shop.
-      const at = a.at;
+      // One person can visit the second shop, and others the first: both fit.
+      book(b, a.at);
       no(
-        b.o,
-        `book_posting_route_visit('${b.id}',${ver(b)},'${at}','visit-v1')`,
-        /posting_route_hour_taken/
+        admin,
+        `choose_posting_route_visitor('${a.id}',${ver(a)},'${visitor.id}')`,
+        /posting_route_visitor_needed/
       );
       choose(a, visitor2);
-      book(b, at);
       assert.ok(choose(b, visitor));
+    });
+    await check("an hour is full only when the visitors really do not fit", () => {
+      const only = (label, ...who) => {
+        const v = invited(label);
+        for (const p of [admin2, visitor, visitor2])
+          if (!who.includes(p)) call(p, `record_posting_route_staff_answer('${v.o.id}',false)`);
+        save(v);
+        return v;
+      };
+      const a = only("steps-fit", visitor),
+        b = only("steps-fit2", visitor, visitor2),
+        c = only("steps-fit3", visitor2);
+      book(a);
+      book(b, a.at);
+      no(
+        c.o,
+        `book_posting_route_visit('${c.id}',${ver(c)},'${a.at}','visit-v1')`,
+        /posting_route_hour_taken/
+      );
+      no(
+        admin,
+        `choose_posting_route_visitor('${b.id}',${ver(b)},'${visitor.id}')`,
+        /posting_route_visitor_needed/
+      );
+      choose(b, visitor2);
+      choose(a, visitor);
+      // Two shops that one person each can visit fit one hour.
+      const d = only("steps-fit4", visitor),
+        e = only("steps-fit5", visitor2);
+      book(d);
+      book(e, d.at);
+    });
+    await check("a visit that failed is never repeated by the same visitor", () => {
+      const v = matched("steps-failed");
+      call(visitor, `refuse_posting_route_visit('${v.id}','not_the_person')`);
+      const again = { o: v.o, id: call(admin, `invite_posting_route_visit('${v.o.id}')`).case_id };
+      save(again);
+      book(again);
+      no(admin, `choose_posting_route_visitor('${again.id}',${ver(again)},'${visitor.id}')`, STAFF);
+      assert.ok(choose(again, visitor2));
     });
     await check("five different numbers a day stop the account, also in a new visit", () => {
       const o = owner("steps-day");

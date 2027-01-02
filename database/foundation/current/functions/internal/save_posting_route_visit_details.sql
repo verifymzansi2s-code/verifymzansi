@@ -18,6 +18,7 @@ begin
   if p_premises is null or p_premises not in('standalone_shop','mall_store') then
     raise exception 'a shop with its own premises is required' using errcode='22023'; end if;
   shop:=internal.posting_route_text(p_name,2,120); place:=internal.posting_route_text(p_address,5,300);
+  if char_length(internal.posting_route_address_key(place))<5 then raise exception 'a full address is required' using errcode='22023'; end if;
   update private.posting_route_cases c set state='drafting',version=c.version+1,
     details=jsonb_build_object('name',shop,'address',place,'premises',p_premises) where c.id=x.id;
   insert into private.posting_route_case_events(case_id,event,actor_id) values(x.id,'details_saved',actor);

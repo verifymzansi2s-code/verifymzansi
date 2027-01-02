@@ -14,6 +14,9 @@ begin
   me:=case p_actor when x.owner_id then 'owner' when x.visitor_id then 'visitor' end;
   if me is null then raise exception 'shop visit not found' using errcode='PT404'; end if;
   perform internal.assert_posting_route_visit_open(x.renewal_of is not null);
+  -- Nothing below waits for anybody: the time is of now.
+  perform internal.join_posting_route_case(x.id,x.owner_id,x.visitor_id,'gathering');
+  now_at:=clock_timestamp();
   select * into code from private.posting_route_case_codes c where c.id=p_code and c.case_id=x.id and c.case_version=x.version
     and c.visitor_id=x.visitor_id and c.used_at is not null and c.expires_at>now_at;
   -- Both are still signed in as they were when the code was shown and scanned.
@@ -23,7 +26,6 @@ begin
       and ((s.id=code.owner_session and s.user_id=x.owner_id) or (s.id=code.visitor_session and s.user_id=x.visitor_id)))<>2
     or (select count(*) from private.current_account_access a where a.id in(x.owner_id,x.visitor_id))<>2 then
     raise exception 'show a new code' using errcode='PT409',detail='posting_route_visit_changed'; end if;
-  perform internal.join_posting_route_case(x.id,x.owner_id,x.visitor_id,'gathering');
   if (select count(*) from private.posting_route_case_events e where e.case_id=x.id and e.event in('id_mismatch','id_conflict') and e.created_at>=x.visit_at)>=3
     or (select count(*) from private.posting_route_case_events e join private.posting_route_cases c on c.id=e.case_id
       where c.owner_id=x.owner_id and e.event in('id_mismatch','id_conflict') and e.created_at>now_at-interval '24 hours')>=5 then

@@ -1,6 +1,6 @@
 -- Shop visits: the calls, the approval, its renewal, a change of phone number and
 -- the second look (2 January 2027). Both routes stay off
--- and no other setting can be stored. 11 new internal functions, none with a grant:
+-- and no other setting can be stored. 12 new internal functions, none with a grant:
 -- nobody can call one until a later update gives it a door.
 --
 -- One column: private.frontend_post_approval_snapshots.basis, the approval of a
@@ -48,6 +48,7 @@ begin
       ('internal.run_slot_renewals(integer)'),
       ('internal.posting_route_account_clear(uuid)'),
       ('internal.posting_basis(uuid)'),
+      ('internal.pause_posting_route_posts(uuid)'),
       ('internal.view_posting_route_photo(uuid,uuid)'),
       ('internal.record_posting_route_call(uuid,integer,text,boolean,text)'),
       ('internal.choose_posting_route_spot_check(uuid)'),
@@ -70,7 +71,7 @@ begin
       ('internal.manage_plan_member(uuid,text,text)','9926fcbd4311ab4bf1a55c796c69a5f1','f031254efd8633995241d9e2501b30b1',true,'authenticated','vv'),
       ('internal.give_free_credit(text,integer,integer,text)','e883d90c03704304dec1321f365c0f0a','346399cd2e25f77c63d780be5fb57f79',true,'authenticated','vv'),
       ('internal.create_verification_phone_challenge(uuid,text,text)','ba09d4443ff6f61787a12f80bd07e6c8','cb6ec4a1e11994532f2958355815842b',true,'service_role','vv'),
-      ('internal.finalize_verification_phone(uuid,uuid,text)','ee0f0b3ff5a0b1f335e673e4f33f72e7','ac44838fccd0b72c1732396c4aa042d2',true,'service_role','vv'),
+      ('internal.finalize_verification_phone(uuid,uuid,text)','ee0f0b3ff5a0b1f335e673e4f33f72e7','5d82d5a5fd81273a42f58de82315fc4d',true,'service_role','vv'),
       ('internal.run_slot_renewals(integer)','743a4aed375e1f401142000ebe09fd22','e1b4e3334d41d439a011b12ab6f3a750',true,'service_role','vv'),
       ('internal.staff_actor(text)','269f0871f156f57c029cedcab72f6c3f','269f0871f156f57c029cedcab72f6c3f',true,'','vv'),
       ('internal.price_draft_actor()','2c1b68ea7020dd0f70b7a3b069e6682d','2c1b68ea7020dd0f70b7a3b069e6682d',true,'','vv'),
@@ -89,19 +90,23 @@ begin
       ('internal.end_posting_route(uuid,text)','ce6f228ce471c722e8c4eb5c9839dbc2','ce6f228ce471c722e8c4eb5c9839dbc2',false,'','vv'),
       ('internal.stop_posting_route(uuid,text)','bbbcff0a993f33b66b95ea95b5fd8809','bbbcff0a993f33b66b95ea95b5fd8809',false,'','vv'),
       ('internal.posting_route_reason(text)','1256fa235c06ba8a47fbe2a1979e3a60','1256fa235c06ba8a47fbe2a1979e3a60',false,'','vv'),
+      ('internal.assert_posting_route_staff(uuid,uuid,text)','13f4c6f1584db8630bf9342f38746aaf','13f4c6f1584db8630bf9342f38746aaf',false,'','vv'),
+      ('internal.posting_route_took_part(uuid,uuid,text)','bc2a633761da333e734700b7cddb0391','bc2a633761da333e734700b7cddb0391',false,'','vv'),
       ('internal.posting_route_held(uuid)','49fa90eb08a9db58b6d97ad2d068a1b1','49fa90eb08a9db58b6d97ad2d068a1b1',false,'','ss'),
+      ('internal.slot_package_now(uuid)','a561555c6a51e7b33dfe29dbc55f32de','a561555c6a51e7b33dfe29dbc55f32de',false,'','ss'),
       ('internal.slot_approval_ends(uuid)','6a96ae9eb99a135f851d521000975bc0','6a96ae9eb99a135f851d521000975bc0',false,'','vv'),
-      ('internal.posting_route_account_clear(uuid)',null::text,'146ce03afe7b65ae1bbd202d4fc5bff7',false,'','vv'),
+      ('internal.posting_route_account_clear(uuid)',null::text,'180d5004e367de9923254086b8ac6e9c',false,'','vv'),
       ('internal.posting_basis(uuid)',null::text,'a1602ec5cc6c3dc66cb0e63cade2123d',false,'','vv'),
+      ('internal.pause_posting_route_posts(uuid)',null::text,'524926c0485647664799c1ce7e643e78',false,'','vv'),
       ('internal.view_posting_route_photo(uuid,uuid)',null::text,'cbe96f2324b84d1cf32c878a7e48a2ee',false,'','vv'),
-      ('internal.record_posting_route_call(uuid,integer,text,boolean,text)',null::text,'76c68dca907eb59fbe887960f9731ea3',false,'','vv'),
-      ('internal.choose_posting_route_spot_check(uuid)',null::text,'7085a1db2fa7789662a42ab0b820bbce',false,'','vv'),
-      ('internal.approve_posting_route_visit(uuid,integer)',null::text,'b9b73cd4f3fd49df08e1851499bd1c1b',false,'','vv'),
+      ('internal.record_posting_route_call(uuid,integer,text,boolean,text)',null::text,'a9594cc123b178427b5a9e03e1708c2e',false,'','vv'),
+      ('internal.choose_posting_route_spot_check(uuid)',null::text,'f1a4b7d36963cc20053779683966a19c',false,'','vv'),
+      ('internal.approve_posting_route_visit(uuid,integer)',null::text,'09b61e6731ab7b08a5ec860367d6fa73',false,'','vv'),
       ('internal.invite_posting_route_renewal(uuid)',null::text,'6aa2c5a77125771cf87db1ee98e4198d',false,'','vv'),
-      ('internal.open_posting_route_phone_change(uuid,text)',null::text,'08cfa2c00fe8382e2cfd98e14c2ae0cd',false,'','vv'),
-      ('internal.posting_route_phone_change_open(uuid)',null::text,'51731c610c8384f9d0690bf90e1b08c8',false,'','vv'),
+      ('internal.open_posting_route_phone_change(uuid,text)',null::text,'4baa89cd86e2c0d117d61e7c2b3304d3',false,'','vv'),
+      ('internal.posting_route_phone_change_open(uuid)',null::text,'6cd020d4e5ffadae730810a594867f1d',false,'','vv'),
       ('internal.record_posting_route_spot_check(uuid,boolean,text)',null::text,'8e8d3ae61d61900dd936fd75bfbad2ca',false,'','vv'),
-      ('internal.end_posting_route_approval(uuid,text)',null::text,'28b24ca8fa4771643ab5eebfac30ab5b',false,'','vv')
+      ('internal.end_posting_route_approval(uuid,text)',null::text,'ce0ea353a413763a7edf3098b444c4a2',false,'','vv')
     ) v(signature,reviewed,applied,definer,member,volatility) loop
     select md5(replace(p.prosrc,E'\r\n',E'\n')) into body from pg_proc p where p.oid=to_regprocedure(fn.signature);
     waiting:=waiting and body is not distinct from fn.reviewed;
@@ -174,7 +179,9 @@ begin
       and e.ends_at>clock_timestamp())<=1
     and not exists(select 1 from private.entitlement_members m join private.entitlements e on e.id=m.entitlement_id
       where m.member_id=p_owner and e.status<>'revoked' and e.ends_at>clock_timestamp())
-    and not exists(select 1 from private.package_team_invites i where i.member_id=p_owner)
+    -- an invitation the member can still accept (internal.get_my_package_options)
+    and not exists(select 1 from private.package_team_invites i join private.slot_packages k on k.id=i.package_id
+      cross join lateral internal.slot_package_now(k.owner_id) n where i.member_id=p_owner and n.package_id=k.id)
     and not exists(select 1 from private.payments p where p.owner_id=p_owner and p.status='pending'
       and (p.checkout_expires_at>clock_timestamp() or p.checkout_claim_until>clock_timestamp()
         or (p.checkout_url is null and p.created_at>clock_timestamp()-interval '30 minutes')))
@@ -197,6 +204,31 @@ end;
 $function$;
 alter function internal.posting_basis(uuid) owner to postgres;
 revoke all on function internal.posting_basis(uuid) from public, anon, authenticated, service_role;
+
+-- Posts of a shop leave the site when what allowed them is gone: the approval
+-- ended, the phone number changed, or a renewal was for another shop. They stay
+-- with the member, paused, and return after a new review only.
+CREATE OR REPLACE FUNCTION internal.pause_posting_route_posts(p_owner uuid)
+ RETURNS integer
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog'
+AS $function$
+declare basis_now uuid; v record; paused integer:=0;
+begin
+  if internal.current_verified_identity(p_owner) is not null then return 0; end if;
+  basis_now:=internal.posting_basis(p_owner);
+  for v in select p.id from private.posts p left join private.frontend_post_approval_snapshots s on s.post_id=p.id
+      where p.owner_id=p_owner and p.edit_of is null and p.status='live' and (basis_now is null or s.basis is distinct from basis_now)
+      order by p.id for update of p loop
+    update private.posts p set status='paused',status_reason='approval_changed',revision=least(p.revision,2147483646)+1 where p.id=v.id;
+    update private.post_search_documents d set is_visible=false where d.post_id=v.id;
+    paused:=paused+1;
+  end loop;
+  return paused;
+end;
+$function$;
+alter function internal.pause_posting_route_posts(uuid) owner to postgres;
+revoke all on function internal.pause_posting_route_posts(uuid) from public, anon, authenticated, service_role;
 
 -- 1. Staff of the visit look at one photo; every look is kept.
 CREATE OR REPLACE FUNCTION internal.view_posting_route_photo(p_case uuid, p_artifact uuid)
@@ -243,6 +275,9 @@ begin
     or not exists(select 1 from private.posting_route_case_events e join private.posting_route_case_photos p on p.artifact_id=e.artifact_id
       where e.case_id=x.id and p.case_id=x.id and p.owner_shown and e.event='photo_viewed' and e.actor_id=actor and e.created_at>=x.reported_at)) then
     raise exception 'the video call comes on a later day, after looking at the photo with the owner' using errcode='PT409',detail='posting_route_call_early'; end if;
+  if p_kind='video' and (select c.confirmed from private.posting_route_case_calls c where c.case_id=x.id and c.kind='number'
+      order by c.called_at desc,c.id desc limit 1) is distinct from true then
+    raise exception 'the call to a number you found comes first' using errcode='PT409',detail='posting_route_calls'; end if;
   if (select count(*) from private.posting_route_case_calls c where c.case_id=x.id)>=10 then
     raise exception 'too many calls' using errcode='PT429'; end if;
   insert into private.posting_route_case_calls(case_id,kind,caller_id,confirmed,source) values(x.id,p_kind,actor,p_confirmed,source_text);
@@ -255,17 +290,17 @@ alter function internal.record_posting_route_call(uuid,integer,text,boolean,text
 revoke all on function internal.record_posting_route_call(uuid,integer,text,boolean,text) from public, anon, authenticated, service_role;
 
 -- The server chooses which approvals somebody else looks at again: the first ten,
--- then one in five, and never four in a row without one.
+-- then one in five, and never four in a row without one. The approval holds lock
+-- 2703, so they are counted in the order in which they are given.
 CREATE OR REPLACE FUNCTION internal.choose_posting_route_spot_check(p_permission uuid)
  RETURNS void
  LANGUAGE plpgsql
  SET search_path TO 'pg_catalog'
 AS $function$
 begin
-  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('posting-route-spot-check',2703));
   if (select count(*) from private.posting_route_permissions r where r.route='shop_visit')<=10 or random()<0.2
     or not exists(select 1 from (select r.id from private.posting_route_permissions r where r.route='shop_visit' and r.id<>p_permission
-        order by r.granted_at desc,r.id desc limit 4) last
+        order by r.granted_at desc,r.id desc limit 3) last
       join private.posting_route_permission_events e on e.permission_id=last.id and e.event='spot_chosen') then
     insert into private.posting_route_permission_events(permission_id,event) values(p_permission,'spot_chosen'); end if;
 end;
@@ -281,7 +316,7 @@ CREATE OR REPLACE FUNCTION internal.approve_posting_route_visit(p_case uuid, p_v
  LANGUAGE plpgsql
  SET search_path TO 'pg_catalog'
 AS $function$
-declare actor uuid:=internal.staff_actor('posting_route:configure'); x private.posting_route_cases; before private.posting_route_permissions; permission uuid; ends timestamptz;
+declare actor uuid:=internal.staff_actor('posting_route:configure'); x private.posting_route_cases; before private.posting_route_permissions; permission uuid; given timestamptz; ends timestamptz;
 begin
   if p_version is null then raise exception 'the version is required' using errcode='22023'; end if;
   x:=internal.lock_posting_route_case(p_case,p_version);
@@ -290,12 +325,19 @@ begin
   perform internal.join_posting_route_case(x.id,x.owner_id,actor,'oversight');
   if x.state<>'calling' or x.identity_hmac is null or x.confirmed_name is null then
     raise exception 'this shop visit changed' using errcode='PT409',detail='posting_route_visit_changed'; end if;
-  -- Everybody who ever did something, replaced visitors too, on one side only.
-  if exists(select 1 from private.posting_route_case_people g join private.posting_route_case_people o on o.case_id=g.case_id and o.side='oversight'
+  -- The person, then the phone number, as everywhere: what a ban or a release
+  -- changes now is seen by the guards below.
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(x.identity_hmac,2701));
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('phone-release:'||(x.details->>'phone'),2702));
+  -- Everybody who ever did something, replaced visitors too, on one side only,
+  -- and nobody whom an earlier visit excludes.
+  if exists(select 1 from private.posting_route_case_people p where p.case_id=x.id and internal.posting_route_took_part(x.owner_id,p.staff_id,p.side)) or exists(select 1 from private.posting_route_case_people g join private.posting_route_case_people o on o.case_id=g.case_id and o.side='oversight'
       where g.case_id=x.id and g.side='gathering' and internal.posting_route_related(g.staff_id,o.staff_id)) then
     raise exception 'another staff member must do this' using errcode='42501',detail='posting_route_staff_not_allowed'; end if;
   if (select c.confirmed from private.posting_route_case_calls c where c.case_id=x.id and c.kind='number' order by c.called_at desc,c.id desc limit 1) is distinct from true
-    or (select c.confirmed from private.posting_route_case_calls c where c.case_id=x.id and c.kind='video' order by c.called_at desc,c.id desc limit 1) is distinct from true then
+    or (select c.confirmed from private.posting_route_case_calls c where c.case_id=x.id and c.kind='video' order by c.called_at desc,c.id desc limit 1) is distinct from true
+    or (select max(c.called_at) from private.posting_route_case_calls c where c.case_id=x.id and c.kind='video')
+      <=(select max(c.called_at) from private.posting_route_case_calls c where c.case_id=x.id and c.kind='number') then
     raise exception 'both calls must be confirmed' using errcode='PT409',detail='posting_route_calls'; end if;
   if (select count(*) from private.posting_route_case_photos p join private.evidence_artifacts a on a.id=p.artifact_id
       where p.case_id=x.id and p.case_version<=x.version and a.state='clean' and a.content_sha256=p.content_digest)<3
@@ -306,21 +348,26 @@ begin
   if x.renewal_of is not null then
     select r.* into before from private.posting_route_cases c join private.posting_route_permissions r on r.id=c.permission_id
       where c.id=x.renewal_of for update of r;
-    if before.id is null or before.owner_id<>x.owner_id or before.stopped_at is not null or (before.ended_at is not null and before.expires_at>clock_timestamp()) then
+    if before.id is null or before.owner_id<>x.owner_id or before.stopped_at is not null
+      or before.ended_at is not null or before.expires_at<=clock_timestamp() then
       raise exception 'this approval is not running' using errcode='PT409',detail='posting_route_stop_changed'; end if;
     if not exists(select 1 from private.posting_route_identities i where i.permission_id=before.id and i.corrected_at is null and i.identity_hmac=x.identity_hmac) then
       raise exception 'this is not the person approved before' using errcode='PT409',detail='posting_route_other_person'; end if;
+    if exists(select 1 from private.posting_route_permission_events e where e.permission_id=before.id and e.event='spot_chosen')
+      and not exists(select 1 from private.posting_route_permission_events e where e.permission_id=before.id and e.event in('spot_passed','spot_failed')) then
+      raise exception 'the second look at the earlier approval comes first' using errcode='PT409',detail='posting_route_second_look'; end if;
   end if;
   if exists(select 1 from private.posting_route_permissions r where r.owner_id=x.owner_id and ((r.ended_at is null and r.id is distinct from before.id)
       or exists(select 1 from private.posting_route_stops s where s.permission_id=r.id and s.restored_at is null)))
     or not exists(select 1 from private.verification_localities l where l.owner_id=x.owner_id and l.city_id=x.details->>'city_id')
     or not internal.posting_route_account_clear(x.owner_id) then
     raise exception 'this approval cannot be given' using errcode='PT409',detail='posting_route_not_clear'; end if;
-  ends:=clock_timestamp()+interval '12 months';
-  if before.ended_at is null and before.id is not null then perform internal.end_posting_route(x.owner_id,'A new visit renewed this approval.'); end if;
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('posting-route-spot-check',2703));
+  given:=clock_timestamp(); ends:=given+interval '12 months';
+  if before.id is not null then perform internal.end_posting_route(x.owner_id,'A new visit renewed this approval.'); end if;
   begin
-    insert into private.posting_route_permissions(owner_id,route,approved_name,phone,city_id,address_text,gathered_by,approved_by,expires_at)
-      values(x.owner_id,'shop_visit',x.details->>'name',x.details->>'phone',x.details->>'city_id',x.details->>'address',x.visitor_id,actor,ends)
+    insert into private.posting_route_permissions(owner_id,route,approved_name,phone,city_id,address_text,gathered_by,approved_by,granted_at,expires_at)
+      values(x.owner_id,'shop_visit',x.details->>'name',x.details->>'phone',x.details->>'city_id',x.details->>'address',x.visitor_id,actor,given,ends)
       returning id into permission;
   exception when unique_violation then
     -- One running approval for one address in a town.
@@ -328,10 +375,16 @@ begin
   end;
   insert into private.posting_route_identities(permission_id,owner_id,identity_hmac,confirmed_name) values(permission,x.owner_id,x.identity_hmac,x.confirmed_name);
   insert into private.posting_route_permission_events(permission_id,event,actor_id) values(permission,case when before.id is null then 'granted' else 'renewed' end,actor);
-  -- The same person and account: what was approved before stays approved.
+  -- The same person and the same shop: what was approved before stays approved.
+  -- With another name, address, town, kind of premises or phone number the posts
+  -- leave the site until they are reviewed again.
   if before.id is not null then
     update private.frontend_post_approval_snapshots s set basis=permission from private.posts p
-      where p.id=s.post_id and p.owner_id=x.owner_id and s.basis=before.id; end if;
+      where p.id=s.post_id and p.owner_id=x.owner_id and s.basis=before.id
+        and exists(select 1 from private.posting_route_permissions r join private.posting_route_cases c on c.id=x.renewal_of
+          where r.id=permission and (r.approved_name,r.address_key,r.city_id,r.phone)=(before.approved_name,before.address_key,before.city_id,before.phone)
+            and c.details->>'premises'=x.details->>'premises');
+    perform internal.pause_posting_route_posts(x.owner_id); end if;
   perform internal.choose_posting_route_spot_check(permission);
   perform internal.end_posting_route_case(x.id,'approved','approved',actor);
   -- The person stands with the approval from now on, and only there: what is
@@ -402,6 +455,10 @@ begin
   if not exists(select 1 from private.posting_route_permissions r where r.id=p_permission and r.route='shop_visit' and r.ended_at is null
       and r.stopped_at is null and r.expires_at>clock_timestamp() for update) or internal.posting_route_held(p_permission) then
     raise exception 'this approval is not running' using errcode='PT409',detail='posting_route_stop_changed'; end if;
+  -- One change until the next visit, and one opening at a time.
+  if internal.posting_route_phone_change_open(subject) is not null or exists(select 1 from private.posting_route_permission_events e
+      where e.permission_id=p_permission and e.event='phone_changed') then
+    raise exception 'a change was opened already' using errcode='PT409',detail='posting_route_phone_opened'; end if;
   insert into private.posting_route_permission_events(permission_id,event,actor_id,reason) values(p_permission,'phone_opened',actor,note);
   return jsonb_build_object('permission_id',p_permission,'until',clock_timestamp()+interval '24 hours');
 end;
@@ -417,7 +474,8 @@ AS $function$
 begin
   return (select r.id from private.posting_route_permissions r join lateral (select e.event,e.created_at from private.posting_route_permission_events e
       where e.permission_id=r.id and e.event in('phone_opened','phone_changed') order by e.created_at desc,e.id desc limit 1) last on true
-    where r.owner_id=p_owner and r.ended_at is null and r.stopped_at is null and last.event='phone_opened'
+    where r.owner_id=p_owner and r.ended_at is null and r.stopped_at is null and r.expires_at>clock_timestamp()
+      and not internal.posting_route_held(r.id) and last.event='phone_opened'
       and last.created_at>clock_timestamp()-interval '24 hours');
 end;
 $function$;
@@ -471,14 +529,17 @@ begin
   if subject is null then raise exception 'approval unavailable' using errcode='PT409',detail='posting_route_stop_changed'; end if;
   perform internal.lock_evidence_subject(subject);
   actor:=internal.staff_actor('posting_route:configure');
-  if actor=subject or internal.same_identity(actor,subject) or internal.current_verified_identity(actor) is null then
-    raise exception 'another staff member must do this' using errcode='42501',detail='posting_route_staff_not_allowed'; end if;
+  perform internal.assert_posting_route_staff(actor,subject,'posting_route:configure');
   select c.id into open_visit from private.posting_route_cases c where c.owner_id=subject and c.ended_at is null;
-  if open_visit is not null then perform internal.end_posting_route_case(open_visit,'refused','approval_ended',actor); end if;
+  -- Nor does whoever visits now end that visit from here.
+  if open_visit is not null then
+    perform internal.join_posting_route_case(open_visit,subject,actor,'oversight');
+    perform internal.end_posting_route_case(open_visit,'refused','approval_ended',actor); end if;
   now_at:=clock_timestamp();
   update private.posting_route_permissions r set ended_at=greatest(now_at,r.granted_at),end_reason=note where r.id=p_permission and r.ended_at is null;
   if not found then raise exception 'this approval is not running' using errcode='PT409',detail='posting_route_stop_changed'; end if;
   insert into private.posting_route_permission_events(permission_id,event,actor_id,reason) values(p_permission,'ended',actor,note);
+  perform internal.pause_posting_route_posts(subject);
   return jsonb_build_object('permission_id',p_permission,'status','ended');
 end;
 $function$;
@@ -932,7 +993,8 @@ begin
   insert into private.verification_phone_proofs(owner_id,challenge_id,phone,contact_changed_at)
     values(p_owner,challenge.id,challenge.phone,case when old_proof.phone=challenge.phone then old_proof.contact_changed_at else clock_timestamp() end) returning * into proof;
   update private.verification_phone_challenges set verified_at=proof.verified_at where id=challenge.id;
-  if opened is not null then insert into private.posting_route_permission_events(permission_id,event) values(opened,'phone_changed'); end if;
+  if opened is not null then insert into private.posting_route_permission_events(permission_id,event) values(opened,'phone_changed');
+    perform internal.pause_posting_route_posts(p_owner); end if;
   insert into private.outbox_events(kind,subject_id,owner_id,dedupe_key)
     values('verification_phone_confirmed',proof.id,p_owner,'verification_phone_confirmed:'||proof.id);
   return jsonb_build_object('verified',true,'reused',false,'proof_id',proof.id);
