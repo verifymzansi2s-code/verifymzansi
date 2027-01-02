@@ -77,6 +77,10 @@ async function installSingletonMediaShim(page: Page) {
   });
 }
 
+// An unfiltered page arrives with its first posts already in it; a filtered one
+// asks the route these tests answer.
+const FILTERED_MARKET = "/mzansi-market?category=electronics";
+
 function makeVideoListing(index: number) {
   return {
     id: `video-listing-${index}`,
@@ -138,7 +142,7 @@ test.describe("Singleton video playback", () => {
     await installSingletonMediaShim(page);
     await stubMarketplaceWithMultipleVideos(page, 3);
 
-    await page.goto("/mzansi-market", { waitUntil: "domcontentloaded" });
+    await page.goto(FILTERED_MARKET, { waitUntil: "domcontentloaded" });
 
     // Wait for the grid to be ready
     await page
@@ -179,7 +183,7 @@ test.describe("Singleton video playback", () => {
       );
     });
 
-    await page.goto("/mzansi-market", { waitUntil: "domcontentloaded" });
+    await page.goto(FILTERED_MARKET, { waitUntil: "domcontentloaded" });
 
     await page
       .locator('[data-testid="mzansi-market-grid-ready"], [data-testid="mzansi-market-grid-empty"]')
@@ -258,7 +262,7 @@ test.describe("Singleton video playback", () => {
     // Larger set so scrolling reveals new videos
     await stubMarketplaceWithMultipleVideos(page, 6);
 
-    await page.goto("/mzansi-market", { waitUntil: "domcontentloaded" });
+    await page.goto(FILTERED_MARKET, { waitUntil: "domcontentloaded" });
 
     await page
       .locator('[data-testid="mzansi-market-grid-ready"], [data-testid="mzansi-market-grid-empty"]')

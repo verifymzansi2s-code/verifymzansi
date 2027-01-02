@@ -14,15 +14,15 @@ vi.mock("@/components/showrooms/category-showroom", () => ({
 }));
 
 async function renderPage() {
-  render(await MzansiMarketPage());
+  render(await MzansiMarketPage({ searchParams: Promise.resolve({}) }));
 }
 
 const { pageHeaderSpy } = vi.hoisted(() => ({
   pageHeaderSpy: vi.fn(),
 }));
 
-vi.mock("./grid", () => ({
-  MzansiMarketGrid: () => <div data-testid="mzansi-market-grid" />,
+vi.mock("./first-posts", () => ({
+  MarketGridWithFirstPosts: () => <div data-testid="mzansi-market-grid" />,
 }));
 
 vi.mock("./url-filter-sync", () => ({

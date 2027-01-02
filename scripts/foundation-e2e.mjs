@@ -39,7 +39,7 @@ import {
   verifySchema,
   verifyWorkspace,
 } from "./lib/foundation-e2e-stack.mjs";
-import { seedTestCopy } from "./lib/foundation-e2e-seed.mjs";
+import { seedTestCopy, speedProfileMarketPosts } from "./lib/foundation-e2e-seed.mjs";
 import { startLocalLimiter } from "./lib/foundation-e2e-limiter.mjs";
 import { startLocalMailRelay } from "./lib/foundation-e2e-mail-relay.mjs";
 import {
@@ -113,6 +113,7 @@ async function up(fixture) {
     status,
     sql: (statement) => psql(fixture, statement),
     log,
+    extraPosts: process.env.VERIFYMZANSI_SPEED_PROFILE === "1" ? speedProfileMarketPosts() : [],
   });
   const state = {
     ...seeded,

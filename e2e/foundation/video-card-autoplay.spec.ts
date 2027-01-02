@@ -28,7 +28,8 @@ type CardRoute = {
 const routes: CardRoute[] = [
   {
     name: "mzansi-market",
-    path: "/mzansi-market",
+    // Filtered: an unfiltered page arrives with its first posts already in it.
+    path: "/mzansi-market?category=electronics",
     readySelector:
       '[data-testid="mzansi-market-grid-ready"], [data-testid="mzansi-market-grid-empty"]',
     emptySelector: '[data-testid="mzansi-market-grid-empty"]',

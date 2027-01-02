@@ -7,6 +7,7 @@ vi.mock("./server-public", () => ({ foundationServerPublicApi: () => ({ rpc }) }
 import {
   restoredOrganisationDirectory,
   restoredHomeCollection,
+  restoredMarketFirstPage,
   restoredProgrammeShowcases,
   restoredListingDetail,
   restoredPublicDetail,
@@ -252,6 +253,28 @@ describe("home rows", () => {
     expect((await restoredHomeCollection("listings")).data).toBeNull();
     mockLivePosts();
     expect((await restoredHomeCollection("listings")).data).toHaveLength(8);
+  });
+});
+
+describe("Mzansi Market's first posts for the page itself", () => {
+  it("leaves the asking to the browser when there are none or the read fails", async () => {
+    rpc.mockResolvedValue({ data: null, error: { message: "Synthetic outage" } });
+    await expect(restoredMarketFirstPage(24)).resolves.toBeNull();
+  });
+
+  it("stops waiting for a database that does not answer", async () => {
+    vi.useFakeTimers();
+    try {
+      rpc.mockReturnValue(new Promise(() => {}));
+      const settled = vi.fn();
+      void restoredMarketFirstPage(24).then(settled);
+      await vi.advanceTimersByTimeAsync(2_400);
+      expect(settled).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(settled).toHaveBeenCalledWith(null);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
