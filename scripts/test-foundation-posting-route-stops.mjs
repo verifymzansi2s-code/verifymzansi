@@ -1010,14 +1010,14 @@ await runTwoAdminUpdateCheck(
       const used = shop("row-in-use");
       q(`select internal.end_posting_route('${used.id}','Synthetic end');`);
       earlier(used, "13 months");
-      const using = session(
+      const holding = session(
         `begin; select 1 from private.posting_route_identities where owner_id='${used.id}' for update; select pg_sleep(6); commit;`
       );
       await new Promise((done) => setTimeout(done, 1500));
       const result = retention().posting_routes;
       assert.deepEqual([result.failed, result.details], [1, 1]);
       assert.equal(rows(used).slice(0, 5), "1 1 1");
-      assert.equal((await using).status, 0);
+      assert.equal((await holding).status, 0);
       assert.equal(retention().posting_routes.details, 1);
       assert.equal(rows(used).slice(0, 5), "1 0 0");
       assert.equal(rows(fine).slice(0, 5), "1 0 0");
