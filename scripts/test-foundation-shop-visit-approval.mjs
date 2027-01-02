@@ -13,6 +13,7 @@ import { randomUUID } from "node:crypto";
 import {
   CLOSE_SHOP_VISITS,
   OPEN_SHOP_VISITS,
+  checkFreshCommands,
   createLivePosts,
   shopApprovalWorld,
   shopVisitWorld,
@@ -221,28 +222,13 @@ await runTwoAdminUpdateCheck(
       fails(kit.rollbackSql, "55000", /records exist/);
       set("null");
     });
-    await check("nobody can call the new commands", () => {
-      for (const role of ["anon", "authenticated", "service_role"])
-        for (const f of FRESH)
-          assert.equal(q(`select has_function_privilege('${role}','${f}','execute');`), "f");
-    });
-    await check("a repeated run and the rollback refuse a later change", () => {
-      for (const [damage, repair] of [
-        [
-          `grant execute on function ${FRESH[0]} to anon;`,
-          `revoke execute on function ${FRESH[0]} from anon;`,
-        ],
-        [
-          "alter table private.frontend_post_approval_snapshots alter column basis set default gen_random_uuid();",
-          "alter table private.frontend_post_approval_snapshots alter column basis drop default;",
-        ],
-      ]) {
-        q(damage);
-        assert.match(kit.preflight()[0][1], /unexpected state/);
-        for (const sql of [kit.step.sql, kit.rollbackSql]) fails(sql, "55000");
-        q(repair);
-        assert.match(kit.preflight()[0][1], APPLIED);
-      }
+    await checkFreshCommands(kit, check, {
+      fresh: FRESH,
+      applied: APPLIED,
+      damage: [
+        "alter table private.frontend_post_approval_snapshots alter column basis set default gen_random_uuid();",
+        "alter table private.frontend_post_approval_snapshots alter column basis drop default;",
+      ],
     });
     q(OPEN_SHOP_VISITS);
     const w = shopVisitWorld(kit, world, admin, admin2);

@@ -30,6 +30,32 @@ export const CLOSE_SHOP_VISITS = `update private.posting_route_settings set mode
       alter table private.posting_route_settings drop constraint posting_route_settings_mode_check;
       alter table private.posting_route_settings add constraint posting_route_settings_mode_check check (mode = 'off');`;
 
+/**
+ * The new commands have no grant, and neither a repeated run nor the rollback
+ * accepts a database somebody changed afterwards.
+ */
+export async function checkFreshCommands(kit, check, { fresh, applied, damage }) {
+  const { q, fails } = kit;
+  await check("nobody can call the new commands", () => {
+    for (const role of ["anon", "authenticated", "service_role"])
+      for (const f of fresh)
+        assert.equal(q(`select has_function_privilege('${role}','${f}','execute');`), "f");
+  });
+  await check("a repeated run and the rollback refuse a later change", () => {
+    const granted = [
+      `grant execute on function ${fresh[0]} to anon;`,
+      `revoke execute on function ${fresh[0]} from anon;`,
+    ];
+    for (const [change, repair] of [granted, damage]) {
+      q(change);
+      assert.match(kit.preflight()[0][1], /unexpected state/);
+      for (const sql of [kit.step.sql, kit.rollbackSql]) fails(sql, "55000");
+      q(repair);
+      assert.match(kit.preflight()[0][1], applied);
+    }
+  });
+}
+
 export function shopVisitWorld(kit, world, admin, admin2) {
   const { q, json, staff, service } = kit;
   const reviewer = (label, role) => {
