@@ -24,7 +24,7 @@ create table private.evidence_artifacts (
   constraint evidence_artifacts_object_key_key UNIQUE (object_key),
   constraint evidence_artifacts_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES auth.users(id) ON DELETE RESTRICT,
   constraint evidence_artifacts_pkey PRIMARY KEY (id),
-  constraint evidence_artifacts_purpose_check CHECK (purpose = ANY (ARRAY['id_front'::text, 'id_back'::text, 'selfie'::text, 'proof_of_address'::text, 'registration'::text, 'business_visit_photo'::text, 'business_reply_attachment'::text])),
+  constraint evidence_artifacts_purpose_check CHECK (purpose = ANY (ARRAY['id_front'::text, 'id_back'::text, 'selfie'::text, 'proof_of_address'::text, 'registration'::text, 'business_visit_photo'::text, 'business_reply_attachment'::text, 'route_visit_photo'::text])),
   constraint evidence_artifacts_sha256_check CHECK (sha256 ~ '^[a-f0-9]{64}$'::text),
   constraint evidence_artifacts_size_bytes_check CHECK (size_bytes >= 1 AND size_bytes <= 20000000),
   constraint evidence_artifacts_state_check CHECK (state = ANY (ARRAY['intent'::text, 'uploaded'::text, 'clean'::text, 'rejected'::text, 'cleanup_required'::text, 'deleted'::text]))
@@ -39,6 +39,7 @@ CREATE INDEX evidence_artifacts_owner_id_idx ON private.evidence_artifacts USING
 CREATE TRIGGER evidence_artifact_submission BEFORE INSERT OR DELETE OR UPDATE ON private.evidence_artifacts FOR EACH ROW EXECUTE FUNCTION internal.evidence_artifact_submission_guard();
 CREATE TRIGGER evidence_artifact_transition BEFORE UPDATE ON private.evidence_artifacts FOR EACH ROW EXECUTE FUNCTION internal.evidence_artifact_transition_guard();
 CREATE TRIGGER limit_business_upload BEFORE INSERT OR UPDATE OF retain_until ON private.evidence_artifacts FOR EACH ROW EXECUTE FUNCTION internal.limit_business_upload();
+CREATE TRIGGER posting_route_artifact_guard BEFORE INSERT OR UPDATE OF purpose, case_id ON private.evidence_artifacts FOR EACH ROW EXECUTE FUNCTION internal.posting_route_artifact_guard();
 CREATE TRIGGER scrub_business_upload AFTER UPDATE OF state ON private.evidence_artifacts FOR EACH ROW EXECUTE FUNCTION internal.scrub_business_upload();
 CREATE TRIGGER scrub_frontend_verification_receipt AFTER UPDATE OF state ON private.evidence_artifacts FOR EACH ROW EXECUTE FUNCTION internal.scrub_frontend_verification_receipt();
 CREATE TRIGGER verification_evidence_invalidation AFTER INSERT OR DELETE OR UPDATE ON private.evidence_artifacts FOR EACH ROW EXECUTE FUNCTION internal.verification_evidence_invalidation();

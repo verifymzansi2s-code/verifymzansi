@@ -24,6 +24,8 @@ begin
   -- 20270102090000: an open posting route approval ends; its records then
   -- follow their own periods (internal.retention_posting_routes).
   perform internal.end_posting_route(p_user_id, 'The account was closed.');
+  perform internal.end_posting_route_case(v.id, 'cancelled', 'account_closed', null)
+    from private.posting_route_cases v where v.owner_id = p_user_id and v.ended_at is null;
   update private.evidence_artifacts a
     set retain_until = least(coalesce(a.retain_until,'infinity'::timestamptz), closure.evidence_delete_after)
   where a.owner_id = p_user_id and a.state in ('uploaded', 'clean', 'rejected')

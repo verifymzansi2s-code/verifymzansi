@@ -99,6 +99,15 @@ preflight then reports the database ahead, and a forward fix is preferred.
 
 ## Posting routes: stopping, restoring and clean-up, 2 January 2027
 
+`20270102120000_shop_visit_cases.sql` is pending. It adds the private records of
+a shop visit, the one way a visit ends, and how closing, erasing, exporting,
+bans, the calendar and the clean-up treat them. No command creates a visit yet
+and both routes stay off. Before and after it, run the read-only
+`../preflight/20270102120000_shop_visit_cases.check.sql` ("update not applied",
+then "already applied"). Its rollback is
+`../rollback/20270102120000_shop_visit_cases.down.sql`, which refuses once a
+visit is recorded.
+
 `20270102090000_posting_route_stops.sql` is applied. It holds how staff stop an
 approval on a posting route, how two of them restore it, and how long its
 records are kept. Both routes stay off, so nobody's ID check, posts, payments or
@@ -11632,5 +11641,6 @@ Dates and times must be real (CI rejects, for example, `2026-02-30`).
   `update not applied; approvals: 0; open routes: 0`, after:
   `already applied; approvals: 0; open routes: 0`; production then matched the
   full replay (except the known schema grant difference)
+- `20270102120000_shop_visit_cases.sql`: pending
 
 <!-- applied-register:end -->

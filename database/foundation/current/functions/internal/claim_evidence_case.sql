@@ -15,6 +15,8 @@ begin
   select * into c from private.evidence_cases e where e.id = p_case_id and e.status = 'open' for update;
   if not found then raise exception 'case not open' using errcode = '22023'; end if;
   actor:=internal.staff_actor('case:claim');
+  if c.kind='posting_route' then
+    raise exception 'a shop visit has its own steps' using errcode='PT409',detail='posting_route_case'; end if;
   if c.kind='business' and exists(select 1 from private.frontend_business_checks x where x.id=c.id and x.kind='seen' and x.status<>'pending') then
     raise exception 'seen check is not ready for a claim' using errcode='PT409';end if;
   if c.kind='business' and exists(select 1 from private.frontend_business_checks x where x.id=c.id and x.kind='seen'

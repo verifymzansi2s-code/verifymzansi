@@ -254,6 +254,7 @@ export const FOUNDATION_ERROR_REASONS = {
   posting_approval_limit: ["PT429"],
   posting_approval_other_order: ["PT409"],
   posting_route_block_changed: ["PT409"],
+  posting_route_case: ["PT409"],
   posting_route_company_email: ["PT409"],
   posting_route_not_clear: ["PT409"],
   posting_route_not_ready: ["PT409"],

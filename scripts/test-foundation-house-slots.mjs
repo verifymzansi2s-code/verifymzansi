@@ -88,6 +88,8 @@ const EXPORT_LATER = [
   "d4de40977f9756e0befdd066e42b448a",
   // 20270102090000_posting_route_stops.sql (the posting_route_approvals dataset)
   "d2788d0a0105a4454ed96bdd4f02a748",
+  // 20270102120000_shop_visit_cases.sql (the shop_visits dataset)
+  "9d15d6d44c95ab482f8d17a01139acdf",
 ];
 /** The grant after later reviewed updates. */
 const GRANT_LATER = [

@@ -56,6 +56,10 @@ begin
   delete from private.listing_price_drafts d where d.owner_id = p_user;
   delete from private.intro_trial_requests t where t.owner_id = p_user;
   delete from private.frontend_business_checks b where b.owner_id = p_user;
+  -- A shop visit: its details go now; who did what stays as long as its rule says.
+  perform internal.end_posting_route_case(v.id, 'cancelled', 'account_erased', null)
+    from private.posting_route_cases v where v.owner_id = p_user and v.ended_at is null;
+  perform internal.clear_posting_route_case(v.id) from private.posting_route_cases v where v.owner_id = p_user;
   delete from private.organisation_admins a where a.account_id = p_user;
   delete from private.organisation_applications a where a.applicant_id = p_user;
   -- 20261203200027: the member's organisation links (their sponsored places

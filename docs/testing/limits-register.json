@@ -18634,6 +18634,82 @@
           "file": "scripts/limits-sql.test.mjs"
         }
       ]
+    },
+    {
+      "id": "LIM-T-posting_route_cases_confirmed_name_check",
+      "title": "private.posting_route_cases: char_length(confirmed_name) >= 2 AND char_length(confirmed_name) <= 200",
+      "value": ">= 2, <= 200",
+      "category": "length",
+      "enforcedAt": [
+        {
+          "file": "database/foundation/current/tables/private/posting_route_cases.sql",
+          "symbol": "private.posting_route_cases (posting_route_cases_confirmed_name_check)",
+          "contains": "constraint posting_route_cases_confirmed_name_check CHECK (confirmed_name = btrim(confirmed_name) AND char_length(confirmed_name) >= 2 AND char_length(confirmed_name) <= 200 AND confirmed_name !~ '[[:cntrl:]]'::text)"
+        }
+      ],
+      "tests": [
+        {
+          "kind": "register",
+          "file": "scripts/limits-sql.test.mjs"
+        }
+      ]
+    },
+    {
+      "id": "LIM-T-posting_route_case_calls_source_check",
+      "title": "private.posting_route_case_calls: char_length(source) >= 3 AND char_length(source) <= 300",
+      "value": ">= 3, <= 300",
+      "category": "length",
+      "enforcedAt": [
+        {
+          "file": "database/foundation/current/tables/private/posting_route_case_calls.sql",
+          "symbol": "private.posting_route_case_calls (posting_route_case_calls_source_check)",
+          "contains": "constraint posting_route_case_calls_source_check CHECK (char_length(source) >= 3 AND char_length(source) <= 300)"
+        }
+      ],
+      "tests": [
+        {
+          "kind": "register",
+          "file": "scripts/limits-sql.test.mjs"
+        }
+      ]
+    },
+    {
+      "id": "LIM-T-posting_route_case_photos_latitude_check",
+      "title": "private.posting_route_case_photos: latitude >= '-90'::integer::numeric AND latitude <= 90::numeric",
+      "value": "<= 90",
+      "category": "range",
+      "enforcedAt": [
+        {
+          "file": "database/foundation/current/tables/private/posting_route_case_photos.sql",
+          "symbol": "private.posting_route_case_photos (posting_route_case_photos_latitude_check)",
+          "contains": "constraint posting_route_case_photos_latitude_check CHECK (latitude >= '-90'::integer::numeric AND latitude <= 90::numeric)"
+        }
+      ],
+      "tests": [
+        {
+          "kind": "register",
+          "file": "scripts/limits-sql.test.mjs"
+        }
+      ]
+    },
+    {
+      "id": "LIM-T-posting_route_case_photos_longitude_check",
+      "title": "private.posting_route_case_photos: longitude >= '-180'::integer::numeric AND longitude <= 180::numeric",
+      "value": "<= 180",
+      "category": "range",
+      "enforcedAt": [
+        {
+          "file": "database/foundation/current/tables/private/posting_route_case_photos.sql",
+          "symbol": "private.posting_route_case_photos (posting_route_case_photos_longitude_check)",
+          "contains": "constraint posting_route_case_photos_longitude_check CHECK (longitude >= '-180'::integer::numeric AND longitude <= 180::numeric)"
+        }
+      ],
+      "tests": [
+        {
+          "kind": "register",
+          "file": "scripts/limits-sql.test.mjs"
+        }
+      ]
     }
   ],
   "notLimits": [
