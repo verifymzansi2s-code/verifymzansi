@@ -7,7 +7,7 @@ CREATE OR REPLACE FUNCTION internal.finalize_verification_phone(p_owner uuid, p_
  SECURITY DEFINER
  SET search_path TO 'pg_catalog'
 AS $function$
-declare challenge private.verification_phone_challenges; old_proof private.verification_phone_proofs; proof private.verification_phone_proofs;
+declare challenge private.verification_phone_challenges; old_proof private.verification_phone_proofs; proof private.verification_phone_proofs; opened uuid;
 begin
   perform internal.lock_verification_subject(p_owner);
   select * into challenge from private.verification_phone_challenges c where c.id=p_challenge and c.owner_id=p_owner for update;
@@ -23,8 +23,11 @@ begin
   end if;
   if challenge.expires_at<=clock_timestamp() or challenge.attempts not between 1 and 5 then
     raise exception 'challenge unavailable' using errcode='22023'; end if;
+  -- One change that an administrator opened for a shop approved after a visit.
+  if old_proof.phone<>challenge.phone and internal.current_verified_identity(p_owner) is null then
+    opened:=internal.posting_route_phone_change_open(p_owner); end if;
   if old_proof.id is not null and old_proof.phone<>challenge.phone and
-    (old_proof.contact_changed_at+interval '15 days'>clock_timestamp() or internal.current_verified_identity(p_owner) is null) then
+    (old_proof.contact_changed_at+interval '15 days'>clock_timestamp() or (internal.current_verified_identity(p_owner) is null and opened is null)) then
     raise exception 'contact change not eligible' using errcode='PT409'; end if;
   -- A number banned after its code was sent is still refused here, and a
   -- released number stays blocked for the banned person's own accounts.
@@ -34,6 +37,8 @@ begin
   insert into private.verification_phone_proofs(owner_id,challenge_id,phone,contact_changed_at)
     values(p_owner,challenge.id,challenge.phone,case when old_proof.phone=challenge.phone then old_proof.contact_changed_at else clock_timestamp() end) returning * into proof;
   update private.verification_phone_challenges set verified_at=proof.verified_at where id=challenge.id;
+  if opened is not null then insert into private.posting_route_permission_events(permission_id,event) values(opened,'phone_changed');
+    perform internal.pause_posting_route_posts(p_owner); end if;
   insert into private.outbox_events(kind,subject_id,owner_id,dedupe_key)
     values('verification_phone_confirmed',proof.id,p_owner,'verification_phone_confirmed:'||proof.id);
   return jsonb_build_object('verified',true,'reused',false,'proof_id',proof.id);

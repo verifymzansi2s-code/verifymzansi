@@ -6,6 +6,7 @@ create table private.frontend_post_approval_snapshots (
   digest text not null,
   approved_at timestamp with time zone not null,
   structural_digest text,
+  basis uuid,
   constraint frontend_post_approval_snapshots_digest_check CHECK (digest ~ '^[a-f0-9]{64}$'::text),
   constraint frontend_post_approval_snapshots_pkey PRIMARY KEY (post_id),
   constraint frontend_post_approval_snapshots_post_id_fkey FOREIGN KEY (post_id) REFERENCES private.posts(id) ON DELETE CASCADE,
@@ -14,3 +15,4 @@ create table private.frontend_post_approval_snapshots (
 alter table private.frontend_post_approval_snapshots owner to postgres;
 alter table private.frontend_post_approval_snapshots enable row level security;
 revoke all on private.frontend_post_approval_snapshots from public;
+comment on column private.frontend_post_approval_snapshots.basis is 'The posting route approval the account posted on then; empty for an accepted ID review.';

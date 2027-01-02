@@ -108,6 +108,10 @@ const DATASET_ROWS = {
     rows: "private.posting_route_permissions x where x.owner_id=$1",
     key: ["approved_name", "granted_at"],
   },
+  shop_visits: {
+    rows: "private.posting_route_cases x where x.owner_id=$1",
+    key: ["confirmed_name", "invited_at"],
+  },
   posting_terms: {
     rows: "private.posting_terms_acceptances x where x.owner_id=$1",
     key: ["version", "accepted_at"],
@@ -250,6 +254,7 @@ const EXPORT_DATASETS = [
   "introductory_trials",
   "intro_trial_requests",
   "posting_route_approvals",
+  "shop_visits",
   "posting_terms",
   "signup_terms",
   "communication_choices",
@@ -1603,7 +1608,7 @@ async function seedEveryDataset({ call, sql, admin, moderator, third, theirs, or
   // an ended posting route approval
   // (their own flows are checked by their own suites; triggers stay off),
   // after the closure, which deletes verified companies.
-  const [seen, cipc] = [randomUUID(), randomUUID()];
+  const [seen, cipc, visit] = [randomUUID(), randomUUID(), randomUUID()];
   sql(`set session_replication_role=replica;
     insert into private.evidence_cases(id,subject_id,kind,status)
       values('${seen}','${who.id}','business','decided'),('${cipc}','${who.id}','business','decided');
@@ -1622,6 +1627,9 @@ async function seedEveryDataset({ call, sql, admin, moderator, third, theirs, or
         expires_at,ended_at,end_reason)
       values('${who.id}','shop_visit','Shop ${who.id.slice(0, 8)}','+27840000001','gp_johannesburg','12 Main Road',gen_random_uuid(),'${admin.id}',
         now()+interval '12 months',now(),'Synthetic export fixture');
+    insert into private.evidence_cases(id,subject_id,kind,status) values('${visit}','${who.id}','posting_route','closed');
+    insert into private.posting_route_cases(id,owner_id,invited_by,state,details,confirmed_name,ended_at,end_code)
+      values('${visit}','${who.id}','${admin.id}','refused','{"name":"Synthetic export shop"}','Person ${who.id.slice(0, 8)}',now(),'not_allowed');
     set session_replication_role=origin;`);
 }
 

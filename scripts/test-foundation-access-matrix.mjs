@@ -389,6 +389,33 @@ const OWNER_TABLES = [
     "actor_id=$1 or permission_id in (select id from private.posting_route_permissions where owner_id=$1)",
   ],
   ["posting_route_mode_events", "changed_by=$1"],
+  // Shop visits (20270102120000_shop_visit_cases): A's visits, and what A did on
+  // one as staff.
+  ["posting_route_cases", "owner_id=$1 or invited_by=$1 or visitor_id=$1"],
+  [
+    "posting_route_case_people",
+    "staff_id=$1 or case_id in (select id from private.posting_route_cases where owner_id=$1)",
+  ],
+  [
+    "posting_route_case_codes",
+    "visitor_id=$1 or case_id in (select id from private.posting_route_cases where owner_id=$1)",
+  ],
+  [
+    "posting_route_case_entries",
+    "case_id in (select id from private.posting_route_cases where owner_id=$1)",
+  ],
+  [
+    "posting_route_case_photos",
+    "visitor_id=$1 or case_id in (select id from private.posting_route_cases where owner_id=$1)",
+  ],
+  [
+    "posting_route_case_calls",
+    "caller_id=$1 or case_id in (select id from private.posting_route_cases where owner_id=$1)",
+  ],
+  [
+    "posting_route_case_events",
+    "actor_id=$1 or case_id in (select id from private.posting_route_cases where owner_id=$1)",
+  ],
   // Authority requests (20261121043124_identity_record_disclosure): an opening
   // that names A, or one A opened as staff, and every later look at them.
   ["identity_disclosures", "$1=any(subject_ids) or opened_by=$1"],

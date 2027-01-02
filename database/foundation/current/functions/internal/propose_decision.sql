@@ -18,6 +18,8 @@ begin
   select * into c from private.evidence_cases e where e.id = p_case_id for update;
   if not found or c.status <> 'open' then raise exception 'case not open' using errcode = '22023'; end if;
   actor:=internal.staff_actor('decision:propose');
+  if c.kind='posting_route' then
+    raise exception 'a shop visit has its own steps' using errcode='PT409',detail='posting_route_case'; end if;
   if c.subject_id = actor then raise exception 'self-review is not allowed' using errcode = '42501'; end if;
   if c.version <> p_expected_version then raise exception 'case changed since review' using errcode = 'PT409'; end if;
   -- 20261125174942: an account is never restricted while it holds an active

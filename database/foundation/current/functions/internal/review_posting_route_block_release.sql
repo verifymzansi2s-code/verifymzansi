@@ -41,7 +41,9 @@ begin
   -- The ban stands, so the person was wrong: that link counts nowhere any more.
   if b.kind='identity' then
     update private.posting_route_identities i set corrected_at=now_at
-      where i.owner_id=b.owner_id and i.identity_hmac=b.value and i.corrected_at is null; end if;
+      where i.owner_id=b.owner_id and i.identity_hmac=b.value and i.corrected_at is null;
+    -- Nor does the shop visit it came from: a later ban may not use it again.
+    update private.posting_route_cases c set identity_hmac=null where c.owner_id=b.owner_id and c.identity_hmac=b.value; end if;
   return jsonb_build_object('block_id',b.id,'status','released','still_blocked',
     internal.posting_route_blocked(b.kind,b.value) or (b.kind='phone' and internal.phone_number_banned(b.value))
       or (b.kind='identity' and exists(select 1 from private.banned_identities x where x.identity_hmac=b.value and x.retain_until>now_at)));

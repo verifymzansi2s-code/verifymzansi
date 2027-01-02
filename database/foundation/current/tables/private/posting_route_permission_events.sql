@@ -8,12 +8,12 @@ create table private.posting_route_permission_events (
   actor_id uuid,
   reason text,
   created_at timestamp with time zone default statement_timestamp() not null,
-  constraint posting_route_permission_events_actor_check CHECK (actor_id IS NOT NULL OR event = 'ended'::text),
+  constraint posting_route_permission_events_actor_check CHECK (actor_id IS NOT NULL OR (event = ANY (ARRAY['ended'::text, 'phone_changed'::text, 'spot_chosen'::text]))),
   constraint posting_route_permission_events_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES auth.users(id) ON DELETE RESTRICT,
-  constraint posting_route_permission_events_event_check CHECK (event = ANY (ARRAY['granted'::text, 'renewed'::text, 'paused'::text, 'resumed'::text, 'stopped'::text, 'restored'::text, 'ended'::text])),
+  constraint posting_route_permission_events_event_check CHECK (event = ANY (ARRAY['granted'::text, 'renewed'::text, 'paused'::text, 'resumed'::text, 'stopped'::text, 'restored'::text, 'ended'::text, 'phone_opened'::text, 'phone_changed'::text, 'spot_chosen'::text, 'spot_passed'::text, 'spot_failed'::text])),
   constraint posting_route_permission_events_permission_id_fkey FOREIGN KEY (permission_id) REFERENCES private.posting_route_permissions(id) ON DELETE RESTRICT,
   constraint posting_route_permission_events_pkey PRIMARY KEY (id),
-  constraint posting_route_permission_events_reason_check CHECK ((reason IS NOT NULL OR (event = ANY (ARRAY['granted'::text, 'renewed'::text]))) AND (reason IS NULL OR char_length(reason) >= 5 AND char_length(reason) <= 500)),
+  constraint posting_route_permission_events_reason_check CHECK ((reason IS NOT NULL OR (event = ANY (ARRAY['granted'::text, 'renewed'::text, 'phone_changed'::text, 'spot_chosen'::text]))) AND (reason IS NULL OR char_length(reason) >= 5 AND char_length(reason) <= 500)),
   constraint posting_route_permission_events_text_check CHECK (reason !~ '^[ \u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]|[ \u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]$|[\u0001-\u001F\u007F-\u009F\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B-\u200F\u2028-\u202E\u2060-\u206F\u2800\u3164\uFE00-\uFE0F\uFEFF\uFFA0\uFFF9-\uFFFB\U000E0000-\U000E0FFF]'::text)
 );
 alter table private.posting_route_permission_events owner to postgres;

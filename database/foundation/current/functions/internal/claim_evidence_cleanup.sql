@@ -20,6 +20,8 @@ begin
       -- Otherwise a held prefix can starve every later unheld artifact forever.
       and not exists(select 1 from private.legal_holds h where h.subject_id=a.owner_id and h.released_at is null)
       and not internal.evidence_fraud_held(a.case_id)
+      -- A photo of a shop visit also stays while a report about the account is open.
+      and not (a.purpose='route_visit_photo' and internal.posting_route_kept(a.owner_id))
     order by a.owner_id,a.case_id,a.id limit p_limit
   loop
     if not pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(candidate.owner_id::text,2408)) then continue; end if;
@@ -28,7 +30,8 @@ begin
     select a.* into art from private.evidence_artifacts a where a.id=candidate.id for update skip locked;
     if not found then continue; end if;
     if exists(select 1 from private.legal_holds h where h.subject_id=art.owner_id and h.released_at is null)
-      or internal.evidence_fraud_held(art.case_id) then continue; end if;
+      or internal.evidence_fraud_held(art.case_id)
+      or (art.purpose='route_visit_photo' and internal.posting_route_kept(art.owner_id)) then continue; end if;
     if not ((art.state='intent' and art.created_at<statement_timestamp()-interval '1 hour')
       or (art.state in('uploaded','clean','rejected') and coalesce(art.retain_until,art.created_at+interval '90 days')<=statement_timestamp()
         and not exists(select 1 from private.verification_identity_submissions s
