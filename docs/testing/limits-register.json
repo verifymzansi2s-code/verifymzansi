@@ -18808,8 +18808,8 @@
       "reason": "display page size (cards per page), not an enforced limit"
     },
     {
-      "file": "src/app/(marketplace)/mzansi-market/grid.tsx",
-      "contains": "const PAGE_SIZE = 24;",
+      "file": "src/app/(marketplace)/mzansi-market/page-size.ts",
+      "contains": "export const MARKET_PAGE_SIZE = 24;",
       "reason": "display page size (cards per page), not an enforced limit"
     },
     {
