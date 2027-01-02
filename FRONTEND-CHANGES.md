@@ -7420,7 +7420,7 @@ Review findings 27 and 28. No new files: the changes are recorded in the rows of
 
 Review finding 12. The changes to existing files are recorded in their rows.
 
-| File | Kind | Reason | On screen | Proposal | Decision | Date | Version |
+| File | Kind | Reason | What changes on screen | Proposed | Owner decision | Date | Version |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `src/app/(marketplace)/mzansi-market/first-posts.tsx` | rewiring | Group 1089. New: reads page 1 on the server, waiting at most 2.5 seconds, and hands it to the grid. | The first posts show sooner; same look. | keep | awaiting owner | 2027-01-02 | a7dedd891fac |
 | `src/app/(marketplace)/mzansi-market/first-posts.test.tsx` | test | Group 1089. New: tests of when the posts are sent. | Nothing (test). | keep | awaiting owner | 2027-01-02 | cc4b61e21bc1 |
