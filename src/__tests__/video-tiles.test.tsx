@@ -60,7 +60,11 @@ vi.mock("@/components/listings/affiliation-badge", () => ({
 
 vi.mock("@/hooks/use-reduced-motion", () => ({ useReducedMotion: () => false }));
 
-vi.mock("@/stores", () => ({ useMarketplaceStore: useMarketplaceStoreMock }));
+vi.mock("@/stores", () => ({
+  useMarketplaceStore: Object.assign(useMarketplaceStoreMock, {
+    getState: useMarketplaceStoreMock,
+  }),
+}));
 
 vi.mock("@/components/listings/listing-skeleton", () => ({
   ListingGridSkeleton: () => <div data-testid="listing-skeleton" />,
