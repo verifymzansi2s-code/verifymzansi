@@ -99,7 +99,7 @@ preflight then reports the database ahead, and a forward fix is preferred.
 
 ## Posting routes: stopping, restoring and clean-up, 2 January 2027
 
-`20270102090000_posting_route_stops.sql` is pending. It holds how staff stop an
+`20270102090000_posting_route_stops.sql` is applied. It holds how staff stop an
 approval on a posting route, how two of them restore it, and how long its
 records are kept. Both routes stay off, so nobody's ID check, posts, payments or
 account closure changes. Three new private tables, a new column, thirteen new
@@ -11627,6 +11627,10 @@ Dates and times must be real (CI rejects, for example, `2026-02-30`).
 - `20261231203000_posting_route_blocks.sql`: applied 2027-01-01 20:28 UTC; the
   same way, with the same preflight answers; production then matched the full
   replay (except the known schema grant difference)
-- `20270102090000_posting_route_stops.sql`: pending
+- `20270102090000_posting_route_stops.sql`: applied 2027-01-02 03:41 UTC;
+  staging first, before the merge; read-only preflight before:
+  `update not applied; approvals: 0; open routes: 0`, after:
+  `already applied; approvals: 0; open routes: 0`; production then matched the
+  full replay (except the known schema grant difference)
 
 <!-- applied-register:end -->
