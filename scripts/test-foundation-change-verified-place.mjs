@@ -219,7 +219,13 @@ await runTwoAdminUpdateCheck(SETUP, async (run) => {
     await check("later updates keep the place rule", () => {
       // 20261206090200_staff_governance_accounts_alerts_retention.sql (182)
       // keeps the rule and also moves the profile revision on.
-      const kept = [BODIES[PLACE][1], "5ea492873789b57cd54b0ff7bcfe07e8"];
+      // 20270102180000_shop_visit_approval.sql keeps it too; the place of a
+      // booked shop visit stays until that visit ended.
+      const kept = [
+        BODIES[PLACE][1],
+        "5ea492873789b57cd54b0ff7bcfe07e8",
+        "5b75cd023d02e22fabaf787c0ff882c3",
+      ];
       assert.ok(kept.includes(bodyMd5(PLACE)), bodyMd5(PLACE));
     });
   }
