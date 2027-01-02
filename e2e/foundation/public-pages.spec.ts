@@ -636,7 +636,6 @@ test.describe("pricing and organisations", () => {
     page,
     browserName,
   }) => {
-    test.skip(browserName !== "chromium", "Only Chromium reports layout shifts.");
     const event = readTestCopy().posts.find((post) => post.title === "Fixture Soweto Craft Market");
     const path = `/tourism-events/${event?.id}`;
     const html = await (await page.request.get(path)).text();
@@ -668,7 +667,8 @@ test.describe("pricing and organisations", () => {
         0
       )
     );
-    expect(moved).toBeLessThan(0.02);
+    // Only Chromium reports layout shifts; elsewhere the list stays empty.
+    if (browserName === "chromium") expect(moved).toBeLessThan(0.02);
     expect(problems).toEqual([]);
   });
 });
