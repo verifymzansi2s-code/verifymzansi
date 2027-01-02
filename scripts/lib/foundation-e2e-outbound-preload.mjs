@@ -3,4 +3,4 @@
 // foundation-e2e-outbound-guard.mjs.
 import { installOutboundGuard } from "./foundation-e2e-outbound-guard.mjs";
 
-installOutboundGuard();
+installOutboundGuard({ localPhotos: process.env.VERIFYMZANSI_SPEED_PROFILE === "1" });
