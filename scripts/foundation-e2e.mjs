@@ -39,7 +39,7 @@ import {
   verifySchema,
   verifyWorkspace,
 } from "./lib/foundation-e2e-stack.mjs";
-import { seedTestCopy } from "./lib/foundation-e2e-seed.mjs";
+import { seedTestCopy, speedProfileMarketPosts } from "./lib/foundation-e2e-seed.mjs";
 import { startLocalLimiter } from "./lib/foundation-e2e-limiter.mjs";
 import { startLocalMailRelay } from "./lib/foundation-e2e-mail-relay.mjs";
 import {
@@ -104,7 +104,13 @@ async function up(fixture) {
   );
   const status = readStatus(fixture);
   const existing = readState(fixture, status);
+  const speedProfile = process.env.VERIFYMZANSI_SPEED_PROFILE === "1";
   if (existing) {
+    // The speed profile's copy holds extra Market posts the browser tests must not see.
+    if (Boolean(existing.speedProfile) !== speedProfile)
+      throw new Error(
+        `This copy was seeded for ${existing.speedProfile ? "the speed profile" : "the browser tests"}; run \`node --import tsx scripts/foundation-e2e.mjs reset\` first${speedProfile ? ", with VERIFYMZANSI_SPEED_PROFILE=1" : ""}`
+      );
     log("Test people and posts already seeded.");
     return { status, state: existing };
   }
@@ -113,9 +119,11 @@ async function up(fixture) {
     status,
     sql: (statement) => psql(fixture, statement),
     log,
+    extraPosts: speedProfile ? speedProfileMarketPosts() : [],
   });
   const state = {
     ...seeded,
+    speedProfile,
     apiUrl: status.apiUrl,
     mailUrl: status.mailUrl,
   };

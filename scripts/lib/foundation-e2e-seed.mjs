@@ -24,6 +24,27 @@ const quote = (value) => `'${String(value).replaceAll("'", "''")}'`;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The committed fixture definitions (module imports, not runtime file reads). */
+/** Mzansi Market posts for the speed profile only: with none, the page it
+ * measures is an empty one. The browser tests keep the fixture's own posts. */
+export function speedProfileMarketPosts(count = 12) {
+  const { provinceId, cityId } = postsFixture.posts[0];
+  return Array.from({ length: count }, (_, index) => ({
+    key: `speedMarket${index + 1}`,
+    kind: "listing",
+    area: "market",
+    // The one category whose posts need no extra details.
+    categoryKey: "other_items",
+    title: `Speed check item ${index + 1}`,
+    description: "Made-up item for measuring how fast Mzansi Market opens.",
+    provinceId,
+    cityId,
+    colour: "#8a6d3b",
+    priceCents: (index + 1) * 10_000,
+    // A plain colour is too simple for a browser to count as the main picture.
+    photoDetail: true,
+  }));
+}
+
 function readFixtureFiles() {
   return { people, posts: postsFixture.posts };
 }
@@ -265,9 +286,15 @@ async function verifyPhone({ api, owner, sequence }) {
 
 /** A small real JPEG per post, served by the website from the ignored
  * public/e2e-media/media/ folder (the stub suite's local media folder). */
-async function coverImage(colour) {
+async function coverImage(colour, photoDetail = false) {
   const bytes = await sharp({
-    create: { width: 800, height: 600, channels: 3, background: colour },
+    create: {
+      width: 800,
+      height: 600,
+      channels: 3,
+      background: colour,
+      ...(photoDetail ? { noise: { type: "gaussian", mean: 128, sigma: 12 } } : {}),
+    },
   })
     .jpeg({ quality: 80 })
     .toBuffer();
@@ -283,7 +310,9 @@ async function publishPost({ api, root, owner, moderator, spec }) {
           ends_at: new Date(Date.now() + spec.durationDays * 86_400_000).toISOString(),
           timezone: "Africa/Johannesburg",
         }
-      : {};
+      : spec.kind === "listing"
+        ? { contact_channels: ["form"] }
+        : {};
   let post = await api.call(
     "create_core_draft",
     {
@@ -311,7 +340,17 @@ async function publishPost({ api, root, owner, moderator, spec }) {
     },
     owner.token
   );
-  const image = await coverImage(spec.colour);
+  if (spec.kind === "listing")
+    post = await api.call(
+      "save_core_listing_terms",
+      {
+        p_id: post.id,
+        p_expected_revision: post.revision,
+        p_terms: { price: { mode: "amount", amount_cents: spec.priceCents }, negotiable: false },
+      },
+      owner.token
+    );
+  const image = await coverImage(spec.colour, spec.photoDetail);
   const upload = await api.call(
     "begin_media_upload",
     { p_kind: "image", p_bytes: image.bytes.length },
@@ -380,8 +419,15 @@ async function publishPost({ api, root, owner, moderator, spec }) {
  * secrets stay in local Auth (auth.mfa_factors); specs read them from there. Refuses a database that
  * already has accounts: reset the copy instead of seeding twice.
  */
-export async function seedTestCopy({ root = process.cwd(), status, sql, log = () => {} }) {
-  const { posts } = readFixtureFiles();
+export async function seedTestCopy({
+  root = process.cwd(),
+  status,
+  sql,
+  log = () => {},
+  extraPosts = [],
+}) {
+  const fixture = readFixtureFiles();
+  const posts = [...fixture.posts, ...extraPosts];
   const api = localApi(status);
   if (
     sql(
@@ -494,6 +540,15 @@ export async function seedTestCopy({ root = process.cwd(), status, sql, log = ()
     null,
     true
   );
+
+  const listings = posts.filter((post) => post.kind === "listing").length;
+  if (listings > 0) {
+    log(`Trusted step: the admin grants the verified member ${listings} Market slots.`);
+    sql(
+      `insert into private.entitlements(owner_id,source,area,granted_by,slot_capacity,max_photos,max_videos,starts_at,ends_at)
+       values(${quote(session.verifiedMember.id)},'staff_grant','market',${quote(session.admin.id)},${listings},10,1,now(),now()+interval '30 days');`
+    );
+  }
 
   log(`Publishing ${posts.length} showroom posts (moderator approval).`);
   const published = [];

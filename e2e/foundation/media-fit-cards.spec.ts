@@ -18,7 +18,8 @@ type MediaRoute = {
 const routes: MediaRoute[] = [
   {
     name: "mzansi-market",
-    path: "/mzansi-market",
+    // Filtered: an unfiltered page arrives with its first posts already in it.
+    path: "/mzansi-market?category=electronics",
     readySelector: 'a[href^="/listing/"]:visible',
     apiPattern: "**/api/listings**",
     apiPath: "/api/listings",

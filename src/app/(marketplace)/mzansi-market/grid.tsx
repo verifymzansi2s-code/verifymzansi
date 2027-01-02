@@ -18,11 +18,11 @@ import { createLogger } from "@/lib/utils/logger";
 import { triggerHaptic } from "@/lib/utils/haptics";
 import { serializeMarketplaceFiltersToSearchParams } from "@/lib/utils/marketplace-query";
 import { feedSourceAttribute } from "@/lib/feed/session";
+import { MARKET_PAGE_SIZE as PAGE_SIZE } from "./page-size";
 
-const PAGE_SIZE = 24;
 const log = createLogger("MzansiMarketGrid");
 
-interface ListingRow {
+export interface ListingRow {
   id: string;
   title: string;
   description: string | null;
@@ -75,6 +75,37 @@ interface GridFetchError {
 
 type ViewMode = "grid" | "list";
 
+/** The first posts the server sent with the page: page 1 with no filters. */
+export interface FirstMarketPosts {
+  listings: ListingRow[];
+  total: number;
+}
+
+/** What the grid asks for when no filter is chosen. */
+const FIRST_QUERY = `limit=${PAGE_SIZE}`;
+
+/** Posts already shown once. Coming back to the page with the browser's back
+ * button hands the grid the same, older answer again: then it asks afresh. */
+const shownFirstPosts = new WeakSet<FirstMarketPosts>();
+
+/** Lets the desktop post viewer continue through this exact list and page. */
+function gridFeedSource(
+  category: string | undefined,
+  params: string,
+  page: number,
+  total: number | undefined
+) {
+  return feedSourceAttribute({
+    kind: "list",
+    label: CATEGORIES.find((entry) => entry.value === category)?.label ?? "Mzansi Market",
+    api: "/api/listings",
+    params,
+    page,
+    pageSize: PAGE_SIZE,
+    total,
+  });
+}
+
 const STAGGER_DELAY_CLASSES = [
   "[animation-delay:0ms]",
   "[animation-delay:50ms]",
@@ -126,19 +157,13 @@ function getListingCardProps(listing: ListingRow) {
   };
 }
 
-export function MzansiMarketGrid() {
+export function MzansiMarketGrid({ firstPosts }: { firstPosts?: FirstMarketPosts | null }) {
   const { filters, page, setPage, setFilter, resetFilters } = useMarketplaceStore();
-  const [listings, setListings] = useState<ListingRow[]>([]);
-  const [totalCount, setTotalCount] = useState(0);
-  const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<GridFetchError | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
-  // Lets the desktop post viewer continue through this exact list and page.
-  const [feedSource, setFeedSource] = useState<string | null>(null);
   const [, startTransition] = useTransition();
   const fetchGenRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
-  const lastFetchedQueryRef = useRef<string | null>(null);
 
   const buildQueryParams = useCallback(() => {
     const params = serializeMarketplaceFiltersToSearchParams(
@@ -161,6 +186,21 @@ export function MzansiMarketGrid() {
 
   const queryString = buildQueryParams().toString();
 
+  // Used only when they answer what the grid would ask for right now.
+  const [first] = useState(() =>
+    firstPosts && queryString === FIRST_QUERY && !shownFirstPosts.has(firstPosts)
+      ? firstPosts
+      : null
+  );
+  const [listings, setListings] = useState<ListingRow[]>(first?.listings ?? []);
+  const [totalCount, setTotalCount] = useState(first?.total ?? 0);
+  const [loading, setLoading] = useState(!first);
+  const [feedSource, setFeedSource] = useState<string | null>(
+    first ? gridFeedSource(undefined, "", 1, first.total) : null
+  );
+  const lastFetchedQueryRef = useRef<string | null>(first ? FIRST_QUERY : null);
+  const firstPostsDoneRef = useRef(first !== null);
+
   const fetchListings = useCallback(
     async (options?: { force?: boolean }) => {
       const params = buildQueryParams();
@@ -169,6 +209,18 @@ export function MzansiMarketGrid() {
         return;
       }
       lastFetchedQueryRef.current = nextQuery;
+      if (!options?.force && firstPosts && !firstPostsDoneRef.current) {
+        firstPostsDoneRef.current = true;
+        // Filters left over from another area have just been cleared.
+        if (nextQuery === FIRST_QUERY && !shownFirstPosts.has(firstPosts)) {
+          shownFirstPosts.add(firstPosts);
+          setListings(firstPosts.listings);
+          setTotalCount(firstPosts.total);
+          setFeedSource(gridFeedSource(undefined, "", 1, firstPosts.total));
+          setLoading(false);
+          return;
+        }
+      }
       // Counted when it is sent, not when it is planned: a filter chosen and taken back
       // before its request went out must not make the answer still on its way unwanted.
       const gen = ++fetchGenRef.current;
@@ -230,17 +282,7 @@ export function MzansiMarketGrid() {
         sourceParams.delete("page");
         sourceParams.delete("limit");
         setFeedSource(
-          feedSourceAttribute({
-            kind: "list",
-            label:
-              CATEGORIES.find((category) => category.value === filters.category)?.label ??
-              "Mzansi Market",
-            api: "/api/listings",
-            params: sourceParams.toString(),
-            page,
-            pageSize: PAGE_SIZE,
-            total: payload.total ?? undefined,
-          })
+          gridFeedSource(filters.category, sourceParams.toString(), page, payload.total)
         );
         setListings(payload.listings ?? []);
         setTotalCount(payload.total ?? 0);
@@ -260,13 +302,20 @@ export function MzansiMarketGrid() {
         setLoading(false);
       }
     },
-    [buildQueryParams, filters.category, page]
+    [buildQueryParams, filters.category, firstPosts, page]
   );
 
-  const hasMountedRef = useRef(false);
+  const hasMountedRef = useRef(first !== null);
+
+  useEffect(() => {
+    if (first) shownFirstPosts.add(first);
+  }, [first]);
 
   useEffect(() => {
     if (lastFetchedQueryRef.current === queryString) return;
+    // The address has just replaced the filters this pass was drawn with, such
+    // as a province chosen in Mzansi Business: the next pass asks with the new ones.
+    if (useMarketplaceStore.getState().filters !== filters) return;
     if (!hasMountedRef.current) {
       hasMountedRef.current = true;
       const hasUrlParams = typeof window !== "undefined" && window.location.search.length > 1;
@@ -291,7 +340,7 @@ export function MzansiMarketGrid() {
     }, 300);
 
     return () => clearTimeout(timeout);
-  }, [fetchListings, queryString]);
+  }, [fetchListings, filters, queryString]);
 
   const activeFilterCount = [
     filters.category,

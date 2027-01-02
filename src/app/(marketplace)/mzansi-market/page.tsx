@@ -9,7 +9,8 @@ import { DisableMobileAutoplay } from "@/contexts/autoplay-policy-context";
 import { ListingFilterSidebar } from "@/components/listings/listing-filter-sidebar";
 import { ListingFilterDrawer } from "@/components/listings/listing-filter-drawer";
 import { ListingGridHeader } from "@/components/listings/listing-grid-header";
-import { MzansiMarketGrid } from "./grid";
+import { ListingGridSkeleton } from "@/components/listings/listing-skeleton";
+import { MarketGridWithFirstPosts, type MarketSearchParams } from "./first-posts";
 import { MarketplaceUrlFilterSync } from "./url-filter-sync";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
@@ -32,7 +33,11 @@ export const metadata: Metadata = {
   },
 };
 
-export default async function MzansiMarketPage() {
+export default async function MzansiMarketPage({
+  searchParams,
+}: {
+  searchParams: MarketSearchParams;
+}) {
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
@@ -126,7 +131,15 @@ export default async function MzansiMarketPage() {
               <ListingGridHeader />
 
               {/* Listings grid */}
-              <MzansiMarketGrid />
+              <Suspense
+                fallback={
+                  <div data-testid="mzansi-market-grid-loading">
+                    <ListingGridSkeleton />
+                  </div>
+                }
+              >
+                <MarketGridWithFirstPosts searchParams={searchParams} />
+              </Suspense>
             </div>
           </div>
         </div>
