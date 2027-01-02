@@ -29,7 +29,7 @@ with functions(signature,reviewed,applied,definer,member,volatility) as (values
       ('internal.end_posting_route(uuid,text)','ce6f228ce471c722e8c4eb5c9839dbc2','ce6f228ce471c722e8c4eb5c9839dbc2',false,'','vv'),
       ('internal.run_retention(integer)','d723bf1af2c45713feba924693ac28df','d723bf1af2c45713feba924693ac28df',true,'service_role','vv'),
       ('internal.end_posting_route_case(uuid,text,text,uuid)',null::text,'8bcee1063dc20bc7779e2d7cfd12d0dd',false,'','vv'),
-      ('internal.clear_posting_route_case(uuid)',null::text,'137083d76314a663f96e864469fc2824',false,'','vv'),
+      ('internal.clear_posting_route_case(uuid)',null::text,'e48b64eab1c3fdfba2aeb230d2327be8',false,'','vv'),
       ('internal.posting_route_artifact_guard()',null::text,'fd7c775a9d130cde06896e99ba976bc4',false,'','vv')
 ), found as (
   select f.*,(select md5(replace(p.prosrc,E'\r\n',E'\n')) from pg_proc p where p.oid=to_regprocedure(f.signature)) as body,
@@ -67,7 +67,7 @@ with functions(signature,reviewed,applied,definer,member,volatility) as (values
   from found f
 )
 select 'summary' as kind,
-  'shop visit cases: ' || case when s.settings_ok and s.done and s.tables='96a809f3bd43ea9140dacfa2a495f90d' then 'already applied'
+  'shop visit cases: ' || case when s.settings_ok and s.done and s.tables='ca4028a9ad0a833637b4cc86a7e9da32' then 'already applied'
       when s.settings_ok and s.waiting and s.tables='15b523d893ac47fab9094ed98fb9c9b8' and s.approvals=0 and s.open_routes=0 then 'update not applied'
       else 'unexpected state' end
     || '; approvals: ' || s.approvals || '; open routes: ' || s.open_routes as detail
@@ -79,4 +79,4 @@ union all
 select 'problem','the settings or grants of '||f.signature||' were changed; do not apply the update' from found f where not f.settings_ok
 union all
 select 'problem','the tables, triggers or the staff history view are not as expected ('||coalesce(s.tables,'missing')||'); do not apply the update'
-  from state s where (s.done and s.tables is distinct from '96a809f3bd43ea9140dacfa2a495f90d') or (s.waiting and s.tables is distinct from '15b523d893ac47fab9094ed98fb9c9b8');
+  from state s where (s.done and s.tables is distinct from 'ca4028a9ad0a833637b4cc86a7e9da32') or (s.waiting and s.tables is distinct from '15b523d893ac47fab9094ed98fb9c9b8');

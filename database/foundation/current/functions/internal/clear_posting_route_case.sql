@@ -7,7 +7,7 @@ CREATE OR REPLACE FUNCTION internal.clear_posting_route_case(p_case uuid)
  SET search_path TO 'pg_catalog'
 AS $function$
 begin
-  update private.posting_route_cases c set details=null,identity_hmac=null,confirmed_name=null,report=null,cleared_at=clock_timestamp()
+  update private.posting_route_cases c set details=null,identity_hmac=null,confirmed_name=null,visit_word=null,report=null,cleared_at=clock_timestamp()
     where c.id=p_case and c.ended_at is not null and c.cleared_at is null;
   if not found then return false; end if;
   delete from private.posting_route_case_calls k where k.case_id=p_case;

@@ -54,7 +54,7 @@ begin
       ('internal.end_posting_route(uuid,text)','ce6f228ce471c722e8c4eb5c9839dbc2','ce6f228ce471c722e8c4eb5c9839dbc2',false,'','vv'),
       ('internal.run_retention(integer)','d723bf1af2c45713feba924693ac28df','d723bf1af2c45713feba924693ac28df',true,'service_role','vv'),
       ('internal.end_posting_route_case(uuid,text,text,uuid)',null::text,'8bcee1063dc20bc7779e2d7cfd12d0dd',false,'','vv'),
-      ('internal.clear_posting_route_case(uuid)',null::text,'137083d76314a663f96e864469fc2824',false,'','vv'),
+      ('internal.clear_posting_route_case(uuid)',null::text,'e48b64eab1c3fdfba2aeb230d2327be8',false,'','vv'),
       ('internal.posting_route_artifact_guard()',null::text,'fd7c775a9d130cde06896e99ba976bc4',false,'','vv')
     ) v(signature,reviewed,applied,definer,member,volatility) loop
     select md5(replace(p.prosrc,E'\r\n',E'\n')) into body from pg_proc p where p.oid=to_regprocedure(fn.signature);
@@ -91,7 +91,7 @@ begin
         where not t.tgisinternal and c.relnamespace='private'::regnamespace and c.relname in ('posting_route_cases','posting_route_case_people','posting_route_case_codes','posting_route_case_entries','posting_route_case_photos','posting_route_case_calls','posting_route_case_events','evidence_cases','evidence_artifacts','posting_route_settings')
       union all select 'view '||coalesce(array_to_string(c.reloptions,','),'')||' '||pg_get_viewdef(c.oid) from pg_class c
         where c.relnamespace='private'::regnamespace and c.relname='frontend_staff_nonpayment_audit_events') x);
-  if not done or tables is distinct from '96a809f3bd43ea9140dacfa2a495f90d' then
+  if not done or tables is distinct from 'ca4028a9ad0a833637b4cc86a7e9da32' then
     raise exception 'shop visit cases rollback precondition: this is not the unchanged update; fix forward' using errcode='55000'; end if;
   -- Postgres does not record which functions a function body calls.
   select string_agg(p.oid::regprocedure::text,', ' order by p.oid::regprocedure::text) into dependants

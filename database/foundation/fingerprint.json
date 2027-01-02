@@ -50,11 +50,11 @@
     },
     "columns": {
       "items": 1836,
-      "fingerprint": "545ec7d27582a5eb589dda4217ce6009"
+      "fingerprint": "b2ba9036d7491efbee0ddc1d5d2d43d6"
     },
     "constraints": {
       "items": 1585,
-      "fingerprint": "9467c2fa23c01e771ec0b6357cb41699"
+      "fingerprint": "46cf7c4e68ba0955040352dacf97f97d"
     },
     "event_triggers": {
       "items": 1,
@@ -62,7 +62,7 @@
     },
     "function_bodies": {
       "items": 1417,
-      "fingerprint": "7b7f7b19d8e2f49019533d76b880c93f"
+      "fingerprint": "2e21382a95504537a80190093782c26f"
     },
     "function_grants": {
       "items": 986,
@@ -73,8 +73,8 @@
       "fingerprint": "ba162289986c27b1dce2ddf2b269d779"
     },
     "indexes": {
-      "items": 746,
-      "fingerprint": "907c765d307259280016f8da5000b1c8"
+      "items": 745,
+      "fingerprint": "5fd713097cb8a7607c565e38c7440597"
     },
     "policies": {
       "items": 4,

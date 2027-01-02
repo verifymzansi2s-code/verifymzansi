@@ -81,7 +81,7 @@ begin
       ('internal.end_posting_route(uuid,text)','ce6f228ce471c722e8c4eb5c9839dbc2','ce6f228ce471c722e8c4eb5c9839dbc2',false,'','vv'),
       ('internal.run_retention(integer)','d723bf1af2c45713feba924693ac28df','d723bf1af2c45713feba924693ac28df',true,'service_role','vv'),
       ('internal.end_posting_route_case(uuid,text,text,uuid)',null::text,'8bcee1063dc20bc7779e2d7cfd12d0dd',false,'','vv'),
-      ('internal.clear_posting_route_case(uuid)',null::text,'137083d76314a663f96e864469fc2824',false,'','vv'),
+      ('internal.clear_posting_route_case(uuid)',null::text,'e48b64eab1c3fdfba2aeb230d2327be8',false,'','vv'),
       ('internal.posting_route_artifact_guard()',null::text,'fd7c775a9d130cde06896e99ba976bc4',false,'','vv')
     ) v(signature,reviewed,applied,definer,member,volatility) loop
     select md5(replace(p.prosrc,E'\r\n',E'\n')) into body from pg_proc p where p.oid=to_regprocedure(fn.signature);
@@ -123,7 +123,7 @@ begin
       raise exception 'shop visit cases precondition: a table or the view is not as reviewed (%)',tables using errcode='55000'; end if;
     if exists(select 1 from private.posting_route_permissions) or exists(select 1 from private.posting_route_settings s where s.mode<>'off') then
       raise exception 'shop visit cases precondition: an approval exists or a route is open' using errcode='55000'; end if;
-  elsif not done or tables is distinct from '96a809f3bd43ea9140dacfa2a495f90d' then
+  elsif not done or tables is distinct from 'ca4028a9ad0a833637b4cc86a7e9da32' then
     raise exception 'shop visit cases precondition: only part of this update is present, or it was changed (%)',coalesce(tables,'missing') using errcode='55000';
   end if;
 end$$;
@@ -145,12 +145,13 @@ create table if not exists private.posting_route_cases (
   invited_by uuid not null references auth.users(id) on delete restrict,
   visitor_id uuid references auth.users(id) on delete restrict,
   visit_at timestamptz check (visit_at is null or (isfinite(visit_at) and visit_at=date_trunc('hour',visit_at))),
-  post_id uuid references private.posts(id) on delete set null,
   details jsonb check (details is null or jsonb_typeof(details)='object'),
   details_frozen_at timestamptz,
   consent_version text check (consent_version ~ '^[a-z0-9][a-z0-9-]{0,39}$'),
   consent_at timestamptz,
   identity_hmac text check (identity_hmac ~ '^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$'),
+  -- The word the visitor shows in every photo.
+  visit_word text check (visit_word ~ '^[A-Z]{3,12} [0-9]{4}$'),
   confirmed_name text check (confirmed_name=btrim(confirmed_name) and char_length(confirmed_name) between 2 and 200 and confirmed_name !~ '[[:cntrl:]]'),
   report jsonb check (report is null or jsonb_typeof(report)='object'),
   reported_at timestamptz,
@@ -169,7 +170,7 @@ create table if not exists private.posting_route_cases (
   constraint posting_route_cases_reported_check check ((report is null)=(reported_at is null) or cleared_at is not null),
   constraint posting_route_cases_frozen_check check (details_frozen_at is null or details is not null or cleared_at is not null),
   constraint posting_route_cases_clear_check check (cleared_at is null or (ended_at is not null and details is null and identity_hmac is null
-    and confirmed_name is null and report is null)),
+    and confirmed_name is null and visit_word is null and report is null)),
   constraint posting_route_cases_term_check check (isfinite(expires_at) and expires_at>invited_at)
 );
 create unique index if not exists posting_route_cases_owner_open_idx on private.posting_route_cases(owner_id) where ended_at is null;
@@ -177,7 +178,6 @@ create index if not exists posting_route_cases_owner_idx on private.posting_rout
 create index if not exists posting_route_cases_invited_by_idx on private.posting_route_cases(invited_by);
 create index if not exists posting_route_cases_visitor_idx on private.posting_route_cases(visitor_id,visit_at);
 create index if not exists posting_route_cases_renewal_idx on private.posting_route_cases(renewal_of);
-create index if not exists posting_route_cases_post_idx on private.posting_route_cases(post_id);
 create index if not exists posting_route_cases_permission_idx on private.posting_route_cases(permission_id);
 
 -- Everyone who ever acted on a case, in one group for good.
@@ -307,7 +307,7 @@ CREATE OR REPLACE FUNCTION internal.clear_posting_route_case(p_case uuid)
  SET search_path TO 'pg_catalog'
 AS $function$
 begin
-  update private.posting_route_cases c set details=null,identity_hmac=null,confirmed_name=null,report=null,cleared_at=clock_timestamp()
+  update private.posting_route_cases c set details=null,identity_hmac=null,confirmed_name=null,visit_word=null,report=null,cleared_at=clock_timestamp()
     where c.id=p_case and c.ended_at is not null and c.cleared_at is null;
   if not found then return false; end if;
   delete from private.posting_route_case_calls k where k.case_id=p_case;
