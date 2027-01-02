@@ -73,7 +73,7 @@ begin
       ('internal.stop_posting_route(uuid,text)','bbbcff0a993f33b66b95ea95b5fd8809','bbbcff0a993f33b66b95ea95b5fd8809',false,'','vv'),
       ('internal.posting_route_reason(text)','1256fa235c06ba8a47fbe2a1979e3a60','1256fa235c06ba8a47fbe2a1979e3a60',false,'','vv'),
       ('internal.assert_posting_route_staff(uuid,uuid,text)','13f4c6f1584db8630bf9342f38746aaf','13f4c6f1584db8630bf9342f38746aaf',false,'','vv'),
-      ('internal.posting_route_took_part(uuid,uuid,text)','75cb8c4685fb0e4aa22560fc34ef91dc','75cb8c4685fb0e4aa22560fc34ef91dc',false,'','vv'),
+      ('internal.posting_route_took_part(uuid,uuid,text)','621a6bb5be2dfd67f44b6de43c89cb98','621a6bb5be2dfd67f44b6de43c89cb98',false,'','vv'),
       ('internal.posting_route_held(uuid)','49fa90eb08a9db58b6d97ad2d068a1b1','49fa90eb08a9db58b6d97ad2d068a1b1',false,'','ss'),
       ('internal.slot_package_now(uuid)','a561555c6a51e7b33dfe29dbc55f32de','a561555c6a51e7b33dfe29dbc55f32de',false,'','ss'),
       ('internal.slot_approval_ends(uuid)','6a96ae9eb99a135f851d521000975bc0','6a96ae9eb99a135f851d521000975bc0',false,'','vv'),
@@ -84,11 +84,11 @@ begin
       ('internal.view_posting_route_photo(uuid,uuid)',null::text,'cbe96f2324b84d1cf32c878a7e48a2ee',false,'','vv'),
       ('internal.record_posting_route_call(uuid,integer,text,boolean,text)',null::text,'a9594cc123b178427b5a9e03e1708c2e',false,'','vv'),
       ('internal.choose_posting_route_spot_check(uuid)',null::text,'f1a4b7d36963cc20053779683966a19c',false,'','vv'),
-      ('internal.approve_posting_route_visit(uuid,integer)',null::text,'317703eee760e7649ca06f38313668f9',false,'','vv'),
+      ('internal.approve_posting_route_visit(uuid,integer)',null::text,'3940e4f2641a928c17969bfb904fb2e2',false,'','vv'),
       ('internal.invite_posting_route_renewal(uuid)',null::text,'10048654dc220b89c5b6657c7f26f460',false,'','vv'),
       ('internal.open_posting_route_phone_change(uuid,text)',null::text,'8816faf46ab3e86a539e5f6e92e8865d',false,'','vv'),
       ('internal.posting_route_phone_change_open(uuid)',null::text,'a1c1372eba80d7fc798134c1c611bb1a',false,'','vv'),
-      ('internal.record_posting_route_spot_check(uuid,boolean,text)',null::text,'07ebe67cf3324aee57cc089481e8958f',false,'','vv'),
+      ('internal.record_posting_route_spot_check(uuid,boolean,text)',null::text,'a01616144519ee554a76411d91a79e05',false,'','vv'),
       ('internal.end_posting_route_approval(uuid,text)',null::text,'ce0ea353a413763a7edf3098b444c4a2',false,'','vv')
     ) v(signature,reviewed,applied,definer,member,volatility) loop
     select md5(replace(p.prosrc,E'\r\n',E'\n')) into body from pg_proc p where p.oid=to_regprocedure(fn.signature);

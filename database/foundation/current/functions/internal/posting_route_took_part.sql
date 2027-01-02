@@ -15,7 +15,10 @@ begin
   return (latest.id is not null and (internal.posting_route_related(latest.gathered_by,p_staff)
       or (p_side='gathering' and internal.posting_route_related(latest.approved_by,p_staff))
       or exists(select 1 from private.posting_route_cases c join private.posting_route_case_people p on p.case_id=c.id
-        where c.permission_id=latest.id and (p.side='gathering' or p_side='gathering') and internal.posting_route_related(p.staff_id,p_staff))))
+        -- who was chosen and replaced before the visit began did nothing
+        where c.permission_id=latest.id and (p.side<>'gathering' or p.staff_id=c.visitor_id or exists(select 1 from private.posting_route_case_events e
+          where e.case_id=c.id and e.event='code_used' and e.actor_id=p.staff_id))
+          and (p.side='gathering' or p_side='gathering') and internal.posting_route_related(p.staff_id,p_staff))))
     -- A visit that took place since then and was refused or cancelled: that
     -- visitor does not try again, and does not approve the next one.
     or exists(select 1 from private.posting_route_cases c where c.owner_id=p_owner and c.ended_at is not null and c.state<>'approved'

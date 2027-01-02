@@ -17,7 +17,9 @@ begin
   actor:=internal.staff_actor('posting_route:review');
   perform internal.assert_posting_route_staff(actor,subject,'posting_route:review');
   if exists(select 1 from private.posting_route_case_people p join private.posting_route_cases c on c.id=p.case_id
-      where c.permission_id=r.id and internal.posting_route_related(p.staff_id,actor))
+      where c.permission_id=r.id and (p.side<>'gathering' or p.staff_id=c.visitor_id or exists(select 1 from private.posting_route_case_events e
+        where e.case_id=c.id and e.event='code_used' and e.actor_id=p.staff_id))
+        and internal.posting_route_related(p.staff_id,actor))
     or internal.posting_route_related(r.gathered_by,actor) or internal.posting_route_related(r.approved_by,actor) then
     raise exception 'another staff member must do this' using errcode='42501',detail='posting_route_staff_not_allowed'; end if;
   -- Also after the approval ended, or the next one could never be given.

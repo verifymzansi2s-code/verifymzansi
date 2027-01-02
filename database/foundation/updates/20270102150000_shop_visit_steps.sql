@@ -75,7 +75,7 @@ begin
       ('internal.posting_route_text(text,integer,integer)',null::text,'26f65aff8c50dc6fb226d4339690b85a',false,'','vv'),
       ('internal.lock_posting_route_case(uuid,integer)',null::text,'20cf6e66d50860b663667b066982f5ee',false,'','vv'),
       ('internal.assert_posting_route_visit_open(boolean)',null::text,'69c38746871038ce775f4ac417bfb8a1',false,'','vv'),
-      ('internal.posting_route_took_part(uuid,uuid,text)',null::text,'75cb8c4685fb0e4aa22560fc34ef91dc',false,'','vv'),
+      ('internal.posting_route_took_part(uuid,uuid,text)',null::text,'621a6bb5be2dfd67f44b6de43c89cb98',false,'','vv'),
       ('internal.posting_route_address_key(text)',null::text,'eb4f699b2ad561dbf29a63d95ac5b45f',false,'','vv'),
       ('internal.posting_route_own_identity(uuid,text)',null::text,'d6e738f10e7820560174861a3adde407',false,'','vv'),
       ('internal.join_posting_route_case(uuid,uuid,uuid,text)',null::text,'bf45435eb6fdb195cc11313b2fd7ef16',false,'','vv'),
@@ -214,7 +214,10 @@ begin
   return (latest.id is not null and (internal.posting_route_related(latest.gathered_by,p_staff)
       or (p_side='gathering' and internal.posting_route_related(latest.approved_by,p_staff))
       or exists(select 1 from private.posting_route_cases c join private.posting_route_case_people p on p.case_id=c.id
-        where c.permission_id=latest.id and (p.side='gathering' or p_side='gathering') and internal.posting_route_related(p.staff_id,p_staff))))
+        -- who was chosen and replaced before the visit began did nothing
+        where c.permission_id=latest.id and (p.side<>'gathering' or p.staff_id=c.visitor_id or exists(select 1 from private.posting_route_case_events e
+          where e.case_id=c.id and e.event='code_used' and e.actor_id=p.staff_id))
+          and (p.side='gathering' or p_side='gathering') and internal.posting_route_related(p.staff_id,p_staff))))
     -- A visit that took place since then and was refused or cancelled: that
     -- visitor does not try again, and does not approve the next one.
     or exists(select 1 from private.posting_route_cases c where c.owner_id=p_owner and c.ended_at is not null and c.state<>'approved'

@@ -47,6 +47,13 @@ begin
   if exists(select 1 from private.posting_route_permissions r join private.posting_route_permission_events e on e.permission_id=r.id and e.event='spot_chosen'
       where r.owner_id=x.owner_id and not exists(select 1 from private.posting_route_permission_events d where d.permission_id=r.id and d.event in('spot_passed','spot_failed'))) then
     raise exception 'the second look at the earlier approval comes first' using errcode='PT409',detail='posting_route_second_look'; end if;
+  -- A look that went wrong after the approval had ended stopped nothing: somebody
+  -- else than who gave that approval decides now.
+  if exists(select 1 from (select r.id,r.approved_by from private.posting_route_permissions r where r.owner_id=x.owner_id and r.route='shop_visit'
+        order by r.granted_at desc,r.id desc limit 1) latest
+      join private.posting_route_permission_events e on e.permission_id=latest.id and e.event='spot_failed'
+      where not exists(select 1 from private.posting_route_stops s where s.permission_id=latest.id) and internal.posting_route_related(latest.approved_by,actor)) then
+    raise exception 'another staff member must do this' using errcode='42501',detail='posting_route_staff_not_allowed'; end if;
   if exists(select 1 from private.posting_route_permissions r where r.owner_id=x.owner_id and ((r.ended_at is null and r.id is distinct from before.id)
       or exists(select 1 from private.posting_route_stops s where s.permission_id=r.id and s.restored_at is null)))
     or not exists(select 1 from private.verification_localities l where l.owner_id=x.owner_id and l.city_id=x.details->>'city_id')

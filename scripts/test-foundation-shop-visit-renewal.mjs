@@ -92,12 +92,13 @@ await runTwoAdminUpdateCheck(
     /** A renewal by another visitor, up to both calls. */
     const renewed = (
       v,
-      { print = fingerprintOf(v.id), who = visitor2, details = {}, look = true } = {}
+      { print = fingerprintOf(v.id), who = visitor2, details = {}, look = true, fresh = false } = {}
     ) => {
       // Only some approvals are chosen for a second look.
       if (look && /spot_chosen/.test(history(old(v).id)))
         call(who === visitor ? third(v) : visitor2, lookSql(old(v).id));
-      const r = { o: v.o, id: call(admin, renewSql(old(v).id)).case_id };
+      const again = fresh ? `invite_posting_route_visit('${v.o.id}')` : renewSql(old(v).id);
+      const r = { o: v.o, id: call(admin, again).case_id };
       w.save(r);
       q(
         `update private.posting_route_cases set details=details||jsonb_build_object('address','${old(v).address_text}')||'${JSON.stringify(details)}' where id='${r.id}';`
@@ -259,10 +260,29 @@ await runTwoAdminUpdateCheck(
         `insert into private.posting_route_permission_events(permission_id,event) select '${first}','spot_chosen' where not exists(select 1 from private.posting_route_permission_events where permission_id='${first}' and event='spot_chosen');`
       );
       call(admin, `end_posting_route_approval('${first}','The shop moved away')`);
-      call(admin, `invite_posting_route_visit('${v.o.id}')`);
+      const r = renewed(v, { fresh: true, look: false });
+      no(admin, approveSql(r), /posting_route_second_look/);
       // Recorded after the end too, or the shop could never be approved again.
-      assert.equal(call(visitor2, lookSql(first, false)).as_reported, false);
+      assert.equal(call(third(v), lookSql(first, false)).as_reported, false);
       assert.match(history(first), /ended,spot_failed$/);
+      // It went wrong: not by the administrator who gave that approval.
+      no(admin, approveSql(r), STAFF);
+      const other = w.reviewer("approval-other-admin", "admin");
+      call(other, `record_posting_route_staff_answer('${v.o.id}',true)`);
+      assert.ok(approve(r, other));
+    });
+    await check("who was chosen and replaced before the visit took no part in it", () => {
+      const v = called("approval-replaced");
+      q(
+        `insert into private.posting_route_case_people(case_id,staff_id,side) values('${v.id}','${visitor2.id}','gathering');`
+      );
+      const first = approve(v);
+      q(
+        `insert into private.posting_route_permission_events(permission_id,event) select '${first}','spot_chosen' where not exists(select 1 from private.posting_route_permission_events where permission_id='${first}' and event='spot_chosen');`
+      );
+      no(visitor, lookSql(first), STAFF);
+      // The look and the next visit, by the same third person.
+      assert.ok(approve(renewed(v)));
     });
     await check("an approval that ends, and a renewal that came too late", () => {
       const v = called("approval-ends");
