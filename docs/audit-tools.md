@@ -134,12 +134,37 @@ browser suite (`test:browser:isolated`, its synthetic KYC scenarios and the
 quarantined and are not inferred covered. The active checkout's `.next`
 directory is not built by this audit runner.
 
-Lighthouse and k6 remain advisory and cannot replace security or functional
-gates. CodeQL is opt-in through `ENABLE_CODEQL`; a skipped workflow is no
-analysis. Read-only deployment observations need credentials and say nothing
-about a genuine signed Ozow delivery. No audit performs a payment, production
-migration, customer document submission, deployment or remote configuration
-change.
+`pnpm quality:lighthouse` reads each report before it looks at how the process
+ended: a complete report counts even when the process timed out (kept as a
+note), a page that failed is tried once more, and one bad page does not stop the
+others. The command fails only when a page could not be measured.
+`tmp/lighthouse/summary.json` records every attempt with its tool and browser
+versions, throttling, processor benchmark, warnings, commit and build. For a
+before and after comparison use `--runs=5` and compare the medians with their
+lowest and highest values.
+
+The browser flag `SpareRendererForSitePerProcess` (off, in
+`lighthouse.config.json`) matters: the website's `Cross-Origin-Opener-Policy`
+header moves a page to a browser process Chrome prepared earlier, and on a slow
+computer the recording then misses the page's start (`NO_NAVSTART`).
+
+`pnpm quality:speed` (`scripts/speed-profile.mjs`; the advisory workflow
+`speed-profile.yml`) measures the website as a visitor gets it: a production
+build with browser test mode off, on the local foundation test copy, so the
+pre-launch pop-up, the card entrance and the server's caches are included. It
+stops when test mode is on by mistake. Build it first with
+`VERIFYMZANSI_SPEED_PROFILE=1 node --import tsx scripts/foundation-e2e.mjs build`.
+It sets no speed limits; blocking limits stay in
+`scripts/check-bundle-budget.ts`. It does not measure INP (Lighthouse does not
+tap anything), signed-in posting pages, Market item pages (the copy holds no
+Market item), Cloudflare's network or Worker processor time.
+
+Lighthouse, the speed profile and k6 remain advisory and cannot replace security
+or functional gates. CodeQL is opt-in through `ENABLE_CODEQL`; a skipped
+workflow is no analysis. Read-only deployment observations need credentials and
+say nothing about a genuine signed Ozow delivery. No audit performs a payment,
+production migration, customer document submission, deployment or remote
+configuration change.
 
 `pnpm backend:verify:live` compares the approved foundation connection with both
 production Wrangler variable sets and every traffic-serving

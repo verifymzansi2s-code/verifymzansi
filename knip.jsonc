@@ -3,6 +3,8 @@
   // Scripts are not blanket entry points: knip finds the ones package.json,
   // the workflows and other scripts run. A script reached any other way is
   // listed below with the reason, so an unused script is reported.
+  // A system command on Linux and macOS (scripts/run-lighthouse.mjs).
+  "ignoreBinaries": ["pkill"],
   "entry": [
     "open-next.config.ts",
     "src/app/**/{page,layout,template,error,loading,default}.{ts,tsx}",

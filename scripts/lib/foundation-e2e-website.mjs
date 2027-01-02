@@ -118,7 +118,26 @@ export const LAUNCH_CONFIG_SETTINGS = {
   OZOW_API_REFUNDS_ENABLED: "true",
 };
 
-export function foundationWebsiteEnv(status, { root = process.cwd(), launchConfig = false } = {}) {
+/**
+ * The speed profile (scripts/speed-profile.mjs): browser test mode off, so
+ * pages do what they do for a visitor (the pre-launch pop-up, the card
+ * entrance, the server's caches). Still the local copy: its database, the
+ * synthetic keys and the network fence stay. Never use it for browser tests.
+ */
+const SPEED_PROFILE_SETTINGS = {
+  PLAYWRIGHT_TEST_MODE: "",
+  NEXT_PUBLIC_PLAYWRIGHT_TEST_MODE: "",
+  ENABLE_MOCK_OZOW: "",
+  // The build tool sends no usage reports.
+  NEXT_TELEMETRY_DISABLED: "1",
+};
+
+export function foundationWebsiteEnv(
+  status,
+  { root = process.cwd(), launchConfig = false, speedProfile = false } = {}
+) {
+  if (launchConfig && speedProfile)
+    throw new Error("The speed profile measures today's website, not the launch configuration");
   // The caller's environment plus the fixed test values; database, persona
   // and provider settings are dropped.
   const inherited = { ...process.env, ...BROWSER_TEST_SETTINGS };
@@ -182,6 +201,7 @@ export function foundationWebsiteEnv(status, { root = process.cwd(), launchConfi
     // Staff payment alerts go to the local mail catcher (a .test address).
     PAYMENT_ALERT_EMAILS: LOCAL_PAYMENT_ALERT_EMAIL,
     ...(launchConfig ? LAUNCH_CONFIG_SETTINGS : {}),
+    ...(speedProfile ? SPEED_PROFILE_SETTINGS : {}),
   };
   // A name in another letter case beside its all-capitals form (a parent's
   // "Kyc_Provider" next to KYC_PROVIDER) is dropped, so the copy's value wins.

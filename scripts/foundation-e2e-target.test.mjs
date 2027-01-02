@@ -46,6 +46,7 @@ import {
   breachCheckReply,
   classifyOutbound,
   installOutboundGuard,
+  localPhotoReply,
 } from "./lib/foundation-e2e-outbound-guard.mjs";
 import { getPwnedPasswordCount } from "../src/lib/security/pwned-passwords.ts";
 import { TEST_COPY_CHECKOUT, testCopyCheckout } from "../src/lib/payments/checkout-origins.ts";
@@ -249,6 +250,20 @@ test("the launch configuration is opt-in, explicit and changes the build fingerp
     assert.throws(() => assertBuildIsCopy(ordinary, project), /other settings/);
     writeBuildStamp(ordinary, project);
     assert.throws(() => assertBuildIsCopy(launch, project), /other settings/);
+    // The speed profile: browser test mode off, still the local copy, and
+    // never mistaken for the build the browser tests use.
+    const speed = foundationWebsiteEnv(status, { root, speedProfile: true });
+    for (const key of ["PLAYWRIGHT_TEST_MODE", "NEXT_PUBLIC_PLAYWRIGHT_TEST_MODE"]) {
+      assert.equal(ordinary[key], "1", key);
+      assert.equal(speed[key], "", key);
+    }
+    assert.equal(speed.FOUNDATION_SUPABASE_URL, API);
+    assert.equal(speed.ENVIRONMENT, "test");
+    assert.throws(() => assertBuildIsCopy(speed, project), /other settings/);
+    assert.throws(
+      () => foundationWebsiteEnv(status, { root, speedProfile: true, launchConfig: true }),
+      /speed profile/
+    );
   } finally {
     for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key];
     Object.assign(process.env, saved);
@@ -874,13 +889,44 @@ test("the outbound fence forwards only loopback requests and records the others 
   }
 });
 
+test("the speed profile's photos come from the copy's own folder, and nothing else does", async () => {
+  const root = mkdtempSync(path.join(tmpdir(), "vm-photos-"));
+  const storage = "https://verifymzansi-public.playwright-r2-account.r2.cloudflarestorage.com";
+  try {
+    const folder = path.join(root, "public", "e2e-media", "media");
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(path.join(folder, "one"), "RIFF0000WEBPphoto");
+    writeFileSync(path.join(root, "public", "e2e-media", "secret"), "no");
+    const read = (href, options = {}) => localPhotoReply(href, { root, method: "GET", ...options });
+    const whole = read(`${storage}/media/one?x-id=GetObject`);
+    assert.equal(whole.status, 200);
+    assert.equal(whole.headers.get("content-type"), "image/webp");
+    assert.equal(await whole.text(), "RIFF0000WEBPphoto");
+    const part = read(`${storage}/media/one`, { range: "bytes=4-7" });
+    assert.equal(part.status, 206);
+    assert.equal(part.headers.get("content-range"), "bytes 4-7/17");
+    assert.equal(await part.text(), "0000");
+    for (const key of ["media/missing", "secret", "media/%2e%2e%2fsecret", "media/../secret"])
+      assert.equal(read(`${storage}/${key}`).status, 404, key);
+    assert.equal(read(`${storage}/media/one`, { method: "PUT" }), null);
+    for (const other of ["https://media.verifymzansi.com", `${storage}.example.com`, "http://x"])
+      assert.equal(read(`${other}/media/one`), null, other);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("only the copy's website server process gets the outbound fence", () => {
   const source = readFileSync(path.join("scripts", "foundation-e2e.mjs"), "utf8");
   const preload = readFileSync(
     path.join("scripts", "lib", "foundation-e2e-outbound-preload.mjs"),
     "utf8"
   );
-  assert.match(preload, /installOutboundGuard\(\);/);
+  // Local photos only in the speed profile, where browser test mode is off.
+  assert.match(
+    preload,
+    /installOutboundGuard\(\{ localPhotos: process\.env\.VERIFYMZANSI_SPEED_PROFILE === "1" \}\);/
+  );
   // The fence is added to the `next start` spawn only (not to builds).
   assert.equal(source.match(/--import=\$\{fence\}/g)?.length, 1);
   assert.match(source, /foundation-e2e-outbound-preload\.mjs/);
