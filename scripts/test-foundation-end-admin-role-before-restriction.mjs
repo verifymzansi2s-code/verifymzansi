@@ -257,9 +257,17 @@ await runTwoAdminUpdateCheck(SETUP, async (run) => {
       // 20261206090200_staff_governance_accounts_alerts_retention.sql (190)
       // replaces approve_decision: it keeps the rule and also refuses an
       // identity ban while the person is an admin.
-      const LATER = { "internal.approve_decision(uuid)": "eeedd892b235596c972fcaa0b4d1e427" };
+      // 20270102120000_shop_visit_cases.sql replaces both decision commands: they
+      // also refuse a shop visit.
+      const LATER = {
+        "internal.approve_decision(uuid)": [
+          "eeedd892b235596c972fcaa0b4d1e427",
+          "b9560ff63ca89245d52566b9761e586a",
+        ],
+        "internal.propose_decision(uuid,integer,text,jsonb)": ["a32160006d04318f81577dd631226410"],
+      };
       for (const [signature, md5s] of Object.entries(BODIES))
-        assert.ok([md5s[1], LATER[signature]].includes(bodyMd5(signature)), signature);
+        assert.ok([md5s[1], ...(LATER[signature] ?? [])].includes(bodyMd5(signature)), signature);
     });
   }
 });

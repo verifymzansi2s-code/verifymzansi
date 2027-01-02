@@ -24,7 +24,7 @@ begin
   if held.id is not null and held.contact_changed_at+interval '15 days'>clock_timestamp() then
     raise exception 'contact change not eligible' using errcode='PT409', detail='phone_change_cooldown',
       hint=to_char((held.contact_changed_at+interval '15 days') at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"'); end if;
-  if held.id is not null and internal.current_verified_identity(p_owner) is null then
+  if held.id is not null and internal.current_verified_identity(p_owner) is null and internal.posting_route_phone_change_open(p_owner) is null then
     raise exception 'contact change not eligible' using errcode='PT409', detail='phone_change_identity_required'; end if;
   -- A released number stays blocked for the banned person's own accounts.
   if internal.phone_number_banned_for(p_owner, p_phone) then

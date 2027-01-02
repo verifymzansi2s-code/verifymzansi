@@ -109,6 +109,9 @@ begin
       i.confirmed_name,i.recorded_at person_confirmed_at,r.granted_at,r.expires_at,r.paused_at,r.stopped_at,r.ended_at,r.details_cleared_at
       from private.posting_route_permissions r left join private.posting_route_identities i on i.permission_id=r.id and i.corrected_at is null
       where r.owner_id=$1 order by r.granted_at,r.id$q$),
+    ('shop_visits',$q$select c.state,c.visit_at,c.details,c.consent_version,c.consent_at,c.confirmed_name,c.invited_at,c.ended_at,
+      (select count(*) from private.posting_route_case_photos p where p.case_id=c.id) photos
+      from private.posting_route_cases c where c.owner_id=$1 order by c.invited_at,c.id$q$),
     ('phone_verification',$q$select phone,verified_at,contact_changed_at,revoked_at from private.verification_phone_proofs where owner_id=$1 order by verified_at,id$q$),
     ('locality_verification',$q$select province_id,city_id,assurance,confirmed_at from private.verification_localities where owner_id=$1$q$),
     ('locality_changes',$q$select from_province_id,from_city_id,to_province_id,to_city_id,changed_at

@@ -16,6 +16,8 @@ begin
   select * into d from private.decisions x where x.id = p_decision_id for update;
   if not found or d.status <> 'proposed' then raise exception 'decision not open' using errcode = '22023'; end if;
   actor:=internal.staff_actor('decision:approve');
+  if c.kind='posting_route' then
+    raise exception 'a shop visit has its own steps' using errcode='PT409',detail='posting_route_case'; end if;
   if actor in (d.proposed_by, c.subject_id) then
     raise exception 'a second, independent approver is required' using errcode = '42501';
   end if;

@@ -29,7 +29,9 @@ begin
     select * into state from private.frontend_post_hold_state where post_id=target for update;
     if post.status='paused' and post.status_reason='staff_hidden' and post.revision<2147483647 then
       if not state.content_changed and post.revision=state.hidden_revision and state.prior_status='live'
-        and internal.posting_permission_key(subject,target) is not null and exists(select 1 from private.frontend_restorable_posts x where x.id=target) then
+        and internal.posting_permission_key(subject,target) is not null
+        and (select s.basis from private.frontend_post_approval_snapshots s where s.post_id=target) is not distinct from internal.posting_basis(subject)
+        and exists(select 1 from private.frontend_restorable_posts x where x.id=target) then
         update private.posts set status='live',status_reason=state.prior_reason,revision=revision+1 where id=target;
         perform internal.write_post_projection(target);did_restore:=true;
       else

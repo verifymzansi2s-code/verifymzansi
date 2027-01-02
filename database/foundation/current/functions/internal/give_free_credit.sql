@@ -34,6 +34,8 @@ begin
   -- an account ever reviewed as the same person (house slots cover the
   -- admin's own posts).
   perform internal.assert_staff_payment_actor(actor, v_member);
+  -- A posting route approval of this account is decided under the same lock.
+  perform internal.lock_evidence_subject(v_member);
   if internal.current_verified_identity(v_member) is null then
     raise exception 'free credits: the member''s ID review must be accepted first' using errcode='PT409',
       detail='free_credit_identity_required';

@@ -16,10 +16,16 @@ begin
       where b.restriction_id=new.id and b.lifted_at is null;
     return null;
   end if;
-  if not exists(select 1 from private.posting_route_permissions r where r.owner_id=new.account_id) then return null; end if;
+  -- A shop visit in progress ends. An ID that both sides typed the same counts
+  -- as confirmed; one that only one side typed blocks nobody.
+  perform internal.end_posting_route_case(c.id,'refused','not_allowed',null)
+    from private.posting_route_cases c where c.owner_id=new.account_id and c.ended_at is null;
+  if not exists(select 1 from private.posting_route_permissions r where r.owner_id=new.account_id)
+    and not exists(select 1 from private.posting_route_cases c where c.owner_id=new.account_id and c.identity_hmac is not null) then return null; end if;
   -- Every fingerprint first, in one order, with those the ban of an accepted ID
   -- locks after this; then the numbers, so that nobody proves one meanwhile.
   for v in select distinct x.value from (select i.identity_hmac as value from private.posting_route_identities i where i.owner_id=new.account_id
+      union all select c.identity_hmac from private.posting_route_cases c where c.owner_id=new.account_id and c.identity_hmac is not null
       union all select f.identity_hmac from private.accepted_identity_facts f where f.owner_id=new.account_id) x order by 1 loop
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v.value,2701));
   end loop;
@@ -32,6 +38,7 @@ begin
   -- The address and the email domain are flags for staff and block nobody.
   for v in
     select 'identity' as kind,i.identity_hmac as value from private.posting_route_identities i where i.owner_id=new.account_id and i.corrected_at is null
+    union select 'identity',c.identity_hmac from private.posting_route_cases c where c.owner_id=new.account_id and c.identity_hmac is not null
     union select 'phone',p.phone from (
         select r.phone from private.posting_route_permissions r where r.owner_id=new.account_id and r.phone is not null
         union select h.phone from private.verification_phone_proofs h where h.owner_id=new.account_id) p

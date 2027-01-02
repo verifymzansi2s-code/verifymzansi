@@ -522,6 +522,17 @@ UNION ALL
     'posting_route:block_released'::text AS action,
     internal.audit_reason(b.release_reason) AS reason
    FROM private.posting_route_blocks b
-  WHERE b.released_at IS NOT NULL;
+  WHERE b.released_at IS NOT NULL
+UNION ALL
+ SELECT 'route_visit:'::text || e.id::text AS id,
+    e.created_at AS occurred_at,
+    e.actor_id,
+    c.owner_id AS target_id,
+    'account'::text AS target_type,
+    'posting_route:visit_'::text || e.event AS action,
+    NULL::text AS reason
+   FROM private.posting_route_case_events e
+     JOIN private.posting_route_cases c ON c.id = e.case_id
+  WHERE e.actor_id IS NOT NULL AND e.actor_id <> c.owner_id;
 alter view private.frontend_staff_nonpayment_audit_events owner to postgres;
 revoke all on private.frontend_staff_nonpayment_audit_events from public;

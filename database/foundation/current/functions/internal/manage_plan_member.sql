@@ -13,6 +13,8 @@ begin
   if p_action not in ('add','remove','accept','decline','leave')
       or (p_action in ('add','remove') and length(btrim(coalesce(p_email,''))) not between 3 and 254) then
     raise exception 'invalid member command' using errcode='22023'; end if;
+  -- A posting route approval of this account is decided under the same lock.
+  if p_action='accept' then perform internal.lock_evidence_subject(actor); end if;
   if p_action in ('accept','decline','leave') then
     -- B4: the invited account answers, or a member leaves; p_entitlement_id
     -- names the package (api.get_my_package_options).

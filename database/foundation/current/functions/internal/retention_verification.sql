@@ -261,6 +261,8 @@ begin
   for candidate in
     select x.user_id from private.account_closures x
     where x.closed_at<statement_timestamp()-interval '5 years'
+      -- Shop visits go first, in their own time: internal.retention_posting_routes.
+      and not exists(select 1 from private.posting_route_cases v where v.owner_id=x.user_id)
       and not exists(select 1 from private.legal_holds h where h.subject_id=x.user_id and h.released_at is null)
       and not exists(select 1 from private.evidence_artifacts a where a.owner_id=x.user_id and a.state<>'deleted')
       and not exists(select 1 from private.identity_checks k where k.owner_id=x.user_id
@@ -277,6 +279,7 @@ begin
     -- Candidate discovery may precede other subjects' work in this batch.
     -- Recheck preservation rules under the same lock used by hold writers.
     if exists(select 1 from private.legal_holds h where h.subject_id=candidate.user_id and h.released_at is null)
+      or exists(select 1 from private.posting_route_cases v where v.owner_id=candidate.user_id)
       or exists(select 1 from private.evidence_cases c join private.evidence_fraud_holds h on h.case_id=c.id
         where c.subject_id=candidate.user_id and h.closed_at is null)
       or exists(select 1 from private.evidence_artifacts a where a.owner_id=candidate.user_id and a.state<>'deleted')

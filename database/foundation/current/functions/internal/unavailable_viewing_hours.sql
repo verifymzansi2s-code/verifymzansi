@@ -20,6 +20,8 @@ AS $function$
         and pg_input_is_valid(b.available_slots[1],'timestamptz') then b.available_slots[1]::timestamptz end),b.assigned_to),
       (b.proposed_for,b.proposed_by)) t(at_time,staff)
     where b.kind='seen' and b.status in('pending','info_requested') and b.id is distinct from skip_case
+    union all select c.id,c.owner_id,c.visit_at,c.visitor_id,'visit' from private.posting_route_cases c
+      where c.ended_at is null and c.visit_at is not null and c.id is distinct from skip_case
   ), hours as (
     select h from generate_series(date_trunc('hour',statement_timestamp())+interval '1 hour',
       statement_timestamp()+interval '30 days',interval '1 hour') h
