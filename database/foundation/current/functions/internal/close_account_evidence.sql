@@ -21,6 +21,9 @@ begin
   values (p_user_id, statement_timestamp(), statement_timestamp() + interval '90 days')
   on conflict (user_id) do nothing;
   select * into closure from private.account_closures x where x.user_id = p_user_id;
+  -- 20270102090000: an open posting route approval ends; its records then
+  -- follow their own periods (internal.retention_posting_routes).
+  perform internal.end_posting_route(p_user_id, 'The account was closed.');
   update private.evidence_artifacts a
     set retain_until = least(coalesce(a.retain_until,'infinity'::timestamptz), closure.evidence_delete_after)
   where a.owner_id = p_user_id and a.state in ('uploaded', 'clean', 'rejected')

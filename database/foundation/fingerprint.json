@@ -1,7 +1,7 @@
 {
   "description": "Fingerprint of the production (foundation) schema rebuilt from this repository: platform-prelude.sql, candidate.sql, baseline-supplement.sql and updates/*.sql in filename order. Produced by `pnpm db:foundation:replay -- --write` with database/foundation/fingerprint.sql. CI fails when the replay differs.",
   "productionCheck": {
-    "capturedOn": "2026-12-31",
+    "capturedOn": "2027-01-02",
     "method": "Read-only catalogue capture of production, same query formats. table_grants returns no row in production or in the replay (no table privileges for the API roles), so it is listed as matching without a fingerprint.",
     "matching": [
       "function_bodies",
@@ -19,79 +19,78 @@
     ],
     "notYetCompared": [],
     "howToCompare": "In the Supabase SQL editor (read-only), run `set search_path to \"$user\", public;` first, so pg_get_indexdef prints `extensions.gin_trgm_ops` as the replay does, then run database/foundation/fingerprint.sql unchanged and compare each row with categories below.",
-    "matchedThroughUpdate": "20261231170000_media_cleanup_retry_order.sql",
+    "matchedThroughUpdate": "20261231203000_posting_route_blocks.sql",
     "matchedFingerprints": {
       "column_grants": "5e5623672e80b927048d8553487d5442",
-      "columns": "7a6253de2bc712d4ffdff2ce41ae2339",
-      "constraints": "e40419473ab91f0a38fb72e4da0f715c",
+      "columns": "25b98928e7e7cec8f2c5c9accdd32b61",
+      "constraints": "4ba811785e86526786fb4e83ed78c7db",
       "event_triggers": "821f7d069c595c075754fad9309136ac",
-      "function_bodies": "e9153cc81e7e40bd0c0063b6e6938ef2",
+      "function_bodies": "141b2a7e7e043dcfef0d97560d0c0dea",
       "function_grants": "06ed1b4057b55c9d5a1b3bae3ee35300",
-      "function_metadata": "e7961cfd904d3d4c0828b4ab8ecfb6c9",
-      "indexes": "db27bc954decb07494d595f6efc63957",
+      "function_metadata": "45f063baef195bd2e9711a71ceb72adf",
+      "indexes": "73ca31eb6c34dc6ca0af43c8f2c0b379",
       "policies": "085a305fbc41d38d34eb40c3748c0793",
-      "row_level_security": "696beba533e72258bb034857319acb68",
-      "triggers": "87c71168281cb8f668cd1ac9f540bd37"
+      "row_level_security": "4c56ddcfd3d8bc43eab825d4aa5878ca",
+      "triggers": "801885e092d78ed842503ee1f00c88a1"
     },
     "pendingApplication": [
-      "20261231190000_posting_route_slots.sql",
-      "20261231203000_posting_route_blocks.sql"
+      "20270102090000_posting_route_stops.sql"
     ]
   },
   "knownDifferences": [
     "Reference data is not fingerprinted. candidate.sql seeds posting-terms version posting-v2, which production does not hold: production has posting-v1 and posting-v3 (current since 20261109173012_posting_terms_v3.sql), and posting-v4 once 20261112122001_publish_posting_terms_v4.sql is applied (current from 20261112173841_switch_posting_terms_v4.sql).",
     "schema_grants: production has 8 items (d397fed9c8bd9d4fc50ebdd777899d93) and the replay 7 (categories below). The extra production item is `internal supabase_auth_admin:USAGE`, which Supabase grants when the Auth \"Before user created\" hook is switched on; no repository file creates it (see replay/hosted-auth-hook-grants.sql)."
   ],
-  "updateCount": 195,
-  "lastUpdate": "20261231203000_posting_route_blocks.sql",
+  "updateCount": 196,
+  "lastUpdate": "20270102090000_posting_route_stops.sql",
   "categories": {
     "column_grants": {
       "items": 10,
       "fingerprint": "5e5623672e80b927048d8553487d5442"
     },
     "columns": {
-      "items": 1747,
-      "fingerprint": "25b98928e7e7cec8f2c5c9accdd32b61"
+      "items": 1768,
+      "fingerprint": "7edfc8b6a52db5ecf602f63ecba3d957"
     },
     "constraints": {
-      "items": 1507,
-      "fingerprint": "4ba811785e86526786fb4e83ed78c7db"
+      "items": 1526,
+      "fingerprint": "fda05b0e7699d816597325183fbbc3a5"
     },
     "event_triggers": {
       "items": 1,
       "fingerprint": "821f7d069c595c075754fad9309136ac"
     },
     "function_bodies": {
-      "items": 1401,
-      "fingerprint": "141b2a7e7e043dcfef0d97560d0c0dea"
+      "items": 1414,
+      "fingerprint": "2cecf57f973b902f0d65806f2c8939a9"
     },
     "function_grants": {
       "items": 986,
       "fingerprint": "06ed1b4057b55c9d5a1b3bae3ee35300"
     },
     "function_metadata": {
-      "items": 1401,
-      "fingerprint": "45f063baef195bd2e9711a71ceb72adf"
+      "items": 1414,
+      "fingerprint": "f775a95504c7c2bdfa1f74f6a61dfc23"
     },
     "indexes": {
-      "items": 711,
-      "fingerprint": "73ca31eb6c34dc6ca0af43c8f2c0b379"
+      "items": 722,
+      "fingerprint": "366877c55a54ad8dd490ec754fad8c21"
     },
     "policies": {
       "items": 4,
       "fingerprint": "085a305fbc41d38d34eb40c3748c0793"
     },
     "row_level_security": {
-      "items": 191,
-      "fingerprint": "4c56ddcfd3d8bc43eab825d4aa5878ca"
+      "items": 194,
+      "fingerprint": "8d34aeb96b2ba7cf9af89791313fd54e"
     },
     "schema_grants": {
       "items": 7,
       "fingerprint": "a68294e7a9bcf7c20492a72f7c724252"
     },
     "triggers": {
-      "items": 186,
-      "fingerprint": "801885e092d78ed842503ee1f00c88a1"
+      "items": 190,
+      "fingerprint": "6e889f25eb8936d56f0fa693b40789dd"
     }
   }
 }

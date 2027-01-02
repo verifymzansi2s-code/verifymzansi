@@ -4,13 +4,6 @@
   "knownErrors": [],
   "warnings": [
     {
-      "function": "internal.assess_identity_upload(uuid,text,text,text)",
-      "level": "warning",
-      "sqlstate": "00000",
-      "message": "routine is marked as STABLE, but expression is VOLATILE",
-      "count": 2
-    },
-    {
       "function": "internal.can_receive_owner_topic(text)",
       "level": "warning",
       "sqlstate": "00000",

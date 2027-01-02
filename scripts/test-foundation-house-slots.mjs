@@ -86,6 +86,8 @@ const EXPORT_LATER = [
   // 20261229030000_privacy_export_and_lookup_retention.sql (the rest of a
   // member's own data)
   "d4de40977f9756e0befdd066e42b448a",
+  // 20270102090000_posting_route_stops.sql (the posting_route_approvals dataset)
+  "d2788d0a0105a4454ed96bdd4f02a748",
 ];
 /** The grant after later reviewed updates. */
 const GRANT_LATER = [

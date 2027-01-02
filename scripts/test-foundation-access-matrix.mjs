@@ -376,6 +376,15 @@ const OWNER_TABLES = [
   ["posting_route_id_holds", "owner_id=$1 or cleared_by=$1"],
   ["posting_route_staff_answers", "staff_id=$1 or owner_id=$1"],
   [
+    "posting_route_stops",
+    "stopped_by=$1 or restore_proposed_by=$1 or restored_by=$1 or permission_id in (select id from private.posting_route_permissions where owner_id=$1)",
+  ],
+  ["posting_route_proposal_events", "owner_id=$1 or actor_id=$1"],
+  [
+    "posting_route_stop_holds",
+    "hold_id in (select id from private.frontend_content_holds where account_id=$1)",
+  ],
+  [
     "posting_route_permission_events",
     "actor_id=$1 or permission_id in (select id from private.posting_route_permissions where owner_id=$1)",
   ],

@@ -8,15 +8,23 @@ CREATE OR REPLACE FUNCTION internal.posting_route_permission_guard()
 AS $function$
 -- address_key is generated after this trigger.
 declare life constant text[]:=array['expires_at','paused_at','pause_reason','stopped_at','stop_reason','ended_at','end_reason','address_key'];
+  details constant text[]:=array['approved_name','phone','sign_in_email','address_text','address_key','registration_number','details_cleared_at'];
 begin
   if tg_op='UPDATE' then
+    -- The clean-up removes the details of an approval that ended long ago and
+    -- nothing else; a check of the table makes sure that they all go.
+    if old.details_cleared_at is null and new.details_cleared_at is not null and old.ended_at is not null
+      and current_setting('vm.retention',true)='on' and (to_jsonb(new)-details)=(to_jsonb(old)-details) then return new; end if;
     -- Only a pause, a stop, the end or an earlier expiry may be recorded. Any
     -- other change, and a longer term, is a new approval.
     if (to_jsonb(new)-life) is distinct from (to_jsonb(old)-life) or new.expires_at>old.expires_at then
       raise exception 'an approval is not changed' using errcode='23514'; end if;
     if old.ended_at is not null and (to_jsonb(new)-'address_key'::text) is distinct from (to_jsonb(old)-'address_key'::text) then
       raise exception 'an ended approval stays ended' using errcode='23514'; end if;
-    if old.stopped_at is not null and (new.stopped_at,new.stop_reason) is distinct from (old.stopped_at,old.stop_reason) then
+    -- Only two staff members undo a stop (internal.review_posting_route_restore).
+    if old.stopped_at is not null and (new.stopped_at,new.stop_reason) is distinct from (old.stopped_at,old.stop_reason)
+      and not (new.stopped_at is null and new.stop_reason is null and exists(select 1 from private.posting_route_stops s
+        where s.permission_id=new.id and s.stopped_at=old.stopped_at and s.restored_at is not null)) then
       raise exception 'a stop is not undone here' using errcode='23514'; end if;
     return new;
   end if;

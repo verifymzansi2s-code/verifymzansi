@@ -11,6 +11,9 @@ begin
   -- "This is not me, not family, and they do not pay me."
   if p_owner is null or p_independent is null or actor=p_owner then
     raise exception 'an answer about another account is required' using errcode='22023'; end if;
+  -- In turn with what is being decided about the account.
+  perform internal.lock_evidence_subject(p_owner);
+  actor:=internal.staff_actor('posting_route:review');
   insert into private.posting_route_staff_answers(staff_id,owner_id,independent) values(actor,p_owner,p_independent);
   return jsonb_build_object('owner_id',p_owner,'independent',p_independent);
 end;
