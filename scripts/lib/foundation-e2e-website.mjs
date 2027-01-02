@@ -124,7 +124,7 @@ export const LAUNCH_CONFIG_SETTINGS = {
  * entrance, the server's caches). Still the local copy: its database, the
  * synthetic keys and the network fence stay. Never use it for browser tests.
  */
-export const SPEED_PROFILE_SETTINGS = {
+const SPEED_PROFILE_SETTINGS = {
   PLAYWRIGHT_TEST_MODE: "",
   NEXT_PUBLIC_PLAYWRIGHT_TEST_MODE: "",
   ENABLE_MOCK_OZOW: "",
