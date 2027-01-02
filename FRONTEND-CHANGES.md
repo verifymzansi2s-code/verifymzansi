@@ -57,16 +57,6 @@ The layout and its tests now use normal startup without the introduction.
 
 Engineering review 2026-12-29. The group 1076 changes to existing files are recorded in their rows.
 
-### 1089. Mzansi Market's first posts arrive with the page
-
-Review finding 12. The changes to existing files are recorded in their rows.
-
-| File | Kind | Reason | On screen | Proposal | Decision | Date | Version |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `src/app/(marketplace)/mzansi-market/first-posts.tsx` | rewiring | Group 1089. New: reads page 1 on the server, waiting at most 2.5 seconds, and hands it to the grid. | The first posts show sooner; same look. | keep | awaiting owner | 2027-01-02 | 000000000000 |
-| `src/app/(marketplace)/mzansi-market/first-posts.test.tsx` | test | Group 1089. New: tests of when the posts are sent. | Nothing (test). | keep | awaiting owner | 2027-01-02 | 000000000000 |
-| `src/app/(marketplace)/mzansi-market/area-change.test.tsx` | test | Group 1089. New: a filter left over from Mzansi Business never shows its posts in Market. | Nothing (test). | keep | awaiting owner | 2027-01-02 | 000000000000 |
-
 <!-- frontend-ledger:end -->` and its summary row at the end of
   the summary table. Never renumber existing groups.
 - Two pull requests that each add a new group still touch the same two spots
@@ -7425,6 +7415,7 @@ Review finding 12. The changes to existing files are recorded in their rows.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `src/app/(marketplace)/mzansi-market/first-posts.tsx` | rewiring | Group 1089. New: reads page 1 on the server, waiting at most 2.5 seconds, and hands it to the grid. | The first posts show sooner; same look. | keep | awaiting owner | 2027-01-02 | a7dedd891fac |
 | `src/app/(marketplace)/mzansi-market/first-posts.test.tsx` | test | Group 1089. New: tests of when the posts are sent. | Nothing (test). | keep | awaiting owner | 2027-01-02 | cc4b61e21bc1 |
+| `src/app/(marketplace)/mzansi-market/area-change.test.tsx` | test | Group 1089. New: a filter left over from Mzansi Business never shows its posts in Market. | Nothing (test). | keep | awaiting owner | 2027-01-02 | a91b50251d7f |
 
 <!-- frontend-ledger:end -->
 
