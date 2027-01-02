@@ -2,8 +2,9 @@
  * @vitest-environment jsdom
  */
 import React from "react";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { FIRST_SCREEN_EVENT } from "@/app/dev/post-first-screen/fixtures";
 
 const { trackContentViewSpy } = vi.hoisted(() => ({
   trackContentViewSpy: vi.fn(),
@@ -115,6 +116,29 @@ vi.mock("@/lib/utils/format", async (importOriginal) => ({
 const { PromotionDetailContent } = await import("@/components/listings/promotion-detail-content");
 
 describe("PromotionDetailContent", () => {
+  it("shows no countdown after a preview's end is changed to a time just gone", () => {
+    vi.useFakeTimers({ now: Date.parse("2027-03-01T09:55:00Z") });
+    const preview = (end: string) => (
+      <PromotionDetailContent
+        promotion={{
+          ...FIRST_SCREEN_EVENT,
+          start_date: "2027-03-01T08:00:00Z",
+          end_date: end,
+        }}
+        advertiserProfile={null}
+        linkedBusiness={null}
+        layoutMode="review"
+      />
+    );
+    const { container, rerender } = render(preview("2027-03-01T15:00:00Z"));
+    expect(container.querySelector("[data-event-countdown]")).toHaveTextContent("Event ends in");
+    act(() => vi.advanceTimersByTime(600_000));
+    rerender(preview("2027-03-01T10:00:00Z"));
+    expect(container.querySelector("[data-event-countdown]")).toBeNull();
+    expect(screen.getAllByText("Event ended").length).toBeGreaterThan(0);
+    vi.useRealTimers();
+  });
+
   it("renders review mode with preview copy and calendar link", () => {
     const futureStart = "2099-03-10T00:00:00.000Z";
     const futureEnd = "2099-03-12T00:00:00.000Z";

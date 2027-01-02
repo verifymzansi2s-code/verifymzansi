@@ -602,6 +602,8 @@ export function PromotionDetailContent({
         )}
       >
         <EventCountdown
+          // A form preview can change the dates: each pair counts from its own start.
+          key={`${promotion.start_date}|${promotion.end_date}`}
           start={promotion.start_date}
           end={promotion.end_date}
           renderedAt={renderedAt}
