@@ -75,7 +75,7 @@ import {
   type UploadSlotStatus,
 } from "@/components/ui/upload-progress-panel";
 import { PlanGate, usePlanEntitlements } from "@/components/billing/plan-gate";
-import type { LocationValue } from "@/components/ui/location-selector";
+import { LocationSelector, type LocationValue } from "@/components/ui/location-selector";
 import {
   ALL_BUSINESS_CATEGORIES,
   BUSINESS_CATEGORIES,
@@ -146,10 +146,6 @@ import type { BusinessDetails } from "@/types/business-details";
 import type { BusinessDetailRecord } from "@/components/business/business-detail-content";
 import { BusinessCard } from "@/components/listings/business-card";
 
-const LocationSelector = dynamic(
-  () => import("@/components/ui/location-selector").then((m) => m.LocationSelector),
-  { ssr: false }
-);
 const BusinessLayoutRouter = dynamic(
   () =>
     import("@/components/business/layouts/business-layout-router").then(

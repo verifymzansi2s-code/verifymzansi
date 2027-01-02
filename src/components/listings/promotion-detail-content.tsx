@@ -2,7 +2,7 @@
 
 import { VideoViewTracker } from "@/components/ui/video-view-tracker";
 
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useRef, useState } from "react";
 import Link from "next/link";
 import { contactPhone, whatsappLink } from "@/lib/utils/contact-links";
 import Image from "next/image";
@@ -25,7 +25,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import { EventCountdownPanel } from "@/components/listings/event-countdown";
+import { EventCountdown, useEventState } from "@/components/listings/event-countdown";
 import { PromotionContactActions } from "@/components/listings/promotion-contact-actions";
 import { BusinessStickers } from "@/components/trust/business-stickers";
 import { ID_REVIEWED_TRUST_LEVEL } from "@/lib/business-verification/public";
@@ -54,7 +54,6 @@ import { leaveFullscreen } from "@/lib/utils/fullscreen";
 import type { EventDetails, TicketTier } from "@/types/tourism-details";
 import { useHorizontalSwipeNavigation } from "@/hooks/use-horizontal-swipe-navigation";
 import { useTrackContentView } from "@/hooks/use-track-content-view";
-import { useHydrated } from "@/hooks/use-hydrated";
 import { describeListingPrice, humanizeKey } from "@/lib/presentation/listing-facts";
 import {
   POST_MEDIA_FIRST_SCREEN_HEIGHT,
@@ -65,7 +64,6 @@ import {
   buildEventCalendarUrl,
   EVENT_RAIN_POLICY_LABELS,
   formatLooseDate,
-  getEventState,
   type EventState,
   formatEventWhen,
 } from "@/lib/presentation/event-facts";
@@ -154,32 +152,6 @@ const CONTACT_METHOD_LABELS: Record<string, string> = {
   form: "Contact form",
 };
 
-/* ─── Countdown (isolated so the 1s tick doesn't re-render the whole page) ─── */
-function EventCountdown({
-  targetDate,
-  phase,
-  calendarUrl,
-}: {
-  targetDate: string | null;
-  phase: "upcoming" | "ongoing";
-  calendarUrl: string | null;
-}) {
-  // Set in the browser only: the server's clock would not match.
-  const [remaining, setRemaining] = useState(0);
-
-  useEffect(() => {
-    if (!targetDate) return;
-    const target = new Date(targetDate).getTime();
-    const compute = () => setRemaining(Math.max(0, target - Date.now()));
-    compute();
-    const interval = setInterval(compute, 1000);
-    return () => clearInterval(interval);
-  }, [targetDate]);
-
-  if (!targetDate) return null;
-  return <EventCountdownPanel remaining={remaining} phase={phase} calendarUrl={calendarUrl} />;
-}
-
 export function PromotionDetailContent({
   promotion,
   advertiserProfile,
@@ -188,6 +160,7 @@ export function PromotionDetailContent({
   showContactSummary = false,
   trackView = true,
   layoutMode = "public",
+  renderedAt = null,
 }: {
   promotion: PromotionDetailRecord;
   advertiserProfile: PromotionAdvertiserRecord | null;
@@ -196,6 +169,8 @@ export function PromotionDetailContent({
   showContactSummary?: boolean;
   trackView?: boolean;
   layoutMode?: "public" | "review";
+  /** When the server made the page, so the event's stage is in the first page. */
+  renderedAt?: number | null;
 }) {
   const isReviewLayout = layoutMode === "review";
   // Create/edit previews already have a page h1.
@@ -206,11 +181,11 @@ export function PromotionDetailContent({
     setViewCount((currentCount) => currentCount + 1);
   }, []);
   useTrackContentView(promotion.id, "promotion", shouldTrackView, handleViewRecorded);
-  // The event state depends on "now": resolve it after mount so server and
-  // browser render the same markup (no hydration mismatch at start/end times).
-  const isHydrated = useHydrated();
-  // eslint-disable-next-line react-hooks/purity -- read the clock only after hydration
-  const nowMs = isHydrated ? Date.now() : null;
+  const eventState = useEventState({
+    start: promotion.start_date,
+    end: promotion.end_date,
+    renderedAt,
+  });
   const photos = promotion.photos ?? [];
   const videos = promotion.videos ?? [];
   const leadVideo = videos[0] ?? null;
@@ -324,8 +299,6 @@ export function PromotionDetailContent({
       mainAction === "website" ||
       mainAction === "tickets" ||
       mainAction === "enquiry");
-  const eventState =
-    nowMs == null ? null : getEventState(promotion.start_date, promotion.end_date, nowMs);
   const rawCategoryLabel = getPromotionCategoryDisplayLabel(
     promotion.category_key,
     promotion.category
@@ -369,13 +342,6 @@ export function PromotionDetailContent({
     />
   ) : null;
 
-  // Countdown to event start (upcoming) or end (ongoing)
-  const countdownTarget =
-    eventState === "upcoming"
-      ? promotion.start_date
-      : eventState === "ongoing"
-        ? promotion.end_date
-        : null;
   const eventTypeLabel = promotion.event_details?.event_type
     ? (EVENT_TYPES.find((t) => t.value === promotion.event_details?.event_type)?.label ??
       humanizeKey(promotion.event_details.event_type))
@@ -636,8 +602,11 @@ export function PromotionDetailContent({
         )}
       >
         <EventCountdown
-          targetDate={countdownTarget}
-          phase={eventState === "upcoming" ? "upcoming" : "ongoing"}
+          // A form preview can change the dates: each pair counts from its own start.
+          key={`${promotion.start_date}|${promotion.end_date}`}
+          start={promotion.start_date}
+          end={promotion.end_date}
+          renderedAt={renderedAt}
           calendarUrl={calendarUrl}
         />
         {/* ═══ TITLE BAR — fallback when no media hero ═══ */}

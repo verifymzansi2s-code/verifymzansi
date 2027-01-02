@@ -47,7 +47,7 @@ import {
   type UploadSlotStatus,
 } from "@/components/ui/upload-progress-panel";
 import { PlanGate, usePlanEntitlements } from "@/components/billing/plan-gate";
-import type { LocationValue } from "@/components/ui/location-selector";
+import { LocationSelector, type LocationValue } from "@/components/ui/location-selector";
 import type { ListingCategory, ListingCondition } from "@/types/enums";
 import { mapListingCategory } from "@/lib/utils/enum-compat";
 import { cn } from "@/lib/utils";
@@ -124,10 +124,6 @@ import {
 } from "@/lib/domains/listings/market-links";
 import { LISTING_CONDITIONS } from "@/lib/constants/listing-condition";
 
-const LocationSelector = dynamic(
-  () => import("@/components/ui/location-selector").then((m) => m.LocationSelector),
-  { ssr: false }
-);
 const ListingDetailContent = dynamic(
   () => import("@/components/listings/listing-detail-content").then((m) => m.ListingDetailContent),
   { ssr: false }
