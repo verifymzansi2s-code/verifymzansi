@@ -8,6 +8,7 @@ CREATE OR REPLACE FUNCTION internal.use_posting_route_code(p_case uuid, p_versio
 AS $function$
 declare actor uuid:=internal.staff_actor('posting_route:review'); x private.posting_route_cases; now_at timestamptz; word text; used uuid;
 begin
+  if p_version is null then raise exception 'the version is required' using errcode='22023'; end if;
   x:=internal.lock_posting_route_case(p_case,p_version);
   actor:=internal.staff_actor('posting_route:review'); now_at:=clock_timestamp();
   if x.visitor_id is distinct from actor then raise exception 'shop visit not found' using errcode='PT404'; end if;
@@ -27,7 +28,7 @@ begin
     [1+(get_byte(uuid_send(gen_random_uuid()),0)%12)]||' '||(1000+(('x'||substr(md5(gen_random_uuid()::text),1,7))::bit(28)::integer%9000))::text);
   update private.posting_route_cases c set visit_word=word where c.id=x.id;
   insert into private.posting_route_case_events(case_id,event,actor_id) values(x.id,'code_used',actor);
-  return jsonb_build_object('status','used','word',word);
+  return jsonb_build_object('status','used','code_id',used,'word',word);
 end;
 $function$;
 alter function internal.use_posting_route_code(uuid,integer,text) owner to postgres;

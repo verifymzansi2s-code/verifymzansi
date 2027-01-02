@@ -99,6 +99,17 @@ preflight then reports the database ahead, and a forward fix is preferred.
 
 ## Posting routes: stopping, restoring and clean-up, 2 January 2027
 
+`20270102180000_shop_visit_approval.sql` is pending, after the update below. It
+adds the calls and the approval of a shop visit, its renewal, a change of phone
+number, a second look and the end of an approval as internal functions without
+any grant, and keeps with each approved post which posting route approval, if
+any, the account posted on; a post returns without a new review only on the same
+one. For members nothing changes and both routes stay off. Before and after it,
+run the read-only `../preflight/20270102180000_shop_visit_approval.check.sql`
+("update not applied", then "already applied"). Its rollback is
+`../rollback/20270102180000_shop_visit_approval.down.sql`, which refuses once a
+visit or an approval is recorded.
+
 `20270102150000_shop_visit_steps.sql` is pending, after the update below. It
 adds the steps of a shop visit from the invitation to the report as internal
 functions without any grant, so nobody can call one yet and both routes stay
@@ -110,8 +121,9 @@ visit is recorded.
 
 `20270102120000_shop_visit_cases.sql` is pending. It adds the private records of
 a shop visit, the one way a visit ends, and how closing, erasing, exporting,
-bans, the calendar and the clean-up treat them. No command creates a visit yet
-and both routes stay off. Before and after it, run the read-only
+bans, the calendar and the clean-up treat them. A fingerprint found to be wrong
+is removed from the visit it came from too. No command creates a visit yet and
+both routes stay off. Before and after it, run the read-only
 `../preflight/20270102120000_shop_visit_cases.check.sql` ("update not applied",
 then "already applied"). Its rollback is
 `../rollback/20270102120000_shop_visit_cases.down.sql`, which refuses once a
@@ -11652,5 +11664,6 @@ Dates and times must be real (CI rejects, for example, `2026-02-30`).
   full replay (except the known schema grant difference)
 - `20270102120000_shop_visit_cases.sql`: pending
 - `20270102150000_shop_visit_steps.sql`: pending
+- `20270102180000_shop_visit_approval.sql`: pending
 
 <!-- applied-register:end -->

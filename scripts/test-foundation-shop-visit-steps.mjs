@@ -13,7 +13,12 @@
 // Needs a local Docker daemon; it takes no connection settings at all.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { REVIEWED_IDENTITY_SQL } from "./lib/foundation-sql-lint.mjs";
+import {
+  CLOSE_SHOP_VISITS,
+  OPEN_SHOP_VISITS,
+  shopVisitWorld,
+  useReviewedIdentity,
+} from "./lib/foundation-shop-visit-world.mjs";
 import {
   checkBodiesPreflightAndApply,
   fingerprintOf,
@@ -26,6 +31,9 @@ const FRESH = [
   "internal.posting_route_text(text,integer,integer)",
   "internal.lock_posting_route_case(uuid,integer)",
   "internal.assert_posting_route_visit_open(boolean)",
+  "internal.posting_route_took_part(uuid,uuid,text)",
+  "internal.posting_route_address_key(text)",
+  "internal.posting_route_own_identity(uuid,text)",
   "internal.join_posting_route_case(uuid,uuid,uuid,text)",
   "internal.posting_route_visitors(uuid,uuid,timestamp with time zone)",
   "internal.void_posting_route_visit(uuid)",
@@ -35,7 +43,7 @@ const FRESH = [
   "internal.choose_posting_route_visitor(uuid,integer,uuid)",
   "internal.show_posting_route_code(uuid,integer,uuid,text)",
   "internal.use_posting_route_code(uuid,integer,text)",
-  "internal.record_posting_route_id_entry(uuid,uuid,uuid,text)",
+  "internal.record_posting_route_id_entry(uuid,integer,uuid,uuid,uuid,text)",
   "internal.posting_route_visit_in_hand(uuid)",
   "internal.reserve_posting_route_photo(uuid,text,text,boolean,numeric,numeric)",
   "internal.remove_posting_route_photo(uuid,uuid)",
@@ -50,18 +58,8 @@ const APPLIED = /^shop visit steps: already applied; approvals: 0; open routes: 
 await runTwoAdminUpdateCheck(
   { update: UPDATE, label: "shop-visit-steps", title: "Shop visit steps" },
   async ({ database, check, kit, world, admin, admin2 }) => {
-    const { q, json, staff, service, fails } = kit;
-    q(REVIEWED_IDENTITY_SQL);
-    for (const [person, by, label] of [
-      [admin, admin2, "route-steps-admin"],
-      [admin2, admin, "route-steps-admin2"],
-    ])
-      q(`set session_replication_role=replica;
-    delete from private.accepted_identity_facts where owner_id='${person.id}';
-    delete from private.verification_phone_proofs where owner_id='${person.id}';
-    delete from private.verification_localities where owner_id='${person.id}';
-    set session_replication_role=origin;
-    select vmtest.reviewed('${person.id}','${by.id}','${fingerprintOf(label)}');`);
+    const { q, fails } = kit;
+    useReviewedIdentity(kit, admin, admin2);
     await checkBodiesPreflightAndApply(kit, database, check, {
       label: LABEL,
       bodies: {},
@@ -92,132 +90,41 @@ await runTwoAdminUpdateCheck(
         assert.match(kit.preflight()[0][1], APPLIED);
       }
     });
-    const reviewer = (label, role) => {
-      const p = world.staffUser(label, role);
-      q(`select vmtest.reviewed('${p.id}','${admin.id}','${fingerprintOf(label)}');`);
-      return p;
-    };
-    const visitor = reviewer("steps-visitor", "moderator"),
-      visitor2 = reviewer("steps-visitor2", "moderator");
-    const inside = (p, sql) =>
-      staff(p, sql).replace("set role authenticated;", "set role postgres;");
-    const refuses = (sql, message) => {
-      const r = kit.run(sql);
-      assert.notEqual(r.status, 0, `accepted: ${sql.slice(-200)}`);
-      assert.match(r.stderr, message);
-    };
-    const call = (p, sql) => json(inside(p, `select internal.${sql};`));
-    const no = (p, sql, message) => refuses(inside(p, `select internal.${sql};`), message);
-    const server = (sql) => json(`select internal.${sql};`);
-    const CHANGED = /PT409.*(changed|not now|new code)/s,
-      NOT_FOUND = /PT404/,
-      STAFF = /42501.*another staff/s;
-    let n = 0;
-    const hex = () => (++n).toString(16).padStart(64, "0");
-    q(
-      `insert into private.visit_cities(city_id) values('gp_johannesburg') on conflict do nothing;`
-    );
-    const owner = (label) => {
-      const p = { ...world.user(label), phone: `+2783${String(++n).padStart(7, "0")}` };
-      q(`set session_replication_role=replica;
-      insert into private.verification_phone_proofs(owner_id,challenge_id,phone) values('${p.id}',gen_random_uuid(),'${p.phone}');
-      insert into private.verification_localities(owner_id,province_id,city_id) values('${p.id}','gp','gp_johannesburg');
-      insert into auth.mfa_factors(user_id,factor_type,status) values('${p.id}','totp','verified');
-      update auth.sessions set aal='aal2' where user_id='${p.id}';`);
-      for (const s of [admin, admin2, visitor, visitor2])
-        call(s, `record_posting_route_staff_answer('${p.id}',true)`);
-      return p;
-    };
-    const row = (v) =>
-      json(`select to_jsonb(c) from private.posting_route_cases c where id='${v.id}';`);
-    const ver = (v) => row(v).version;
-    const slots = (count) =>
-      q(`select h from generate_series(date_trunc('hour',now())+interval '24 hours',now()+interval '13 days',interval '1 hour') h
-    where extract(hour from h at time zone 'Africa/Johannesburg') between 10 and 16 and extract(isodow from h at time zone 'Africa/Johannesburg')<7
-    and not internal.is_sa_public_holiday((h at time zone 'Africa/Johannesburg')::date) order by h limit ${count};`).split(
-        "\n"
-      );
-    const hours = slots(40);
-    let h = 0;
-    const invited = (label) => {
-      const o = owner(label);
-      return { o, id: call(admin, `invite_posting_route_visit('${o.id}')`).case_id };
-    };
-    const save = (v, name = "Synthetic Corner Store", place = "12 Example Street") =>
-      call(
-        v.o,
-        `save_posting_route_visit_details('${v.id}',${ver(v)},'${name}','${place}','standalone_shop')`
-      );
-    const book = (v, at = hours[h++]) => {
-      v.at = at;
-      return call(v.o, `book_posting_route_visit('${v.id}',${ver(v)},'${at}','visit-v1')`);
-    };
-    const choose = (v, who = visitor, by = admin) =>
-      call(by, `choose_posting_route_visitor('${v.id}',${ver(v)},'${who.id}')`);
-    const booked = (label) => {
-      const v = invited(label);
-      save(v);
-      book(v);
-      choose(v);
-      return v;
-    };
-    /** The visit hour is now. */
-    const now = (v) =>
-      q(
-        `set session_replication_role=replica;update private.posting_route_cases set visit_at=date_trunc('hour',now()) where id='${v.id}';`
-      );
-    const show = (v) => {
-      v.digest = hex();
-      return call(
-        v.o,
-        `show_posting_route_code('${v.id}',${ver(v)},'${row(v).visitor_id}','${v.digest}')`
-      );
-    };
-    const scan = (v, digest = v.digest, who = visitor) =>
-      call(who, `use_posting_route_code('${v.id}',${ver(v)},'${digest}')`);
-    const entry = (v, who, print) =>
-      `record_posting_route_id_entry('${v.id}','${who.id}','${who.session}','${print}')`;
-    const type = (v, who, print = fingerprintOf(v.id)) => server(entry(v, who, print)).status;
-    const matched = (label) => {
-      const v = booked(label);
-      now(v);
-      show(v);
-      assert.equal(scan(v).status, "used");
-      assert.equal(type(v, v.o), "waiting");
-      assert.equal(type(v, visitor), "same");
-      return v;
-    };
-    const photoSql = (v, shown, digest = hex()) =>
-      `reserve_posting_route_photo('${v.id}','${digest}','image/jpeg',${shown},-26.2,28.0)`;
-    const photo = (v, shown = false) => {
-      const digest = hex(),
-        a = call(visitor, photoSql(v, shown, digest)).artifact_id;
-      json(service(`select api.complete_evidence_upload('${a}','${hex()}','${digest}',1000);`));
-      return a;
-    };
-    const REPORT = {
-      name: "Synthetic Person",
-      same_person: true,
-      word_visible: true,
-      no_id_in_photos: true,
-      control: "lease",
-      premises: "standalone_shop",
-      notes: "All in order",
-    };
-    const reportSql = (v, change = {}) =>
-      `report_posting_route_visit('${v.id}',${ver(v)},'${JSON.stringify({ ...REPORT, ...change })}')`;
-    const events = (v) =>
-      q(
-        `select string_agg(event,',' order by created_at,id) from private.posting_route_case_events where case_id='${v.id}';`
-      );
-
+    const {
+      visitor,
+      visitor2,
+      refuses,
+      call,
+      no,
+      CHANGED,
+      NOT_FOUND,
+      STAFF,
+      hex,
+      owner,
+      row,
+      ver,
+      hours,
+      invited,
+      save,
+      book,
+      choose,
+      booked,
+      now,
+      show,
+      scan,
+      entry,
+      type,
+      matched,
+      photoSql,
+      photo,
+      reportSql,
+      events,
+    } = shopVisitWorld(kit, world, admin, admin2);
     await check("with the route off nothing starts; ending works", () => {
       const o = owner("steps-off");
       no(admin, `invite_posting_route_visit('${o.id}')`, /posting_route_not_ready/);
     });
-    q(`alter table private.posting_route_settings drop constraint posting_route_settings_mode_check;
-    alter table private.posting_route_settings add constraint posting_route_settings_mode_check check (mode in ('off','existing_only','on'));
-    insert into private.posting_route_settings(route,mode) values('shop_visit','on') on conflict(route) do update set mode='on';`);
+    q(OPEN_SHOP_VISITS);
     await check("a whole visit", () => {
       const v = matched("steps-whole");
       assert.match(row(v).visit_word, /^[A-Z]+ \d{4}$/);
@@ -314,6 +221,8 @@ await runTwoAdminUpdateCheck(
       no(visitor, `choose_posting_route_visitor('${v.id}',${ver(v)},'${visitor.id}')`, /42501/);
       choose(v, admin2);
       no(admin2, `choose_posting_route_visitor('${v.id}',${ver(v)},'${visitor.id}')`, STAFF);
+      // An administrator who visits cannot end the visit as an administrator.
+      no(admin2, `end_posting_route_visit('${v.id}','risk')`, STAFF);
       choose(v, visitor);
       no(admin2, `choose_posting_route_visitor('${v.id}',${ver(v)},'${visitor.id}')`, STAFF);
       call(visitor2, `record_posting_route_staff_answer('${v.o.id}',false)`);
@@ -375,15 +284,160 @@ await runTwoAdminUpdateCheck(
         "0"
       );
     });
-    await check("five different numbers a day stop the account, also in a new visit", () => {
-      const v = booked("steps-day");
+    await check("an entry that arrives late counts for nothing", () => {
+      const v = booked("steps-late");
       now(v);
       show(v);
       scan(v);
-      q(
-        `insert into private.posting_route_case_events(case_id,event,actor_id,created_at) select '${v.id}','id_mismatch','${v.o.id}',date_trunc('hour',now())-interval '1 hour' from generate_series(1,5);`
+      const a = fingerprintOf("late"),
+        first = [entry(v, v.o, a), entry(v, visitor, a)];
+      show(v);
+      scan(v);
+      for (const sql of first) refuses(`select internal.${sql};`, CHANGED);
+      assert.equal(type(v, v.o, a), "waiting");
+      const second = [entry(v, v.o, a), entry(v, visitor, a)];
+      // The same people and sessions, booked again.
+      book(v);
+      choose(v);
+      now(v);
+      show(v);
+      scan(v);
+      for (const sql of [...first, ...second]) refuses(`select internal.${sql};`, CHANGED);
+      refuses(`select internal.${entry(v, v.o, a, ver(v) - 1)};`, CHANGED);
+      refuses(`select internal.${entry(v, v.o, a, "null")};`, /22023/);
+      // The other person signed out after typing.
+      assert.equal(type(v, v.o, a), "waiting");
+      const aal = (level) =>
+        q(`update auth.sessions set aal='${level}' where id='${v.o.session}';`);
+      aal("aal1");
+      refuses(`select internal.${entry(v, visitor, a)};`, CHANGED);
+      aal("aal2");
+      // The code never outlives the hour, and the hour is checked as well.
+      assert.equal(
+        q(
+          `select bool_and(c.expires_at<=x.visit_at+interval '1 hour') from private.posting_route_case_codes c join private.posting_route_cases x on x.id=c.case_id where x.id='${v.id}';`
+        ),
+        "t"
       );
-      assert.equal(type(v, v.o), "stopped");
+      const shift = (by) =>
+        q(
+          `set session_replication_role=replica;update private.posting_route_cases set visit_at=visit_at+interval '${by}' where id='${v.id}';`
+        );
+      shift("-1 hour");
+      refuses(`select internal.${entry(v, visitor, a)};`, CHANGED);
+      shift("1 hour");
+      assert.equal(type(v, visitor, a), "same");
+    });
+    await check("the number of somebody who works on the visit confirms nobody", () => {
+      const v = booked("steps-own");
+      now(v);
+      for (const who of [visitor, admin]) {
+        show(v);
+        scan(v);
+        const own = q(
+          `select identity_hmac from private.accepted_identity_facts where owner_id='${who.id}' limit 1;`
+        );
+        assert.match(own, /^[\w-]{43}$/);
+        assert.equal(type(v, v.o, own), "waiting");
+        assert.equal(type(v, visitor, own), "different");
+        assert.equal(row(v).identity_hmac, null);
+      }
+      assert.match(events(v), /id_conflict,.*id_conflict$/);
+    });
+    await check("every command needs the version the person saw", () => {
+      const v = invited("steps-version");
+      for (const [who, sql] of [
+        [
+          v.o,
+          `save_posting_route_visit_details('${v.id}',null,'Shop','12 Road Street','mall_store')`,
+        ],
+        [v.o, `book_posting_route_visit('${v.id}',null,'${hours[30]}','visit-v1')`],
+        [admin, `choose_posting_route_visitor('${v.id}',null,'${visitor.id}')`],
+        [v.o, `show_posting_route_code('${v.id}',null,'${visitor.id}','${hex()}')`],
+        [visitor, `use_posting_route_code('${v.id}',null,'${hex()}')`],
+      ])
+        no(who, sql, /the version is required/);
+    });
+    await check("an hour holds no more visits than there are visitors for them", () => {
+      const a = invited("steps-full"),
+        b = invited("steps-full2");
+      for (const who of [visitor2, admin2])
+        call(who, `record_posting_route_staff_answer('${b.o.id}',false)`);
+      save(a);
+      save(b);
+      book(a);
+      // Other staff are free, but only one person can visit the second shop.
+      const at = a.at;
+      no(
+        b.o,
+        `book_posting_route_visit('${b.id}',${ver(b)},'${at}','visit-v1')`,
+        /posting_route_hour_taken/
+      );
+      choose(a, visitor2);
+      book(b, at);
+      assert.ok(choose(b, visitor));
+    });
+    await check("five different numbers a day stop the account, also in a new visit", () => {
+      const o = owner("steps-day");
+      const again = () => {
+        const v = { o, id: call(admin, `invite_posting_route_visit('${o.id}')`).case_id };
+        save(v);
+        book(v);
+        choose(v);
+        now(v);
+        show(v);
+        scan(v);
+        return v;
+      };
+      for (const count of [3, 2]) {
+        const v = again();
+        for (let i = 0; i < count; i++) {
+          if (i) {
+            show(v);
+            scan(v);
+          }
+          assert.equal(type(v, o, fingerprintOf("a")), "waiting");
+          assert.equal(type(v, visitor, fingerprintOf("b")), "different");
+        }
+        call(o, `cancel_posting_route_visit('${v.id}')`);
+      }
+      assert.equal(type(again(), o), "stopped");
+      const other = booked("steps-day2");
+      now(other);
+      show(other);
+      scan(other);
+      assert.equal(type(other, other.o), "waiting");
+    });
+    await check("another visitor starts the visit again; who was chosen stays recorded", () => {
+      const v = booked("steps-other-visitor");
+      const at = row(v).visit_at;
+      now(v);
+      show(v);
+      scan(v);
+      const digest = v.digest,
+        before = ver(v);
+      type(v, v.o);
+      q(
+        `set session_replication_role=replica;update private.posting_route_cases set visit_at='${at}' where id='${v.id}';`
+      );
+      choose(v, visitor2);
+      const r = row(v);
+      assert.deepEqual([r.version, r.visitor_id, r.visit_word], [before + 1, visitor2.id, null]);
+      assert.equal(
+        q(
+          `select (select count(*) from private.posting_route_case_codes where case_id='${v.id}')+(select count(*) from private.posting_route_case_entries where case_id='${v.id}')`
+        ),
+        "0"
+      );
+      assert.equal(
+        q(
+          `select count(*) from private.posting_route_case_people where case_id='${v.id}' and side='gathering';`
+        ),
+        "2"
+      );
+      now(v);
+      no(visitor, `use_posting_route_code('${v.id}',${ver(v)},'${digest}')`, NOT_FOUND);
+      assert.equal(scan(v, digest, visitor2).status, "refused");
     });
     await check("another hour or visitor starts the visit again", () => {
       const v = booked("steps-again");
@@ -414,11 +468,18 @@ await runTwoAdminUpdateCheck(
     await check("the report needs three stored photos, one with the owner", () => {
       const v = matched("steps-photos");
       photo(v);
-      photo(v);
+      const second = photo(v);
       const extra = photo(v);
       no(visitor, reportSql(v), /posting_route_photos/);
+      // Two photos, one with the owner: still one short, also while it uploads.
       call(visitor, `remove_posting_route_photo('${v.id}','${extra}')`);
+      call(visitor, `remove_posting_route_photo('${v.id}','${second}')`);
       photo(v, true);
+      no(visitor, reportSql(v), /posting_route_photos/);
+      const uploading = call(visitor, photoSql(v, false)).artifact_id;
+      no(visitor, reportSql(v), /posting_route_photos/);
+      call(visitor, `remove_posting_route_photo('${v.id}','${uploading}')`);
+      photo(v);
       no(visitor2, photoSql(v, true), NOT_FOUND);
       for (const change of [
         { same_person: false },
@@ -451,6 +512,7 @@ await runTwoAdminUpdateCheck(
         /posting_route_not_ready/
       );
       q("update private.posting_route_settings set mode='off' where route='shop_visit';");
+      no(visitor, `end_posting_route_visit('${w.id}','risk')`, /42501/);
       assert.equal(call(admin2, `end_posting_route_visit('${w.id}','risk')`).state, "refused");
       assert.equal(call(x.o, `cancel_posting_route_visit('${x.id}')`).state, "cancelled");
       no(x.o, `cancel_posting_route_visit('${x.id}')`, CHANGED);
@@ -485,9 +547,7 @@ await runTwoAdminUpdateCheck(
       // LIM-F-report_posting_route_visit_size: 8000 bytes.
       no(visitor, reportSql(w, { notes: "a".repeat(8000) }), /a complete visit report is required/);
     });
-    q(`update private.posting_route_settings set mode='off';
-      alter table private.posting_route_settings drop constraint posting_route_settings_mode_check;
-      alter table private.posting_route_settings add constraint posting_route_settings_mode_check check (mode = 'off');`);
+    q(CLOSE_SHOP_VISITS);
     await check("the rollback refuses once a visit is recorded", () => {
       fails(kit.rollbackSql, "55000", /records exist/);
     });

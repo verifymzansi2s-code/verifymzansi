@@ -11,6 +11,8 @@ do $$begin
   set transaction read only;
 end$$;
 with functions(signature,reviewed,applied,definer,member,volatility) as (values
+      ('internal.review_posting_route_block_release(uuid,timestamp with time zone,boolean)','cd103d4e1d5613b086fb40a95a203897','0e7771d8094583b0a43ad92475477422',false,'','vv'),
+      ('internal.retention_verification(integer)','52696e048717f2dccc9b70a6a0d59d01','c6a328edc2222d3a32d92d9a15384c7c',true,'','vv'),
       ('internal.claim_evidence_case(uuid)','19bc119ca81fe40c94507b5050f4b034','16c02132ab9c45802261f817bd3ded63',true,'authenticated','vv'),
       ('internal.propose_decision(uuid,integer,text,jsonb)','14c5db672f2151a86ad769d3629df3ce','a32160006d04318f81577dd631226410',true,'authenticated','vv'),
       ('internal.approve_decision(uuid)','eeedd892b235596c972fcaa0b4d1e427','b9560ff63ca89245d52566b9761e586a',true,'authenticated','vv'),
@@ -21,7 +23,7 @@ with functions(signature,reviewed,applied,definer,member,volatility) as (values
       ('internal.claim_evidence_cleanup(integer)','cbf7f8505087f2807fae496d2d5c6b59','aa8e155773df5696a407ec17f36f8baf',true,'service_role','vv'),
       ('internal.frontend_privacy_export_data(uuid)','d2788d0a0105a4454ed96bdd4f02a748','9d15d6d44c95ab482f8d17a01139acdf',false,'','ss'),
       ('internal.posting_route_retention_step(text,uuid,uuid)','5b87a84d7b23ea944388722e63e4d2cc','6df82ee67e9e65ec651a9b945dd0dfbb',false,'','vv'),
-      ('internal.retention_posting_routes(integer)','608df4b35bc73ddafded910ddde68ea4','ee93e2c477a409b7510d311ef5db962c',false,'','vv'),
+      ('internal.retention_posting_routes(integer)','608df4b35bc73ddafded910ddde68ea4','7cd84a914a7af7f866dafe93bd5c6c05',false,'','vv'),
       ('internal.staff_actor(text)','269f0871f156f57c029cedcab72f6c3f','269f0871f156f57c029cedcab72f6c3f',true,'','vv'),
       ('internal.append_only_guard()','dfac5657b00f4d86a399e04e44d2ea59','dfac5657b00f4d86a399e04e44d2ea59',false,'','vv'),
       ('internal.lock_evidence_subject(uuid)','3ef77cf81542607c0ba91f6687255f01','3ef77cf81542607c0ba91f6687255f01',false,'','vv'),
@@ -67,7 +69,7 @@ with functions(signature,reviewed,applied,definer,member,volatility) as (values
   from found f
 )
 select 'summary' as kind,
-  'shop visit cases: ' || case when s.settings_ok and s.done and s.tables='ca4028a9ad0a833637b4cc86a7e9da32' then 'already applied'
+  'shop visit cases: ' || case when s.settings_ok and s.done and s.tables='6e63036ddc872356b29cfcebe9b44e54' then 'already applied'
       when s.settings_ok and s.waiting and s.tables='15b523d893ac47fab9094ed98fb9c9b8' and s.approvals=0 and s.open_routes=0 then 'update not applied'
       else 'unexpected state' end
     || '; approvals: ' || s.approvals || '; open routes: ' || s.open_routes as detail
@@ -79,4 +81,4 @@ union all
 select 'problem','the settings or grants of '||f.signature||' were changed; do not apply the update' from found f where not f.settings_ok
 union all
 select 'problem','the tables, triggers or the staff history view are not as expected ('||coalesce(s.tables,'missing')||'); do not apply the update'
-  from state s where (s.done and s.tables is distinct from 'ca4028a9ad0a833637b4cc86a7e9da32') or (s.waiting and s.tables is distinct from '15b523d893ac47fab9094ed98fb9c9b8');
+  from state s where (s.done and s.tables is distinct from '6e63036ddc872356b29cfcebe9b44e54') or (s.waiting and s.tables is distinct from '15b523d893ac47fab9094ed98fb9c9b8');

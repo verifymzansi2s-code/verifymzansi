@@ -9,7 +9,10 @@ AS $function$
 begin
   perform internal.assert_posting_route_staff(p_staff,p_owner,case p_side when 'oversight' then 'posting_route:configure' else 'posting_route:review' end);
   if exists(select 1 from private.posting_route_case_people p where p.case_id=p_case and p.side<>p_side
-      and (p.staff_id=p_staff or internal.posting_route_related(p.staff_id,p_staff))) then
+      and (p.staff_id=p_staff or internal.posting_route_related(p.staff_id,p_staff)))
+    or exists(select 1 from private.posting_route_cases c where c.id=p_case and c.identity_hmac is not null
+      and internal.posting_route_own_identity(p_staff,c.identity_hmac))
+    or internal.posting_route_took_part(p_owner,p_staff,p_side) then
     raise exception 'another staff member must do this' using errcode='42501',detail='posting_route_staff_not_allowed'; end if;
   insert into private.posting_route_case_people(case_id,staff_id,side) values(p_case,p_staff,p_side) on conflict(case_id,staff_id) do nothing;
 end;

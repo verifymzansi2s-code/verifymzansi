@@ -14,6 +14,12 @@ begin
       and not exists(select 1 from private.posting_route_case_people p where p.case_id=p_case and p.side='oversight'
         and (p.staff_id=r.user_id or internal.posting_route_related(p.staff_id,r.user_id)))
       and not internal.posting_route_related(r.user_id,p_owner)
+      and not internal.posting_route_took_part(p_owner,r.user_id,'gathering')
+      -- What join_posting_route_case asks too; who has not answered yet still can.
+      and coalesce((select a.independent from private.posting_route_staff_answers a
+        where a.staff_id=r.user_id and a.owner_id=p_owner order by a.answered_at desc,a.id desc limit 1),true)
+      and not exists(select 1 from private.account_acquisitions a join private.partners p on p.id=a.partner_id
+        where a.account_id=p_owner and internal.posting_route_related(p.account_id,r.user_id))
       and not p_at=any(internal.unavailable_viewing_hours(p_owner,r.user_id,p_case,false));
 end;
 $function$;

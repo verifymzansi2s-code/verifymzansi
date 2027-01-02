@@ -12,7 +12,8 @@ begin
     raise exception 'a reason is required' using errcode='22023'; end if;
   x:=internal.lock_posting_route_case(p_case,null);
   actor:=internal.staff_actor('posting_route:configure');
-  if actor=x.owner_id then raise exception 'another staff member must do this' using errcode='42501',detail='posting_route_staff_not_allowed'; end if;
+  -- Never whoever gathers on this visit, or is linked to the account.
+  perform internal.join_posting_route_case(x.id,x.owner_id,actor,'oversight');
   perform internal.end_posting_route_case(x.id,'refused','staff_'||p_reason,actor);
   return jsonb_build_object('case_id',x.id,'state','refused');
 end;

@@ -8,6 +8,7 @@ CREATE OR REPLACE FUNCTION internal.book_posting_route_visit(p_case uuid, p_vers
 AS $function$
 declare actor uuid:=internal.price_draft_actor(); x private.posting_route_cases; number text; town text;
 begin
+  if p_version is null then raise exception 'the version is required' using errcode='22023'; end if;
   x:=internal.lock_posting_route_case(p_case,p_version);
   actor:=internal.price_draft_actor();
   if x.owner_id<>actor then raise exception 'shop visit not found' using errcode='PT404'; end if;
@@ -27,7 +28,9 @@ begin
     raise exception 'this account is not ready for a shop visit' using errcode='PT409',detail='posting_route_not_ready'; end if;
   perform pg_catalog.pg_advisory_xact_lock(9325,(extract(epoch from p_at)/3600)::integer);
   if p_at=any(internal.unavailable_viewing_hours(actor,null,x.id,false))
-    or not exists(select 1 from internal.posting_route_visitors(x.id,actor,p_at)) then
+    -- Visits of that hour that still wait for a visitor each need one too.
+    or (select count(*) from internal.posting_route_visitors(x.id,actor,p_at))<=(select count(*) from private.posting_route_cases c
+      where c.ended_at is null and c.id<>x.id and c.visit_at=p_at and c.visitor_id is null) then
     raise exception 'appointment conflict' using errcode='PT409',detail='posting_route_hour_taken'; end if;
   perform internal.void_posting_route_visit(x.id);
   update private.posting_route_cases c set state='booked',version=c.version+1,visit_at=p_at,visitor_id=null,consent_version=p_consent,

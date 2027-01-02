@@ -370,6 +370,8 @@ begin
     where g.source='retail_paid' and g.status='active' and internal.individual_slot_plan(v.plan_code)
       and g.ends_at>statement_timestamp() and g.ends_at<=statement_timestamp()+interval '3 days'
       and internal.slot_renewal_due(g.id, g.owner_id)
+      -- not when even the shortest slot would outlast a posting route approval
+      and coalesce(internal.slot_approval_ends(g.owner_id)>=g.ends_at+interval '30 days',true)
       and not exists(select 1 from private.outbox_events o where o.dedupe_key='slot_renewal_reminder:'||g.id)
     order by g.ends_at, g.id limit p_limit
   )

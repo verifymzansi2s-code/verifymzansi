@@ -11,7 +11,7 @@
 -- 2. internal.clear_posting_route_case: removes what was noted on an ended visit.
 -- 3. internal.posting_route_artifact_guard: a visit photo belongs to a visit, and
 --    a visit takes no other file.
--- Eleven replaced bodies; no argument, result field of the website or grant changes:
+-- Thirteen replaced bodies; no argument, result field of the website or grant changes:
 -- 4. internal.claim_evidence_case, internal.propose_decision and
 --    internal.approve_decision refuse a visit: it has its own steps.
 -- 5. internal.unavailable_viewing_hours also counts the hour of a visit.
@@ -20,6 +20,9 @@
 -- 7. internal.frontend_privacy_export_data has one more dataset.
 -- 8. internal.posting_route_retention_step, internal.retention_posting_routes and
 --    internal.claim_evidence_cleanup: the keeping periods of the new records.
+-- 9. internal.review_posting_route_block_release: a fingerprint found to be wrong
+--    is removed from the visit it came from too.
+-- 10. internal.retention_verification waits until the visits of an account are gone.
 -- The view private.frontend_staff_nonpayment_audit_events also lists what staff did on a visit.
 --
 -- ORDER: after 20270102090000_posting_route_stops.sql; apply first, then merge.
@@ -42,6 +45,8 @@ begin
   -- with the setting it already has, so another transaction that replaces one of
   -- them waits or stops, and what is checked below is what is replaced.
   for fn in select to_regprocedure(v.signature) as signature from (values
+      ('internal.review_posting_route_block_release(uuid,timestamp with time zone,boolean)'),
+      ('internal.retention_verification(integer)'),
       ('internal.claim_evidence_case(uuid)'),
       ('internal.propose_decision(uuid,integer,text,jsonb)'),
       ('internal.approve_decision(uuid)'),
@@ -63,6 +68,8 @@ begin
     execute format('alter function %s called on null input',fn.signature);
   end loop;
   for fn in select * from (values
+      ('internal.review_posting_route_block_release(uuid,timestamp with time zone,boolean)','cd103d4e1d5613b086fb40a95a203897','0e7771d8094583b0a43ad92475477422',false,'','vv'),
+      ('internal.retention_verification(integer)','52696e048717f2dccc9b70a6a0d59d01','c6a328edc2222d3a32d92d9a15384c7c',true,'','vv'),
       ('internal.claim_evidence_case(uuid)','19bc119ca81fe40c94507b5050f4b034','16c02132ab9c45802261f817bd3ded63',true,'authenticated','vv'),
       ('internal.propose_decision(uuid,integer,text,jsonb)','14c5db672f2151a86ad769d3629df3ce','a32160006d04318f81577dd631226410',true,'authenticated','vv'),
       ('internal.approve_decision(uuid)','eeedd892b235596c972fcaa0b4d1e427','b9560ff63ca89245d52566b9761e586a',true,'authenticated','vv'),
@@ -73,7 +80,7 @@ begin
       ('internal.claim_evidence_cleanup(integer)','cbf7f8505087f2807fae496d2d5c6b59','aa8e155773df5696a407ec17f36f8baf',true,'service_role','vv'),
       ('internal.frontend_privacy_export_data(uuid)','d2788d0a0105a4454ed96bdd4f02a748','9d15d6d44c95ab482f8d17a01139acdf',false,'','ss'),
       ('internal.posting_route_retention_step(text,uuid,uuid)','5b87a84d7b23ea944388722e63e4d2cc','6df82ee67e9e65ec651a9b945dd0dfbb',false,'','vv'),
-      ('internal.retention_posting_routes(integer)','608df4b35bc73ddafded910ddde68ea4','ee93e2c477a409b7510d311ef5db962c',false,'','vv'),
+      ('internal.retention_posting_routes(integer)','608df4b35bc73ddafded910ddde68ea4','7cd84a914a7af7f866dafe93bd5c6c05',false,'','vv'),
       ('internal.staff_actor(text)','269f0871f156f57c029cedcab72f6c3f','269f0871f156f57c029cedcab72f6c3f',true,'','vv'),
       ('internal.append_only_guard()','dfac5657b00f4d86a399e04e44d2ea59','dfac5657b00f4d86a399e04e44d2ea59',false,'','vv'),
       ('internal.lock_evidence_subject(uuid)','3ef77cf81542607c0ba91f6687255f01','3ef77cf81542607c0ba91f6687255f01',false,'','vv'),
@@ -123,7 +130,7 @@ begin
       raise exception 'shop visit cases precondition: a table or the view is not as reviewed (%)',tables using errcode='55000'; end if;
     if exists(select 1 from private.posting_route_permissions) or exists(select 1 from private.posting_route_settings s where s.mode<>'off') then
       raise exception 'shop visit cases precondition: an approval exists or a route is open' using errcode='55000'; end if;
-  elsif not done or tables is distinct from 'ca4028a9ad0a833637b4cc86a7e9da32' then
+  elsif not done or tables is distinct from '6e63036ddc872356b29cfcebe9b44e54' then
     raise exception 'shop visit cases precondition: only part of this update is present, or it was changed (%)',coalesce(tables,'missing') using errcode='55000';
   end if;
 end$$;
@@ -253,7 +260,7 @@ create table if not exists private.posting_route_case_events (
   id uuid primary key default gen_random_uuid(),
   case_id uuid not null references private.posting_route_cases(id) on delete cascade,
   event text not null check (event in ('invited','details_saved','booked','rebooked','visitor_chosen','visitor_confirmed','code_shown','code_used',
-    'code_refused','id_matched','id_mismatch','photo_added','photo_removed','photo_viewed','reported','visitor_refused','call_recorded',
+    'code_refused','id_matched','id_mismatch','id_conflict','photo_added','photo_removed','photo_viewed','reported','visitor_refused','call_recorded',
     'approved','refused','expired','cancelled')),
   actor_id uuid references auth.users(id) on delete restrict,
   artifact_id uuid,
@@ -332,6 +339,416 @@ end;
 $function$;
 alter function internal.posting_route_artifact_guard() owner to postgres;
 revoke all on function internal.posting_route_artifact_guard() from public, anon, authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION internal.review_posting_route_block_release(p_block uuid, p_proposed_at timestamp with time zone, p_approve boolean)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog'
+AS $function$
+declare actor uuid:=internal.staff_actor('account:restore'); subject uuid; b private.posting_route_blocks; now_at timestamptz;
+begin
+  if p_approve is null then raise exception 'decision required' using errcode='22023'; end if;
+  -- The account first, as the lifting of a ban does.
+  select x.owner_id into subject from private.posting_route_blocks x where x.id=p_block;
+  if subject is not null then perform internal.lock_evidence_subject(subject); end if;
+  select x.* into b from private.posting_route_blocks x where x.id=p_block for update;
+  if b.kind='phone' then
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('phone-release:'||b.value,2702));
+  elsif b.kind='identity' then
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(b.value,2701)); end if;
+  actor:=internal.staff_actor('account:restore'); now_at:=clock_timestamp();
+  if b.id is null or b.lifted_at is not null or b.released_at is not null or b.retain_until<=now_at
+    or b.release_proposed_at is distinct from p_proposed_at or b.release_proposed_at is null
+    or b.release_proposed_at<=now_at-interval '7 days' then
+    raise exception 'release request expired or changed' using errcode='PT409',detail='posting_route_block_changed'; end if;
+  perform internal.assert_posting_route_block_staff(actor,b.id);
+  if not p_approve then
+    update private.posting_route_blocks set release_proposed_by=null,release_proposed_at=null,release_reason=null where id=b.id;
+    insert into private.posting_route_proposal_events(kind,target_id,owner_id,event,actor_id,created_at) values('block_release',b.id,b.owner_id,'rejected',actor,now_at);
+    return jsonb_build_object('block_id',b.id,'status','rejected');
+  end if;
+  -- Two different people, and the first one may still do this.
+  if b.release_proposed_by is null or internal.posting_route_related(actor,b.release_proposed_by) then
+    raise exception 'another staff member must do this' using errcode='42501',detail='posting_route_staff_not_allowed'; end if;
+  perform internal.assert_posting_route_block_staff(b.release_proposed_by,b.id);
+  -- A wrongly confirmed person: end that approval first.
+  if b.kind='identity' and exists(select 1 from private.posting_route_identities i join private.posting_route_permissions r on r.id=i.permission_id
+      where i.owner_id=b.owner_id and i.identity_hmac=b.value and r.ended_at is null) then
+    raise exception 'end the approval first' using errcode='PT409',detail='posting_route_block_changed'; end if;
+  update private.posting_route_blocks set released_by=actor,released_at=now_at where id=b.id;
+  if b.kind='phone' then perform internal.free_posting_route_phone(b.owner_id,b.value); end if;
+  -- The ban stands, so the person was wrong: that link counts nowhere any more.
+  if b.kind='identity' then
+    update private.posting_route_identities i set corrected_at=now_at
+      where i.owner_id=b.owner_id and i.identity_hmac=b.value and i.corrected_at is null;
+    -- Nor does the shop visit it came from: a later ban may not use it again.
+    update private.posting_route_cases c set identity_hmac=null where c.owner_id=b.owner_id and c.identity_hmac=b.value; end if;
+  return jsonb_build_object('block_id',b.id,'status','released','still_blocked',
+    internal.posting_route_blocked(b.kind,b.value) or (b.kind='phone' and internal.phone_number_banned(b.value))
+      or (b.kind='identity' and exists(select 1 from private.banned_identities x where x.identity_hmac=b.value and x.retain_until>now_at)));
+end;
+$function$;
+alter function internal.review_posting_route_block_release(uuid,timestamp with time zone,boolean) owner to postgres;
+revoke all on function internal.review_posting_route_block_release(uuid,timestamp with time zone,boolean) from public, anon, authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION internal.retention_verification(p_limit integer)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog'
+AS $function$
+declare candidate record; numbers integer:=0; challenges integer; proofs integer; localities integer;
+  acceptances integer; signup_acceptances integer; choice_events integer; histories integer:=0; cases uuid[];
+  attempt_names integer; checks integer; ask_reasons integer; disclosures integer; mode_events integer; overdue integer;
+  return_reasons integer; business_details integer:=0; business_checks integer:=0; business_check private.frontend_business_checks;
+  changed boolean; clear_details boolean;
+begin
+  delete from private.account_companies where check_id in
+    (select check_id from private.account_companies where expires_at<=statement_timestamp() order by expires_at limit p_limit);
+  -- Close abandoned applications as well as partial uploads. The cleanup
+  -- worker handles file deletion independently of this housekeeping run.
+  for candidate in select x.id,x.owner_id from private.frontend_business_checks x
+    where x.kind='cipc' and x.decided_at is null and x.created_at<=statement_timestamp()-interval '30 days'
+      and not internal.evidence_fraud_held(x.id)
+      and not exists(select 1 from private.legal_holds h where h.subject_id=x.owner_id and h.released_at is null)
+    order by x.created_at limit p_limit
+  loop
+    if not pg_try_advisory_xact_lock(hashtextextended(candidate.owner_id::text,2408)) then continue;end if;
+    if internal.evidence_fraud_held(candidate.id) or exists(select 1 from private.legal_holds where subject_id=candidate.owner_id and released_at is null) then continue;end if;
+    update private.frontend_business_checks set status='rejected',reason_code='documents_expired',
+      review_note='The 30-day review period ended. Please send a fresh application.',
+      updated_at=statement_timestamp(),decided_at=statement_timestamp() where id=candidate.id and decided_at is null;
+    if found then
+      update private.evidence_cases set status='closed',claimed_by=null,claim_expires_at=null,claim_nonce=null,version=version+1 where id=candidate.id;
+      update private.evidence_artifacts set retain_until=least(retain_until,statement_timestamp()) where case_id=candidate.id and state='clean';
+      delete from private.frontend_cipc_documents where check_id=candidate.id;
+    end if;
+  end loop;
+  -- The encrypted ID number goes with the selfie: once the selfie is deleted
+  -- or due, unless its identity record is kept (internal.identity_record_kept).
+  for candidate in
+    select s.id,s.owner_id,s.case_id from private.verification_identity_submissions s
+      join private.evidence_artifacts a on a.id=s.selfie_artifact_id
+    where s.number_erased_at is null
+      and (a.state in('cleanup_required','deleted') or a.retain_until<=statement_timestamp())
+      and not internal.identity_record_kept(s.id)
+      and not internal.evidence_fraud_held(s.case_id)
+      and not exists(select 1 from private.legal_holds h where h.subject_id=s.owner_id and h.released_at is null)
+    order by s.owner_id,s.id limit p_limit
+  loop
+    if not pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(candidate.owner_id::text,2408)) then continue; end if;
+    update private.verification_identity_submissions
+      set number_ciphertext=null,number_iv=null,number_tag=null,number_erased_at=statement_timestamp()
+    where id=candidate.id and number_erased_at is null
+      and exists(select 1 from private.evidence_artifacts a where a.id=selfie_artifact_id
+        and (a.state in('cleanup_required','deleted') or a.retain_until<=statement_timestamp()))
+      and not internal.identity_record_kept(candidate.id)
+      and not internal.evidence_fraud_held(candidate.case_id)
+      and not exists(select 1 from private.legal_holds h where h.subject_id=candidate.owner_id and h.released_at is null);
+    if found then numbers:=numbers+1; end if;
+  end loop;
+
+  -- A failed attempt keeps only its fingerprint: the names it was made with go
+  -- once its ID number is erased.
+  delete from private.identity_submission_names where submission_id in(select s.id
+    from private.verification_identity_submissions s join private.identity_submission_names n on n.submission_id=s.id
+    where s.number_erased_at is not null
+      and not exists(select 1 from private.accepted_identity_facts f where f.submission_id=s.id)
+      and not internal.evidence_fraud_held(s.case_id)
+      and not exists(select 1 from private.legal_holds h where h.subject_id=s.owner_id and h.released_at is null)
+    order by s.number_erased_at,s.id limit p_limit);
+  get diagnostics attempt_names=row_count;
+
+  -- A check that did not lead to an accepted identity goes 7 days after it
+  -- finished (the spending guard counts 7 days), once the partner's copy is
+  -- deleted and no person is still to decide it, with its "ask a person"
+  -- reason.
+  delete from private.identity_checks where id in(select k.id from private.identity_checks k
+    where k.status<>'started' and k.finished_at<statement_timestamp()-interval '7 days'
+      and (k.session_id is null or k.provider_deleted_at is not null)
+      and not exists(select 1 from private.accepted_identity_facts f where f.submission_id=k.submission_id)
+      and not internal.identity_submission_waiting(k.submission_id)
+      and not internal.evidence_fraud_held(k.case_id)
+      and not exists(select 1 from private.legal_holds h where h.subject_id=k.owner_id and h.released_at is null)
+    order by k.finished_at,k.id limit p_limit for update skip locked);
+  get diagnostics checks=row_count;
+
+  -- A closed account's "ask a person" reasons go with its selfie, 90 days
+  -- after closure.
+  update private.identity_checks set ask_reason=null where id in(select k.id from private.identity_checks k
+    join private.account_closures x on x.user_id=k.owner_id
+    where k.ask_reason is not null and x.evidence_delete_after<=statement_timestamp()
+      and not internal.evidence_fraud_held(k.case_id)
+      and not exists(select 1 from private.legal_holds h where h.subject_id=k.owner_id and h.released_at is null)
+    order by x.closed_at,k.id limit p_limit for update of k skip locked);
+  get diagnostics ask_reasons=row_count;
+
+  -- Revoked phone proofs go 30 days after revocation, except the numbers an
+  -- account with an accepted identity had verified when it closed: those stay
+  -- with its identity record for the five-year sweep below.
+  delete from private.verification_phone_proofs where id in(select p.id from private.verification_phone_proofs p
+    where p.revoked_at<statement_timestamp()-interval '30 days'
+      and not (exists(select 1 from private.account_closures x where x.user_id=p.owner_id and p.revoked_at>=x.closed_at)
+        and exists(select 1 from private.accepted_identity_facts f where f.owner_id=p.owner_id))
+    order by p.revoked_at limit p_limit for update skip locked);
+  get diagnostics proofs=row_count;
+  delete from private.verification_phone_challenges where id in(select c.id from private.verification_phone_challenges c
+    where c.expires_at<statement_timestamp()-interval '24 hours'
+      and not exists(select 1 from private.verification_phone_proofs p where p.challenge_id=c.id)
+    order by c.expires_at limit p_limit for update skip locked);
+  get diagnostics challenges=row_count;
+
+  -- Thirty days after closure: home area and the consent records go
+  -- (posting-terms acceptances, the sign-up Terms acceptance and the
+  -- communication choice history, together). Each batch takes the oldest
+  -- closed accounts that still hold such rows, so the sweep never stalls on
+  -- accounts already cleared.
+  -- The place waits while a legal hold or a fraud hold is open; fraud hold
+  -- writers take the account's lock, so it is checked again under it.
+  localities:=0;
+  for candidate in
+    select x.user_id from private.account_closures x
+    where x.closed_at<statement_timestamp()-interval '30 days'
+      and not exists(select 1 from private.legal_holds h where h.subject_id=x.user_id and h.released_at is null)
+      and not exists(select 1 from private.evidence_cases c join private.evidence_fraud_holds h on h.case_id=c.id
+        where c.subject_id=x.user_id and h.closed_at is null)
+      and exists(select 1 from private.verification_localities l where l.owner_id=x.user_id)
+    order by x.closed_at limit p_limit
+  loop
+    if not pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(candidate.user_id::text,2408)) then continue; end if;
+    delete from private.verification_localities l where l.owner_id=candidate.user_id
+      and not exists(select 1 from private.legal_holds h where h.subject_id=candidate.user_id and h.released_at is null)
+      and not exists(select 1 from private.evidence_cases c join private.evidence_fraud_holds h on h.case_id=c.id
+        where c.subject_id=candidate.user_id and h.closed_at is null);
+    if found then localities:=localities+1; end if;
+  end loop;
+  delete from private.posting_terms_acceptances where owner_id in(select x.user_id from private.account_closures x
+    where x.closed_at<statement_timestamp()-interval '30 days'
+      and not exists(select 1 from private.legal_holds h where h.subject_id=x.user_id and h.released_at is null)
+      and exists(select 1 from private.posting_terms_acceptances a where a.owner_id=x.user_id)
+    order by x.closed_at limit p_limit);
+  get diagnostics acceptances=row_count;
+  delete from private.signup_terms_acceptances where account_id in(select x.user_id from private.account_closures x
+    where x.closed_at<statement_timestamp()-interval '30 days'
+      and not exists(select 1 from private.legal_holds h where h.subject_id=x.user_id and h.released_at is null)
+      and exists(select 1 from private.signup_terms_acceptances a where a.account_id=x.user_id)
+    order by x.closed_at limit p_limit);
+  get diagnostics signup_acceptances=row_count;
+  delete from private.communication_choice_events where account_id in(select x.user_id from private.account_closures x
+    where x.closed_at<statement_timestamp()-interval '30 days'
+      and not exists(select 1 from private.legal_holds h where h.subject_id=x.user_id and h.released_at is null)
+      and exists(select 1 from private.communication_choice_events e where e.account_id=x.user_id)
+    order by x.closed_at limit p_limit);
+  get diagnostics choice_events=row_count;
+
+  -- Reasons for returning an ID: 12 months after the return, unless a hold
+  -- keeps them. Before the five-year sweep below: a kept return would stop
+  -- its case from being deleted (the foreign key restricts).
+  delete from private.verification_return_requests where id in(select r.id from private.verification_return_requests r
+    join private.evidence_cases c on c.id=r.case_id
+    where r.created_at<statement_timestamp()-interval '12 months'
+      and not internal.evidence_fraud_held(r.case_id)
+      and not exists(select 1 from private.legal_holds h where h.subject_id=c.subject_id and h.released_at is null)
+    order by r.created_at limit p_limit for update of r skip locked);
+  get diagnostics return_reasons=row_count;
+
+  -- Business checks, as the Privacy page says. 30 days after the decision (a
+  -- revocation is a later decision) the details go: the visit address, the
+  -- visit report, photo locations, messages, the CIPC document records, the
+  -- representative's email and the call notes. The sticker, its date and
+  -- town, the outcome and the staff note stay. The check itself goes 12
+  -- months after it ended (the sticker expired or was revoked, or the
+  -- decision). A CIPC link sticker runs as long as its root business's
+  -- sticker (frontend_current_cipc_stickers), so while it is the latest
+  -- result of its business it ends when that root ends. Every reader shows
+  -- the latest result of a business (approved or revoked, by decided_at then
+  -- id; seen and CIPC apart), so results go oldest first: a result waits
+  -- while an older one of the same business is left, and deleting one never
+  -- changes what a business shows. The oldest is never kept waiting, and one
+  -- that is not the latest ends at its own date, so every record goes. An
+  -- open legal hold on the owner or fraud hold on the case keeps everything.
+  -- A check never decided of an account closed over 30 days ago is withdrawn
+  -- and its details cleared at once (222).
+  for candidate in
+    select x.id,x.owner_id from private.frontend_business_checks x
+    where ((x.decided_at is null and exists(select 1 from private.account_closures c where c.user_id=x.owner_id
+        and c.closed_at<statement_timestamp()-interval '30 days'))
+      or (x.decided_at is not null
+      and (greatest(coalesce(x.revoked_at,x.expires_at,x.decided_at),case when x.kind='cipc_link' then
+          (select coalesce(root.revoked_at,root.expires_at) from private.frontend_cipc_latest_result l
+            join private.frontend_cipc_latest_result root on root.business_id=l.linked_business_id and root.owner_id=l.owner_id
+              and root.kind='cipc' and root.registration_number=l.registration_number
+            where l.business_id=x.business_id and l.id=x.id and l.status='approved') end)<statement_timestamp()-interval '12 months'
+          and (not (x.status='approved' or x.revoked_at is not null)
+            or not exists(select 1 from private.frontend_business_checks o where o.business_id=x.business_id
+              and (o.kind='seen')=(x.kind='seen') and (o.status='approved' or o.revoked_at is not null)
+              and (o.decided_at,o.id)<(x.decided_at,x.id)))
+        or (coalesce(x.revoked_at,x.decided_at)<statement_timestamp()-interval '30 days'
+          and (x.visit_address is not null or x.visit_report is not null
+            or exists(select 1 from private.frontend_business_seen_photos p where p.check_id=x.id
+              and (p.latitude is not null or p.longitude is not null))
+            or exists(select 1 from private.frontend_business_check_messages m where m.check_id=x.id)
+            or exists(select 1 from private.frontend_cipc_documents d where d.check_id=x.id)
+            or exists(select 1 from private.frontend_cipc_reviews r where r.check_id=x.id
+              and (r.representative_email is not null or r.callback_record is not null)))))))
+      and not internal.evidence_fraud_held(x.id)
+      and not exists(select 1 from private.legal_holds h where h.subject_id=x.owner_id and h.released_at is null)
+    order by x.decided_at,x.id limit p_limit
+  loop
+    if not pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(candidate.owner_id::text,2408)) then continue; end if;
+    -- Revocations and hold writers take the same lock: read the check and the
+    -- holds again under it.
+    select * into business_check from private.frontend_business_checks x where x.id=candidate.id;
+    if not found or internal.evidence_fraud_held(candidate.id)
+      or exists(select 1 from private.legal_holds h where h.subject_id=candidate.owner_id and h.released_at is null) then continue; end if;
+    clear_details:=false;
+    if business_check.decided_at is null then
+      if not exists(select 1 from private.account_closures c where c.user_id=candidate.owner_id
+          and c.closed_at<statement_timestamp()-interval '30 days') then continue; end if;
+      update private.evidence_cases set status='closed',claimed_by=null,claim_expires_at=null,claim_nonce=null,version=version+1
+        where id=candidate.id and status='open';
+      update private.frontend_business_checks set status='withdrawn',decided_at=statement_timestamp(),updated_at=statement_timestamp()
+        where id=candidate.id and decided_at is null;
+      update private.evidence_artifacts set retain_until=least(coalesce(retain_until,'infinity'::timestamptz),statement_timestamp())
+        where case_id=candidate.id and state='clean';
+      clear_details:=true;
+    elsif greatest(coalesce(business_check.revoked_at,business_check.expires_at,business_check.decided_at),
+        case when business_check.kind='cipc_link' then
+          (select coalesce(root.revoked_at,root.expires_at) from private.frontend_cipc_latest_result l
+            join private.frontend_cipc_latest_result root on root.business_id=l.linked_business_id and root.owner_id=l.owner_id
+              and root.kind='cipc' and root.registration_number=l.registration_number
+            where l.business_id=business_check.business_id and l.id=business_check.id and l.status='approved') end)
+        <statement_timestamp()-interval '12 months'
+      and (not (business_check.status='approved' or business_check.revoked_at is not null)
+        or not exists(select 1 from private.frontend_business_checks o where o.business_id=business_check.business_id
+          and (o.kind='seen')=(business_check.kind='seen') and (o.status='approved' or o.revoked_at is not null)
+          and (o.decided_at,o.id)<(business_check.decided_at,business_check.id))) then
+      delete from private.frontend_business_checks where id=candidate.id;
+      business_checks:=business_checks+1;
+    else
+      clear_details:=coalesce(business_check.revoked_at,business_check.decided_at)<statement_timestamp()-interval '30 days';
+    end if;
+    if clear_details then
+      update private.frontend_business_checks set visit_address=null,visit_report=null
+        where id=candidate.id and (visit_address is not null or visit_report is not null);
+      changed:=found;
+      update private.frontend_business_seen_photos set latitude=null,longitude=null
+        where check_id=candidate.id and (latitude is not null or longitude is not null);
+      changed:=changed or found;
+      delete from private.frontend_business_check_messages where check_id=candidate.id;
+      changed:=changed or found;
+      delete from private.frontend_cipc_documents where check_id=candidate.id;
+      changed:=changed or found;
+      update private.frontend_cipc_reviews set representative_email=null,callback_record=null
+        where check_id=candidate.id and (representative_email is not null or callback_record is not null);
+      if changed or found then business_details:=business_details+1; end if;
+    end if;
+  end loop;
+
+  -- Five years after closure: the verification history of the account, once
+  -- every file is deleted, no ban still depends on it and the partner holds
+  -- no copy of its checks.
+  for candidate in
+    select x.user_id from private.account_closures x
+    where x.closed_at<statement_timestamp()-interval '5 years'
+      -- Shop visits go first, in their own time: internal.retention_posting_routes.
+      and not exists(select 1 from private.posting_route_cases v where v.owner_id=x.user_id)
+      and not exists(select 1 from private.legal_holds h where h.subject_id=x.user_id and h.released_at is null)
+      and not exists(select 1 from private.evidence_artifacts a where a.owner_id=x.user_id and a.state<>'deleted')
+      and not exists(select 1 from private.identity_checks k where k.owner_id=x.user_id
+        and k.session_id is not null and k.provider_deleted_at is null)
+      and not exists(select 1 from private.decisions d join private.evidence_cases c on c.id=d.case_id
+        where c.subject_id=x.user_id and (exists(select 1 from private.banned_identities b where b.decision_id=d.id)
+          or exists(select 1 from private.identity_ban_bindings b where b.decision_id=d.id)))
+      and (exists(select 1 from private.evidence_cases c where c.subject_id=x.user_id
+          and not exists(select 1 from private.decisions d where d.case_id=c.id and d.status='approved' and d.action='restrict_account'))
+        or exists(select 1 from private.verification_phone_challenges p where p.owner_id=x.user_id))
+    order by x.closed_at limit p_limit
+  loop
+    if not pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(candidate.user_id::text,2408)) then continue; end if;
+    -- Candidate discovery may precede other subjects' work in this batch.
+    -- Recheck preservation rules under the same lock used by hold writers.
+    if exists(select 1 from private.legal_holds h where h.subject_id=candidate.user_id and h.released_at is null)
+      or exists(select 1 from private.posting_route_cases v where v.owner_id=candidate.user_id)
+      or exists(select 1 from private.evidence_cases c join private.evidence_fraud_holds h on h.case_id=c.id
+        where c.subject_id=candidate.user_id and h.closed_at is null)
+      or exists(select 1 from private.evidence_artifacts a where a.owner_id=candidate.user_id and a.state<>'deleted')
+      or exists(select 1 from private.identity_checks k where k.owner_id=candidate.user_id
+        and k.session_id is not null and k.provider_deleted_at is null)
+      or exists(select 1 from private.decisions d join private.evidence_cases c on c.id=d.case_id
+        where c.subject_id=candidate.user_id and (exists(select 1 from private.banned_identities b where b.decision_id=d.id)
+          or exists(select 1 from private.identity_ban_bindings b where b.decision_id=d.id))) then continue; end if;
+    select coalesce(array_agg(c.id),'{}') into cases from private.evidence_cases c where c.subject_id=candidate.user_id;
+    delete from private.identity_submission_names where owner_id=candidate.user_id;
+    delete from private.verification_current_submissions where case_id=any(cases);
+    delete from private.identity_review_proposals where submission_id in(select s.id from private.verification_identity_submissions s
+      where s.owner_id=candidate.user_id) or decision_id in(select d.id from private.decisions d where d.case_id=any(cases));
+    delete from private.identity_ban_proposal_requests where owner_id=candidate.user_id;
+    delete from private.accepted_identity_facts where owner_id=candidate.user_id;
+    delete from private.decisions where case_id=any(cases) and not (status='approved' and action='restrict_account');
+    delete from private.evidence_access_log where case_id=any(cases);
+    delete from private.evidence_fraud_holds where case_id=any(cases);
+    delete from private.verification_identity_submissions where owner_id=candidate.user_id;
+    delete from private.evidence_artifacts where owner_id=candidate.user_id;
+    delete from private.verification_return_requests where case_id=any(cases);
+    delete from private.evidence_cases c where c.id=any(cases) and not exists(select 1 from private.decisions d where d.case_id=c.id);
+    delete from private.verification_phone_proofs where owner_id=candidate.user_id;
+    delete from private.verification_phone_challenges where owner_id=candidate.user_id;
+    delete from private.legal_holds where subject_id=candidate.user_id and released_at is not null;
+    histories:=histories+1;
+  end loop;
+
+  -- Authority-request logs: deleted 5 years after the search once every
+  -- named account is gone and none has an open legal hold (a search that
+  -- named nobody: 5 years after the search). An account is gone when it
+  -- closed more than 5 years ago, or when its Auth user no longer exists and
+  -- no erasure record is left either (the erasure record, kept 5 years after
+  -- the erasure, otherwise dates the closure).
+  delete from private.identity_disclosures where id in(select d.id from private.identity_disclosures d
+    where d.opened_at<statement_timestamp()-interval '5 years'
+      and coalesce((select bool_and((exists(select 1 from private.account_closures x where x.user_id=a.id
+            and x.closed_at<statement_timestamp()-interval '5 years')
+          or exists(select 1 from private.account_erasures e where e.user_id=a.id
+            and e.closed_at<statement_timestamp()-interval '5 years')
+          or (not exists(select 1 from auth.users u where u.id=a.id)
+            and not exists(select 1 from private.account_erasures e where e.user_id=a.id)))
+          and not exists(select 1 from private.legal_holds h where h.subject_id=a.id and h.released_at is null))
+        from unnest(d.subject_ids) a(id)),true)
+    order by d.opened_at,d.id limit p_limit for update skip locked);
+  get diagnostics disclosures=row_count;
+  -- The automatic ID check setting's change log: 5 years.
+  delete from private.identity_check_mode_events where id in(select e.id from private.identity_check_mode_events e
+    where e.changed_at<statement_timestamp()-interval '5 years'
+    order by e.changed_at,e.id limit p_limit for update skip locked);
+  get diagnostics mode_events=row_count;
+  -- Overdue partner deletions (holds excepted): a stalled or failing deletion
+  -- job shows here. Counted from dates the deletion job does not move (each
+  -- claim pushes provider_delete_due 5 minutes ahead): a day after the 30
+  -- days from the acceptance, otherwise 32 days after the check finished;
+  -- and only while the deletion is due (a claim's lease is at most 5 minutes
+  -- ahead) or, after an acceptance, never scheduled. A check waiting for a
+  -- person has no due date and is not counted.
+  select count(*) into overdue from private.identity_checks k
+    cross join lateral (select max(f.reviewed_at) as accepted_at from private.accepted_identity_facts f
+      where f.submission_id=k.submission_id) f
+    where k.session_id is not null and k.provider_deleted_at is null
+      and (k.provider_delete_due<=statement_timestamp()+interval '5 minutes'
+        or (k.provider_delete_due is null and f.accepted_at is not null))
+      and coalesce(f.accepted_at+interval '31 days',k.finished_at+interval '32 days')<statement_timestamp()
+      and not exists(select 1 from private.legal_holds h where h.subject_id=k.owner_id and h.released_at is null)
+      and not internal.evidence_fraud_held(k.case_id);
+
+  return jsonb_build_object('identity_numbers_erased',numbers,'phone_proofs',proofs,'phone_challenges',challenges,
+    'closed_account_localities',localities,'closed_account_terms_acceptances',acceptances,
+    'closed_account_signup_terms',signup_acceptances,'closed_account_communication_choices',choice_events,
+    'closed_account_verification_histories',histories,'failed_attempt_names',attempt_names,
+    'identity_checks',checks,'closed_account_ask_reasons',ask_reasons,'identity_disclosures',disclosures,
+    'identity_check_mode_events',mode_events,'overdue_partner_deletions',overdue,'return_reasons',return_reasons,
+    'business_check_details',business_details,'business_checks',business_checks);
+end;
+$function$;
+alter function internal.retention_verification(integer) owner to postgres;
+revoke all on function internal.retention_verification(integer) from public, anon, authenticated, service_role;
 
 CREATE OR REPLACE FUNCTION internal.claim_evidence_case(p_case_id uuid)
  RETURNS jsonb
@@ -1089,8 +1506,9 @@ begin
     failed:=1; raise warning 'posting route clean-up not read: %',sqlstate;
   end;
   begin
-    delete from private.posting_route_case_entries e where e.expires_at<=statement_timestamp();
-    delete from private.posting_route_case_codes c where c.expires_at<=statement_timestamp();
+    -- What was typed goes with its code. A code in use is left for the next run.
+    delete from private.posting_route_case_codes c where c.id in(select k.id from private.posting_route_case_codes k
+      where k.expires_at<=statement_timestamp() order by k.expires_at limit p_limit for update skip locked);
   exception when others then
     failed:=failed+1; raise warning 'posting route codes not cleaned: %',sqlstate;
   end;

@@ -36,7 +36,9 @@ begin
       raise exception 'this post cannot be resubmitted now' using errcode='PT409';end if;
     if p_action='reactivate' then
       current_digest:=internal.frontend_post_approval_digest(post.id);
-      unchanged:=post.status not in('draft','rejected') and exists(select 1 from private.frontend_post_approval_snapshots s where s.post_id=post.id and s.digest=current_digest);
+      unchanged:=post.status not in('draft','rejected') and exists(select 1 from private.frontend_post_approval_snapshots s where s.post_id=post.id and s.digest=current_digest
+          -- and the account still posts on what it posted on then
+          and s.basis is not distinct from internal.posting_basis(actor));
     end if;
     if post.status in('expired','sold','live') then
       update private.posts set status='paused',revision=revision+1 where id=post.id returning * into post;

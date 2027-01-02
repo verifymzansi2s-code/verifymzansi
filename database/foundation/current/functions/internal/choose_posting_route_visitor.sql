@@ -8,6 +8,7 @@ CREATE OR REPLACE FUNCTION internal.choose_posting_route_visitor(p_case uuid, p_
 AS $function$
 declare actor uuid:=internal.staff_actor('posting_route:configure'); x private.posting_route_cases;
 begin
+  if p_version is null then raise exception 'the version is required' using errcode='22023'; end if;
   x:=internal.lock_posting_route_case(p_case,p_version);
   actor:=internal.staff_actor('posting_route:configure');
   perform internal.assert_posting_route_visit_open(x.renewal_of is not null);
@@ -16,6 +17,10 @@ begin
     raise exception 'another staff member must do this' using errcode='42501',detail='posting_route_staff_not_allowed'; end if;
   if x.state<>'booked' or x.visit_at<=clock_timestamp() or x.identity_hmac is not null then
     raise exception 'this shop visit changed' using errcode='PT409',detail='posting_route_visit_changed'; end if;
+  -- One running approval for one address in a town: known before anybody travels.
+  if exists(select 1 from private.posting_route_permissions r where r.ended_at is null and r.owner_id<>x.owner_id and r.city_id=x.details->>'city_id'
+      and r.address_key=internal.posting_route_address_key(x.details->>'address')) then
+    raise exception 'another approved shop has this address' using errcode='PT409',detail='posting_route_same_address'; end if;
   perform internal.join_posting_route_case(x.id,x.owner_id,p_visitor,'gathering');
   perform pg_catalog.pg_advisory_xact_lock(9325,(extract(epoch from x.visit_at)/3600)::integer);
   if not exists(select 1 from internal.posting_route_visitors(x.id,x.owner_id,x.visit_at) v where v=p_visitor) then

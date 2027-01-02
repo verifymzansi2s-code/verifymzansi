@@ -11,7 +11,7 @@ create table private.posting_route_case_events (
   constraint posting_route_case_events_actor_check CHECK (actor_id IS NOT NULL OR (event = ANY (ARRAY['expired'::text, 'cancelled'::text, 'refused'::text]))),
   constraint posting_route_case_events_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES auth.users(id) ON DELETE RESTRICT,
   constraint posting_route_case_events_case_id_fkey FOREIGN KEY (case_id) REFERENCES private.posting_route_cases(id) ON DELETE CASCADE,
-  constraint posting_route_case_events_event_check CHECK (event = ANY (ARRAY['invited'::text, 'details_saved'::text, 'booked'::text, 'rebooked'::text, 'visitor_chosen'::text, 'visitor_confirmed'::text, 'code_shown'::text, 'code_used'::text, 'code_refused'::text, 'id_matched'::text, 'id_mismatch'::text, 'photo_added'::text, 'photo_removed'::text, 'photo_viewed'::text, 'reported'::text, 'visitor_refused'::text, 'call_recorded'::text, 'approved'::text, 'refused'::text, 'expired'::text, 'cancelled'::text])),
+  constraint posting_route_case_events_event_check CHECK (event = ANY (ARRAY['invited'::text, 'details_saved'::text, 'booked'::text, 'rebooked'::text, 'visitor_chosen'::text, 'visitor_confirmed'::text, 'code_shown'::text, 'code_used'::text, 'code_refused'::text, 'id_matched'::text, 'id_mismatch'::text, 'id_conflict'::text, 'photo_added'::text, 'photo_removed'::text, 'photo_viewed'::text, 'reported'::text, 'visitor_refused'::text, 'call_recorded'::text, 'approved'::text, 'refused'::text, 'expired'::text, 'cancelled'::text])),
   constraint posting_route_case_events_photo_check CHECK ((event ~~ 'photo%'::text) = (artifact_id IS NOT NULL)),
   constraint posting_route_case_events_pkey PRIMARY KEY (id)
 );

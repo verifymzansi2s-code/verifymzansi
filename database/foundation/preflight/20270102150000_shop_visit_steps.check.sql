@@ -26,23 +26,26 @@ with functions(signature,reviewed,applied,definer,member,volatility) as (values
       ('internal.posting_route_text(text,integer,integer)',null::text,'26f65aff8c50dc6fb226d4339690b85a',false,'','vv'),
       ('internal.lock_posting_route_case(uuid,integer)',null::text,'20cf6e66d50860b663667b066982f5ee',false,'','vv'),
       ('internal.assert_posting_route_visit_open(boolean)',null::text,'69c38746871038ce775f4ac417bfb8a1',false,'','vv'),
-      ('internal.join_posting_route_case(uuid,uuid,uuid,text)',null::text,'e5d29b9c8a64f6e5b0dc7a07f21918ce',false,'','vv'),
-      ('internal.posting_route_visitors(uuid,uuid,timestamp with time zone)',null::text,'e6ca2b006f883a46073e25c214eb8aaf',false,'','vv'),
+      ('internal.posting_route_took_part(uuid,uuid,text)',null::text,'f07f57ee326e5f23cfc6dcfcee1e181b',false,'','vv'),
+      ('internal.posting_route_address_key(text)',null::text,'eb4f699b2ad561dbf29a63d95ac5b45f',false,'','vv'),
+      ('internal.posting_route_own_identity(uuid,text)',null::text,'d6e738f10e7820560174861a3adde407',false,'','vv'),
+      ('internal.join_posting_route_case(uuid,uuid,uuid,text)',null::text,'bf45435eb6fdb195cc11313b2fd7ef16',false,'','vv'),
+      ('internal.posting_route_visitors(uuid,uuid,timestamp with time zone)',null::text,'7a6ff538df34012433bc435851d7a7bc',false,'','vv'),
       ('internal.void_posting_route_visit(uuid)',null::text,'6962f830f155d48ac445e5b1b1e78a63',false,'','vv'),
       ('internal.invite_posting_route_visit(uuid)',null::text,'ab89c8598a080f0489d467373f7f523f',false,'','vv'),
-      ('internal.save_posting_route_visit_details(uuid,integer,text,text,text)',null::text,'03d0ced20e2e9dfba0d8e9301083971e',false,'','vv'),
-      ('internal.book_posting_route_visit(uuid,integer,timestamp with time zone,text)',null::text,'03562c0ea0797581e265195989249b22',false,'','vv'),
-      ('internal.choose_posting_route_visitor(uuid,integer,uuid)',null::text,'f2346a972165625e191148ec3c5499f5',false,'','vv'),
-      ('internal.show_posting_route_code(uuid,integer,uuid,text)',null::text,'255a93d4e55bb077db9b36eb3c9b60d0',false,'','vv'),
-      ('internal.use_posting_route_code(uuid,integer,text)',null::text,'4580e1fec52ee21b9c5d7188b2ad7ee0',false,'','vv'),
-      ('internal.record_posting_route_id_entry(uuid,uuid,uuid,text)',null::text,'b858654fa03212683dfdb7cf4ac0ea31',false,'','vv'),
+      ('internal.save_posting_route_visit_details(uuid,integer,text,text,text)',null::text,'b75729367f5bb997a1c256f7a747d81f',false,'','vv'),
+      ('internal.book_posting_route_visit(uuid,integer,timestamp with time zone,text)',null::text,'abf04dfdcea3a5012fc51ff4efeadd35',false,'','vv'),
+      ('internal.choose_posting_route_visitor(uuid,integer,uuid)',null::text,'84a2c602baeebf0aedb183a64dd4034c',false,'','vv'),
+      ('internal.show_posting_route_code(uuid,integer,uuid,text)',null::text,'f83414c7b90a06425d6cb2f6b27ac0a0',false,'','vv'),
+      ('internal.use_posting_route_code(uuid,integer,text)',null::text,'f127832ef7d83f8f4085edb6d3045c5e',false,'','vv'),
+      ('internal.record_posting_route_id_entry(uuid,integer,uuid,uuid,uuid,text)',null::text,'e3ae15cf2593cddc7562fdde3b40816f',false,'','vv'),
       ('internal.posting_route_visit_in_hand(uuid)',null::text,'8ed7f8c2762eb8e85d5ed27dfee67fc6',false,'','vv'),
       ('internal.reserve_posting_route_photo(uuid,text,text,boolean,numeric,numeric)',null::text,'80fe3c15b72306d9a61ff18795340ed9',false,'','vv'),
       ('internal.remove_posting_route_photo(uuid,uuid)',null::text,'f15f6957fbf84c3aa745ad5cca4b7a6f',false,'','vv'),
       ('internal.report_posting_route_visit(uuid,integer,jsonb)',null::text,'be2ae91690573bed758c12042265f2df',false,'','vv'),
       ('internal.refuse_posting_route_visit(uuid,text)',null::text,'26460f4d1374272bd576eabaa40e0d14',false,'','vv'),
       ('internal.cancel_posting_route_visit(uuid)',null::text,'f80951136c8126791539f44ef16f3405',false,'','vv'),
-      ('internal.end_posting_route_visit(uuid,text)',null::text,'3cde31beca39b4cc78d58945b4cf1ab6',false,'','vv')
+      ('internal.end_posting_route_visit(uuid,text)',null::text,'8e7b55fa64fc5aca203170e344f91bc1',false,'','vv')
 ), found as (
   select f.*,(select md5(replace(p.prosrc,E'\r\n',E'\n')) from pg_proc p where p.oid=to_regprocedure(f.signature)) as body,
     to_regprocedure(f.signature) is null or not (not exists(select 1 from pg_proc p where p.oid=to_regprocedure(f.signature)
@@ -79,8 +82,8 @@ with functions(signature,reviewed,applied,definer,member,volatility) as (values
   from found f
 )
 select 'summary' as kind,
-  'shop visit steps: ' || case when s.settings_ok and s.done and s.tables='ca4028a9ad0a833637b4cc86a7e9da32' then 'already applied'
-      when s.settings_ok and s.waiting and s.tables='ca4028a9ad0a833637b4cc86a7e9da32' and s.approvals=0 and s.open_routes=0 then 'update not applied'
+  'shop visit steps: ' || case when s.settings_ok and s.done and s.tables='6e63036ddc872356b29cfcebe9b44e54' then 'already applied'
+      when s.settings_ok and s.waiting and s.tables='6e63036ddc872356b29cfcebe9b44e54' and s.approvals=0 and s.open_routes=0 then 'update not applied'
       else 'unexpected state' end
     || '; approvals: ' || s.approvals || '; open routes: ' || s.open_routes as detail
 from state s
@@ -91,4 +94,4 @@ union all
 select 'problem','the settings or grants of '||f.signature||' were changed; do not apply the update' from found f where not f.settings_ok
 union all
 select 'problem','the tables, triggers or the staff history view are not as expected ('||coalesce(s.tables,'missing')||'); do not apply the update'
-  from state s where (s.done and s.tables is distinct from 'ca4028a9ad0a833637b4cc86a7e9da32') or (s.waiting and s.tables is distinct from 'ca4028a9ad0a833637b4cc86a7e9da32');
+  from state s where (s.done and s.tables is distinct from '6e63036ddc872356b29cfcebe9b44e54') or (s.waiting and s.tables is distinct from '6e63036ddc872356b29cfcebe9b44e54');

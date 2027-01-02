@@ -68,8 +68,9 @@ begin
     failed:=1; raise warning 'posting route clean-up not read: %',sqlstate;
   end;
   begin
-    delete from private.posting_route_case_entries e where e.expires_at<=statement_timestamp();
-    delete from private.posting_route_case_codes c where c.expires_at<=statement_timestamp();
+    -- What was typed goes with its code. A code in use is left for the next run.
+    delete from private.posting_route_case_codes c where c.id in(select k.id from private.posting_route_case_codes k
+      where k.expires_at<=statement_timestamp() order by k.expires_at limit p_limit for update skip locked);
   exception when others then
     failed:=failed+1; raise warning 'posting route codes not cleaned: %',sqlstate;
   end;

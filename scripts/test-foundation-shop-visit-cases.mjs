@@ -14,15 +14,25 @@
 // Needs a local Docker daemon; it takes no connection settings at all.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { useReviewedIdentity } from "./lib/foundation-shop-visit-world.mjs";
 import {
   checkBodiesPreflightAndApply,
   fingerprintOf,
+  psqlSessions,
   runTwoAdminUpdateCheck,
 } from "./lib/foundation-staff-payment-world.mjs";
 
 const UPDATE = "20270102120000_shop_visit_cases.sql";
 const LABEL = "shop visit cases";
 const BODIES = {
+  "internal.review_posting_route_block_release(uuid,timestamp with time zone,boolean)": [
+    "cd103d4e1d5613b086fb40a95a203897",
+    "0e7771d8094583b0a43ad92475477422",
+  ],
+  "internal.retention_verification(integer)": [
+    "52696e048717f2dccc9b70a6a0d59d01",
+    "c6a328edc2222d3a32d92d9a15384c7c",
+  ],
   "internal.claim_evidence_case(uuid)": [
     "19bc119ca81fe40c94507b5050f4b034",
     "16c02132ab9c45802261f817bd3ded63",
@@ -65,7 +75,7 @@ const BODIES = {
   ],
   "internal.retention_posting_routes(integer)": [
     "608df4b35bc73ddafded910ddde68ea4",
-    "ee93e2c477a409b7510d311ef5db962c",
+    "7cd84a914a7af7f866dafe93bd5c6c05",
   ],
 };
 const FRESH = [
@@ -95,18 +105,16 @@ await runTwoAdminUpdateCheck(
       assert.notEqual(result.status, 0, "the command succeeded");
       assert.match(result.stderr, message);
     };
-    const plain = () => {
-      const o = world.user(`v-plain-${randomUUID().slice(0, 8)}`);
-      return [
-        Object.keys(json(`select internal.frontend_privacy_export_data('${o.id}')`)).filter(
-          (n) => n !== "shop_visits"
-        ),
-        Object.keys(json("select internal.run_retention(1000)")).sort(),
-        q(
-          `select count(*) from unnest(internal.unavailable_viewing_hours('${o.id}',null,null,false))`
-        ),
-      ];
-    };
+    // One ordinary account, before and after: what it exports, the clean-up and
+    // the hours it cannot book.
+    const ordinary = world.user("v-plain");
+    const plain = () => ({
+      data: json(`select internal.frontend_privacy_export_data('${ordinary.id}')`),
+      retention: json("select internal.run_retention(1000)"),
+      hours: q(
+        `select h from unnest(internal.unavailable_viewing_hours('${ordinary.id}',null,null,false)) h where h between now()+interval '2 hours' and now()+interval '29 days' order by h`
+      ),
+    });
     let before;
     await check("before the update: an ordinary account", () => {
       before = plain();
@@ -121,7 +129,15 @@ await runTwoAdminUpdateCheck(
     await check(
       "after the update an ordinary account gets the same, and nothing is recorded",
       () => {
-        assert.deepEqual(plain(), before);
+        // The new parts, and nothing else: an empty dataset and four zero counters.
+        const { data, retention, hours } = plain();
+        const { shop_visits: visits, ...rest } = data;
+        assert.deepEqual(visits, []);
+        for (const k of ["visit_ran_out", "visit_places", "visit_details", "visit_history"]) {
+          assert.equal(retention.posting_routes[k], 0, k);
+          delete retention.posting_routes[k];
+        }
+        assert.deepEqual({ data: rest, retention, hours }, before);
         for (const t of TABLES) assert.equal(kit.count(`private.${t}`), 0, t);
       }
     );
@@ -300,8 +316,39 @@ await runTwoAdminUpdateCheck(
       q(
         `set session_replication_role=replica;update private.account_closures set closed_at=closed_at-interval '6 years',evidence_delete_after=evidence_delete_after-interval '6 years' where user_id='${c.o.id}';update private.evidence_artifacts set state='deleted',deleted_at=now() where owner_id='${c.o.id}'`
       );
+      const left = () =>
+        one(
+          `select (select count(*) from private.evidence_cases where id='${c.id}')||' '||(select count(*) from private.posting_route_cases where id='${c.id}')`
+        );
+      // The visit has its own time; the history of the account waits for it.
       q("select internal.run_retention(1000)");
-      assert.equal(one(`select count(*) from private.evidence_cases where id='${c.id}'`), "0");
+      assert.equal(left(), "1 1");
+      old(c.id, "13 months");
+      for (let i = 0; i < 3; i++) q("select internal.run_retention(1000)");
+      assert.equal(left(), "0 0");
+    });
+    await check("expired codes: a few at a time, and one in use stops no other", async () => {
+      const cases = ["v-code1", "v-code2", "v-code3"].map((label) => open(label));
+      for (const [i, c] of cases.entries())
+        q(`with k as (insert into private.posting_route_case_codes(case_id,case_version,visitor_id,owner_session,digest,created_at,expires_at)
+            values('${c.id}',1,'${visitor.id}',gen_random_uuid(),'${"e".repeat(64)}',now()-interval '${40 - i} minutes',now()-interval '${30 - i} minutes') returning id,expires_at)
+          insert into private.posting_route_case_entries select '${c.id}','owner',1,k.id,gen_random_uuid(),'${fingerprintOf("v-code")}',k.expires_at from k`);
+      const left = () =>
+        cases.map((c) =>
+          one(
+            `select (select count(*) from private.posting_route_case_codes where case_id='${c.id}')+(select count(*) from private.posting_route_case_entries where case_id='${c.id}')`
+          )
+        );
+      const held = psqlSessions(database).session(
+        `begin;select 1 from private.posting_route_case_codes where case_id='${cases[0].id}' for update;select pg_sleep(4);commit;`
+      );
+      await new Promise((done) => setTimeout(done, 1200));
+      const x = json("select internal.retention_posting_routes(1)");
+      assert.equal(x.failed, 0);
+      assert.deepEqual(left(), ["2", "0", "2"]);
+      await held;
+      q("select internal.retention_posting_routes(1000)");
+      assert.deepEqual(left(), ["0", "0", "0"]);
     });
     await check("history is fixed outside the clean-up", () => {
       const c = open("v-hist");
@@ -365,6 +412,48 @@ await runTwoAdminUpdateCheck(
         ),
         "0"
       );
+    });
+    await check("a fingerprint found to be wrong is not blocked by a later ban", () => {
+      useReviewedIdentity(kit, admin, admin2);
+      const inside = (p, sql) =>
+        staff(p, sql).replace("set role authenticated;", "set role postgres;");
+      const print = fingerprintOf("v-wrong");
+      const c = open(
+        "v-wrong",
+        `update private.posting_route_cases set identity_hmac='${print}',confirmed_name='Synthetic Person' where id=':id';`
+      );
+      for (const p of [admin, admin2])
+        q(inside(p, `select internal.record_posting_route_staff_answer('${c.o.id}',true);`));
+      const blocks = () =>
+        one(
+          `select count(*) from private.posting_route_blocks where owner_id='${c.o.id}' and kind='identity' and lifted_at is null and released_at is null`
+        );
+      applyBan(c.o.id);
+      assert.equal(blocks(), "1");
+      const block = one(
+        `select id from private.posting_route_blocks where owner_id='${c.o.id}' and kind='identity'`
+      );
+      q(
+        inside(
+          admin,
+          `select internal.propose_posting_route_block_release('${block}','Synthetic: the wrong person was confirmed');`
+        )
+      );
+      const at = one(
+        `select release_proposed_at from private.posting_route_blocks where id='${block}'`
+      );
+      q(
+        inside(
+          admin2,
+          `select internal.review_posting_route_block_release('${block}','${at}',true);`
+        )
+      );
+      assert.equal(blocks(), "0");
+      q(
+        `update private.frontend_account_restrictions set lifted_at=now(),lifted_by='${admin2.id}',lift_reason='Synthetic lift' where account_id='${c.o.id}' and lifted_at is null`
+      );
+      applyBan(c.o.id);
+      assert.equal(blocks(), "0");
     });
     await check("ordinary staff commands refuse a visit", () => {
       const c = open("v-refuse");

@@ -8,6 +8,7 @@ CREATE OR REPLACE FUNCTION internal.save_posting_route_visit_details(p_case uuid
 AS $function$
 declare actor uuid:=internal.price_draft_actor(); x private.posting_route_cases; shop text; place text;
 begin
+  if p_version is null then raise exception 'the version is required' using errcode='22023'; end if;
   x:=internal.lock_posting_route_case(p_case,p_version);
   actor:=internal.price_draft_actor();
   if x.owner_id<>actor then raise exception 'shop visit not found' using errcode='PT404'; end if;
