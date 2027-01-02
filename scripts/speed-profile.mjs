@@ -40,6 +40,8 @@ const PAGES = [
   "/search",
   "/login",
 ];
+/** The browsers can look up no address but this machine's own. */
+const LOCAL_ONLY = `MAP * ~NOTFOUND , EXCLUDE ${HOST}`;
 const DETAIL_PATHS = { business: "/mzansi-business", event: "/tourism-events" };
 
 /** The area pages plus one post of each kind the test copy holds. */
@@ -61,29 +63,52 @@ export function assertVisitorPage(html) {
     );
 }
 
-/** Proves that the pop-up opens and that cards rise into place on scrolling. */
+/** Proves that the pop-up opens and that a card below the fold rises into
+ * place when the visitor reaches it (src/components/marketing/auto-reveal.tsx). */
 async function assertVisitorBehaviour(baseUrl) {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ args: [`--host-resolver-rules=${LOCAL_ONLY}`] });
   try {
     const page = await browser.newPage({ viewport: { width: 412, height: 823 } });
     await page.addInitScript(() => {
       const animate = Element.prototype.animate;
-      window.__animations = 0;
+      window.__entrances = [];
       Element.prototype.animate = function (...args) {
-        window.__animations++;
-        return animate.apply(this, args);
+        const belowFold = this.getBoundingClientRect().top > window.innerHeight;
+        const animation = animate.apply(this, args);
+        if (belowFold) window.__entrances.push({ card: this, animation });
+        return animation;
       };
     });
     await page.goto(baseUrl);
-    const popUp = page.getByRole("dialog");
+    const popUp = page.getByRole("dialog", { name: "We're launching soon." });
     await popUp.waitFor({ state: "visible", timeout: 20_000 }).catch(() => {
       throw new Error("The pre-launch pop-up did not open, so this is not what a visitor gets");
     });
+    await popUp.getByRole("button", { name: "Close", exact: true }).click();
+    await popUp.waitFor({ state: "hidden" });
+    const noEntrance = () => {
+      throw new Error("No card rose into place on scrolling, so this is not what a visitor gets");
+    };
     await page
-      .waitForFunction(() => window.__animations > 0, null, { timeout: 20_000 })
-      .catch(() => {
-        throw new Error("No card entrance was prepared, so this is not what a visitor gets");
-      });
+      .waitForFunction(
+        () => {
+          window.__waiting = window.__entrances.find(
+            ({ card, animation }) => card.isConnected && animation.playState === "paused"
+          );
+          return Boolean(window.__waiting);
+        },
+        null,
+        { timeout: 20_000 }
+      )
+      .catch(noEntrance);
+    await page.evaluate(() => window.__waiting.card.scrollIntoView({ block: "center" }));
+    await page
+      .waitForFunction(
+        () => ["running", "finished"].includes(window.__waiting.animation.playState),
+        null,
+        { timeout: 10_000 }
+      )
+      .catch(noEntrance);
   } finally {
     await browser.close();
   }
@@ -103,7 +128,10 @@ async function startWebsite() {
   const deadline = Date.now() + 240_000;
   while (true) {
     if (server.exitCode !== null) throw new Error("The website stopped before it was ready");
-    const ready = await fetch(BASE_URL, { signal: AbortSignal.timeout(5_000) }).then(
+    const ready = await fetch(BASE_URL, {
+      redirect: "error",
+      signal: AbortSignal.timeout(5_000),
+    }).then(
       (response) => response.ok,
       () => false
     );
@@ -128,12 +156,12 @@ async function main() {
   const shared = JSON.parse(await readFile("lighthouse.config.json", "utf8"));
   const server = await startWebsite();
   try {
-    assertVisitorPage(await (await fetch(BASE_URL)).text());
+    assertVisitorPage(await (await fetch(BASE_URL, { redirect: "error" })).text());
     await assertVisitorBehaviour(BASE_URL);
     const { posts } = JSON.parse(await readFile(E2E_FIXTURE.stateFile, "utf8"));
     const summary = await auditPages(
       {
-        chromeFlags: shared.chromeFlags,
+        chromeFlags: `${shared.chromeFlags} --host-resolver-rules="${LOCAL_ONLY}"`,
         // Speed only: some of these pages are kept out of search on purpose.
         thresholds: { performance: shared.thresholds.performance },
         pageTimeoutMs: 90_000,

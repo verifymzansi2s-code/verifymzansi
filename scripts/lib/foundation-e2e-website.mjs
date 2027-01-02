@@ -128,6 +128,8 @@ export const SPEED_PROFILE_SETTINGS = {
   PLAYWRIGHT_TEST_MODE: "",
   NEXT_PUBLIC_PLAYWRIGHT_TEST_MODE: "",
   ENABLE_MOCK_OZOW: "",
+  // The build tool sends no usage reports.
+  NEXT_TELEMETRY_DISABLED: "1",
 };
 
 export function foundationWebsiteEnv(

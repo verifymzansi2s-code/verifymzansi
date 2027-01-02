@@ -49,10 +49,17 @@ test("browser failures and missing category scores cannot report success", () =>
 });
 
 const config = { chromeFlags: "", thresholds: { performance: 0.7 } };
-const good = (score = 0.8, lcp = 2000) => ({
+const good = (score = 0.8, lcp = 2000, path = "/") => ({
   lighthouseVersion: "13",
+  finalDisplayedUrl: `http://127.0.0.1:1${path}`,
   categories: { performance: { score } },
-  audits: { "largest-contentful-paint": { numericValue: lcp } },
+  audits: {
+    "first-contentful-paint": { numericValue: 1000 },
+    "largest-contentful-paint": { numericValue: lcp },
+    "total-blocking-time": { numericValue: 0 },
+    "cumulative-layout-shift": { numericValue: 0 },
+    "speed-index": { numericValue: 1500 },
+  },
 });
 const fine = { exitCode: 0, signal: null, error: null };
 
@@ -68,6 +75,7 @@ async function audit(steps, { paths = ["/"], runs } = {}) {
       async ({ url, prefix }) => {
         calls.push(new URL(url).pathname);
         const [report, ended = fine] = steps.shift();
+        if (report instanceof Error) throw report;
         if (report !== undefined)
           await writeFile(
             `${prefix}.report.json`,
@@ -95,6 +103,9 @@ test("an errored, missing or broken report fails after one more try", async () =
   for (const [report, reason] of [
     [{ ...good(), runtimeError: { message: "NO_NAVSTART" } }, /NO_NAVSTART/],
     [undefined, /wrote no report/],
+    [{ ...good(), audits: {} }, /lacks fcp, lcp, tbt, cls/],
+    [good(0.8, 2000, "/login"), /ended on .*\/login instead/],
+    [new Error("EBUSY"), /EBUSY/],
     ['{"categories":', /JSON/],
   ]) {
     const { summary, calls } = await audit([[report], [report]]);
@@ -107,7 +118,13 @@ test("an errored, missing or broken report fails after one more try", async () =
 
 test("a second try can succeed, and one bad page does not stop the others", async () => {
   const { summary, calls } = await audit(
-    [[undefined], [undefined], [undefined], [good()], [good()]],
+    [
+      [undefined],
+      [undefined],
+      [undefined],
+      [good(0.8, 2000, "/second-try")],
+      [good(0.8, 2000, "/good")],
+    ],
     {
       paths: ["/bad", "/second-try", "/good"],
     }

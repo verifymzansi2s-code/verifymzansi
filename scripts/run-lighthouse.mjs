@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -34,8 +35,43 @@ export function evaluateScores(report, thresholds) {
   });
 }
 
+/** Refuses a report that lacks a speed figure, or that measured another page. */
+export function assertCompleteReport(report, url) {
+  const missing = Object.entries(METRICS).filter(
+    ([, audit]) => !Number.isFinite(report.audits?.[audit]?.numericValue)
+  );
+  if (missing.length > 0)
+    throw new Error(`The report lacks ${missing.map(([name]) => name).join(", ")}.`);
+  const final = report.finalDisplayedUrl;
+  const same = (address) => {
+    const { origin, pathname } = new URL(address);
+    return `${origin}${pathname}`;
+  };
+  if (!URL.canParse(final ?? "") || same(final) !== same(url))
+    throw new Error(`The browser ended on ${final ?? "no page"} instead.`);
+}
+
+/**
+ * Ends the browser a stopped Lighthouse left behind, so it cannot slow the next
+ * measurement. Only a browser started with this run's own marker matches.
+ */
+function stopBrowser(marker) {
+  if (process.platform === "win32")
+    spawnSync(
+      "powershell",
+      [
+        "-NoProfile",
+        "-Command",
+        `Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -like '*${marker}*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`,
+      ],
+      { stdio: "ignore", windowsHide: true, timeout: 30000 }
+    );
+  else spawnSync("pkill", ["-KILL", "-f", "--", marker], { stdio: "ignore", timeout: 30000 });
+}
+
 /** One Lighthouse process. Says how it ended; the report decides the result. */
 function runLighthouse({ url, prefix, chromeFlags, timeoutMs }) {
+  const marker = `vm-lighthouse-${randomUUID()}`;
   const result = spawnSync(
     process.execPath,
     [
@@ -45,10 +81,11 @@ function runLighthouse({ url, prefix, chromeFlags, timeoutMs }) {
       "--output=json",
       "--output=html",
       `--output-path=${prefix}`,
-      `--chrome-flags=${chromeFlags}`,
+      `--chrome-flags=${chromeFlags} --${marker}`,
     ],
     { stdio: "inherit", timeout: timeoutMs }
   );
+  if (result.error || result.signal) stopBrowser(marker);
   return {
     exitCode: result.status,
     signal: result.signal,
@@ -95,17 +132,19 @@ export function describeReport(report) {
  * ended badly (kept as a note). A missing, broken or errored report never does.
  */
 async function measure({ url, prefix, config, run }) {
-  // A report from an earlier attempt must never pass for this one.
-  for (const type of ["json", "html"]) await rm(`${prefix}.report.${type}`, { force: true });
-  const ended = await run({
-    url,
-    prefix,
-    chromeFlags: config.chromeFlags,
-    timeoutMs: config.pageTimeoutMs ?? 180000,
-  });
+  let ended = null;
   try {
+    // A report from an earlier attempt must never pass for this one.
+    for (const type of ["json", "html"]) await rm(`${prefix}.report.${type}`, { force: true });
+    ended = await run({
+      url,
+      prefix,
+      chromeFlags: config.chromeFlags,
+      timeoutMs: config.pageTimeoutMs ?? 180000,
+    });
     const report = JSON.parse(await readFile(`${prefix}.report.json`, "utf8"));
     const scores = evaluateScores(report, config.thresholds);
+    assertCompleteReport(report, url);
     return { valid: true, process: ended, scores, ...describeReport(report) };
   } catch (error) {
     const reason = error.code === "ENOENT" ? "Lighthouse wrote no report." : error.message;
@@ -153,7 +192,7 @@ export async function auditPages(config, baseUrl, outputDir = "tmp/lighthouse", 
         const prefix = resolve(outputDir, `page-${page.index + 1}${suffix}`);
         const result = await measure({ url: page.url, prefix, config, run: run ?? runLighthouse });
         page.attempts.push({ round, attempt, report: `${prefix}.report.json`, ...result });
-        const { exitCode, signal, error } = result.process;
+        const { exitCode, signal, error } = result.process ?? {};
         if (result.valid && (exitCode !== 0 || signal || error))
           console.log(
             `::notice::${page.url}: the report is complete, but Lighthouse ended with ${error ?? signal ?? `exit code ${exitCode}`}.`
