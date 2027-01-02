@@ -109,7 +109,7 @@ async function up(fixture) {
     // The speed profile's copy holds extra Market posts the browser tests must not see.
     if (Boolean(existing.speedProfile) !== speedProfile)
       throw new Error(
-        `This copy was seeded for ${existing.speedProfile ? "the speed profile" : "the browser tests"}; run \`node --import tsx scripts/foundation-e2e.mjs reset\` first`
+        `This copy was seeded for ${existing.speedProfile ? "the speed profile" : "the browser tests"}; run \`node --import tsx scripts/foundation-e2e.mjs reset\` first${speedProfile ? ", with VERIFYMZANSI_SPEED_PROFILE=1" : ""}`
       );
     log("Test people and posts already seeded.");
     return { status, state: existing };
