@@ -6,11 +6,14 @@
 // - the password breach check (a k-anonymity range request) is answered here
 //   with "not found", so registration works without the internet, except for
 //   the copy's one known-breached test password (KNOWN_BREACHED_PASSWORD);
+// - in the speed profile only (`localPhotos`), a read from the copy's made-up
+//   storage account is answered from public/e2e-media: browser test mode, which
+//   serves those files otherwise, is off there;
 // - every other request is refused before it leaves the machine.
 // Each answered or refused request is recorded (origin only, no path, query or
 // body) in tmp/foundation-e2e/outbound.jsonl, so browser tests can prove that
 // no provider (SMS, email, payments, identity checks) was contacted.
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { OUTBOUND_LOG_FILE } from "./foundation-e2e-target.mjs";
 
@@ -59,6 +62,56 @@ export function breachCheckReply(prefix = "") {
     : padding;
 }
 
+/** The copy's made-up storage account (R2_ACCOUNT_ID and R2_PUBLIC_BUCKET in
+ * foundation-e2e-website.mjs); no such account exists. */
+const LOCAL_STORAGE_HOST = "verifymzansi-public.playwright-r2-account.r2.cloudflarestorage.com";
+
+function photoType(bytes) {
+  if (bytes.toString("latin1", 8, 12) === "WEBP") return "image/webp";
+  if (bytes.toString("latin1", 4, 8) === "ftyp") return "video/mp4";
+  if (bytes.toString("latin1", 1, 4) === "PNG") return "image/png";
+  return "image/jpeg";
+}
+
+/**
+ * Answers a storage read from the copy's own files, in the storage service's
+ * own format. Null for anything else, which stays refused.
+ * @param {string} href
+ * @param {{ root: string, method: string, range?: string | null }} options
+ */
+export function localPhotoReply(href, { root, method, range }) {
+  const url = URL.canParse(href) ? new URL(href) : null;
+  if (url?.protocol !== "https:" || url.host !== LOCAL_STORAGE_HOST) return null;
+  if (method !== "GET" && method !== "HEAD") return null;
+  let bytes;
+  try {
+    // One plain file name below media/, so a key never leaves the folder.
+    const name = /^\/media\/([A-Za-z0-9-]+(?:\.[A-Za-z0-9]+)*)$/.exec(url.pathname)?.[1];
+    bytes = name && readFileSync(path.join(root, "public", "e2e-media", "media", name));
+  } catch {
+    // Missing: answered as the storage service does, below.
+  }
+  if (!bytes)
+    return new Response(
+      method === "HEAD" ? null : "<Error><Code>NoSuchKey</Code><Message>Missing</Message></Error>",
+      { status: 404, headers: { "Content-Type": "application/xml" } }
+    );
+  const headers = { "Content-Type": photoType(bytes), "Accept-Ranges": "bytes" };
+  const wanted = /^bytes=(\d+)-(\d*)$/.exec(range ?? "");
+  const start = wanted ? Number(wanted[1]) : 0;
+  const end = wanted?.[2] ? Math.min(Number(wanted[2]), bytes.length - 1) : bytes.length - 1;
+  const part = wanted && start <= end ? bytes.subarray(start, end + 1) : bytes;
+  const partial = part !== bytes;
+  return new Response(method === "HEAD" ? null : part, {
+    status: partial ? 206 : 200,
+    headers: {
+      ...headers,
+      "Content-Length": String(part.length),
+      ...(partial ? { "Content-Range": `bytes ${start}-${end}/${bytes.length}` } : {}),
+    },
+  });
+}
+
 function originOf(href) {
   try {
     return new URL(href).origin;
@@ -69,9 +122,13 @@ function originOf(href) {
 
 /**
  * Replaces globalThis.fetch with the fence. Returns the installed function.
- * @param {{ root?: string, fetchImpl?: typeof fetch }} [options]
+ * @param {{ root?: string, fetchImpl?: typeof fetch, localPhotos?: boolean }} [options]
  */
-export function installOutboundGuard({ root = process.cwd(), fetchImpl = globalThis.fetch } = {}) {
+export function installOutboundGuard({
+  root = process.cwd(),
+  fetchImpl = globalThis.fetch,
+  localPhotos = false,
+} = {}) {
   if (typeof fetchImpl !== "function") throw new Error("No fetch to guard");
   const file = path.resolve(root, OUTBOUND_LOG_FILE);
   const record = (origin, outcome) => {
@@ -97,6 +154,15 @@ export function installOutboundGuard({ root = process.cwd(), fetchImpl = globalT
         status: 200,
         headers: { "Content-Type": "text/plain" },
       });
+    }
+    if (localPhotos) {
+      const request = input instanceof Request ? input : null;
+      const reply = localPhotoReply(href, {
+        root,
+        method: (init?.method ?? request?.method ?? "GET").toUpperCase(),
+        range: new Headers(init?.headers ?? request?.headers).get("range"),
+      });
+      if (reply) return reply;
     }
     record(originOf(href), "blocked");
     throw new TypeError("fetch failed: the foundation test copy keeps requests on this machine");

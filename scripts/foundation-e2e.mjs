@@ -229,6 +229,8 @@ try {
     // hidden feature at its launch value; playwright.launch-config.config.ts).
     const env = foundationWebsiteEnv(status, {
       launchConfig: process.env.VERIFYMZANSI_LAUNCH_CONFIG === "1",
+      // VERIFYMZANSI_SPEED_PROFILE=1: browser test mode off (scripts/speed-profile.mjs).
+      speedProfile: process.env.VERIFYMZANSI_SPEED_PROFILE === "1",
     });
     if (command === "build") build(env);
     if (command === "serve") {

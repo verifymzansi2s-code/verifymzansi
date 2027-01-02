@@ -1,0 +1,81 @@
+name: Speed profile
+
+# Measures the website as a visitor gets it (scripts/speed-profile.mjs): a
+# production build with browser test mode off, on the same private local test
+# copy as e2e-foundation.yml. Browser test mode leaves out the pre-launch
+# pop-up, the card entrance and the server's caches, so the browser tests
+# cannot see what those cost. Five runs of every page; the job's summary shows
+# the median with the lowest and highest, and the raw reports are kept.
+# Nothing here reaches the live website, a hosted project or a real provider,
+# and the job needs no secrets.
+#
+# Advisory: it reports and blocks nothing. The job continues on error, is not a
+# required check and is not part of the CI run the deploy waits for. Blocking
+# limits stay in scripts/check-bundle-budget.ts.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, ready_for_review, labeled]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  speed-profile:
+    name: speed-profile (advisory)
+    # Once per pull request, when it is ready for review; again with the
+    # run-full-ci label.
+    if: >-
+      ${{ github.event_name != 'pull_request' ||
+      (github.event.action == 'labeled' && github.event.label.name == 'run-full-ci') ||
+      (github.event.action != 'labeled' && !github.event.pull_request.draft) }}
+    concurrency:
+      group: speed-profile-${{ github.event.pull_request.number || format('{0}-{1}', github.event_name, github.sha) }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/install-browsers
+      # Same reason as e2e-foundation.yml: keep the copy's fixed ports out of
+      # Linux's ephemeral range.
+      - name: Keep the test copy's ports out of the ephemeral range
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=55440-55460
+      - name: Start the test copy (local stack, schema proof, test people)
+        timeout-minutes: 5
+        run: node --import tsx scripts/foundation-e2e.mjs up
+      - name: Build the website with browser test mode off
+        timeout-minutes: 10
+        env:
+          VERIFYMZANSI_SPEED_PROFILE: "1"
+        run: node --import tsx scripts/foundation-e2e.mjs build
+      - name: Point Lighthouse at the installed Chromium
+        run: |
+          CHROME_PATH=$(node -e 'process.stdout.write(require("playwright").chromium.executablePath())')
+          echo "CHROME_PATH=$CHROME_PATH" >> "$GITHUB_ENV"
+      - name: Measure every page five times
+        timeout-minutes: 30
+        run: pnpm run quality:speed
+      - name: Keep the raw reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: speed-profile-${{ github.run_id }}-${{ github.run_attempt }}
+          path: tmp/speed-profile/**
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Delete the test copy
+        if: always()
+        run: node --import tsx scripts/foundation-e2e.mjs down
