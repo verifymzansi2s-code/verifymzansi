@@ -25,7 +25,9 @@ begin
   perform pg_catalog.pg_advisory_xact_lock(9325,(extract(epoch from x.visit_at)/3600)::integer);
   if not exists(select 1 from internal.posting_route_visitors(x.id,x.owner_id,x.visit_at) v where v=p_visitor) then
     raise exception 'appointment conflict' using errcode='PT409',detail='posting_route_hour_taken'; end if;
-  -- Not the one person another visit of that hour needs, while somebody else can go.
+  -- Not the one person another visit of that hour needs, while somebody else can
+  -- go. Who was chosen here before is free again.
+  update private.posting_route_cases c set visitor_id=null where c.id=x.id;
   waiting:=array(select c.id from private.posting_route_cases c
     where c.ended_at is null and c.id<>x.id and c.visit_at=x.visit_at and c.visitor_id is null order by c.id);
   if not internal.posting_route_hour_fits(waiting,array[p_visitor],x.visit_at) and internal.posting_route_hour_fits(x.id||waiting,'{}',x.visit_at) then

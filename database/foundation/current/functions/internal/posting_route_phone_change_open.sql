@@ -11,6 +11,7 @@ begin
       where e.permission_id=r.id and e.event in('phone_opened','phone_changed') order by e.created_at desc,e.id desc limit 1) last on true
     where r.owner_id=p_owner and r.ended_at is null and r.stopped_at is null and r.expires_at>clock_timestamp()
       and not internal.posting_route_held(r.id) and last.event='phone_opened'
+      and not internal.posting_route_details_held(p_owner)
       and last.created_at>clock_timestamp()-interval '24 hours');
 end;
 $function$;

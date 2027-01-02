@@ -56,6 +56,14 @@ const BODIES = {
     "ee0f0b3ff5a0b1f335e673e4f33f72e7",
     "5d82d5a5fd81273a42f58de82315fc4d",
   ],
+  "internal.confirm_verification_locality(text,text)": [
+    "5ea492873789b57cd54b0ff7bcfe07e8",
+    "5b75cd023d02e22fabaf787c0ff882c3",
+  ],
+  "internal.posting_route_retention_step(text,uuid,uuid)": [
+    "6df82ee67e9e65ec651a9b945dd0dfbb",
+    "53a69c56b19578181962207b53365b6e",
+  ],
   "internal.run_slot_renewals(integer)": [
     "743a4aed375e1f401142000ebe09fd22",
     "e1b4e3334d41d439a011b12ab6f3a750",
@@ -65,6 +73,7 @@ const FRESH = [
   "internal.posting_route_account_clear(uuid)",
   "internal.posting_basis(uuid)",
   "internal.pause_posting_route_posts(uuid)",
+  "internal.posting_route_details_held(uuid)",
   "internal.view_posting_route_photo(uuid,uuid)",
   "internal.record_posting_route_call(uuid,integer,text,boolean,text)",
   "internal.choose_posting_route_spot_check(uuid)",
@@ -386,6 +395,14 @@ await runTwoAdminUpdateCheck(
       q(`update private.posting_route_case_photos set owner_shown=false where case_id='${v.id}';`);
       no(admin, approveSql(v), /posting_route_photos/);
       assert.equal(permission(v), null);
+    });
+    await check("a first approval takes down what was on the site before it", () => {
+      const v = called("approval-older-post");
+      const id = livePost(v.o);
+      q(`set session_replication_role=replica;update private.entitlements set source='retail_paid',package_id=null,slot_capacity=1,
+        payment_id=gen_random_uuid(),payment_line_id=gen_random_uuid(),granted_by=null where owner_id='${v.o.id}';`);
+      approve(v);
+      assert.equal(status(id), "paused approval_changed");
     });
     await check("the same address in a town is approved once", () => {
       const [a, b] = [called("approval-address"), called("approval-address2")];

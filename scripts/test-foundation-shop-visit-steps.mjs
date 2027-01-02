@@ -403,6 +403,20 @@ await runTwoAdminUpdateCheck(
       );
       choose(b, visitor2);
       choose(a, visitor);
+      // A replaced visitor is free for the other visit of that hour.
+      const f = only("steps-fit6", visitor, visitor2),
+        g = only("steps-fit7", visitor, visitor2);
+      book(f);
+      choose(f, visitor);
+      book(g, f.at);
+      assert.ok(choose(f, visitor2));
+      assert.ok(choose(g, visitor));
+      // A visit that nobody can do any more does not fill the hour for others.
+      const dead = only("steps-fit8", visitor),
+        alive = only("steps-fit9", visitor, visitor2);
+      book(dead);
+      call(visitor, `record_posting_route_staff_answer('${dead.o.id}',false)`);
+      assert.ok(book(alive, dead.at));
       // Two shops that one person each can visit fit one hour.
       const d = only("steps-fit4", visitor),
         e = only("steps-fit5", visitor2);

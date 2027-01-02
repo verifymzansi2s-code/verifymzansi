@@ -16,7 +16,7 @@ begin
   perform internal.assert_posting_route_staff(actor,subject,'posting_route:configure');
   select x.* into r from private.posting_route_permissions x where x.id=p_permission for update;
   select c.id into last_visit from private.posting_route_cases c where c.permission_id=p_permission order by c.ended_at desc,c.id desc limit 1;
-  if r.id is null or r.route<>'shop_visit' or r.ended_at is not null or r.stopped_at is not null or r.expires_at<=clock_timestamp() or last_visit is null then
+  if r.id is null or r.route<>'shop_visit' or r.ended_at is not null or r.stopped_at is not null or r.expires_at<=clock_timestamp()+interval '7 days' or last_visit is null then
     raise exception 'this approval is not running' using errcode='PT409',detail='posting_route_stop_changed'; end if;
   if exists(select 1 from private.posting_route_cases c where c.owner_id=subject and c.ended_at is null) then
     raise exception 'a shop visit is already open' using errcode='PT409',detail='posting_route_visit_open'; end if;
@@ -29,7 +29,9 @@ begin
     or not exists(select 1 from private.verification_localities l join private.visit_cities v on v.city_id=l.city_id where l.owner_id=subject) then
     raise exception 'this account is not ready for a shop visit' using errcode='PT409',detail='posting_route_not_ready'; end if;
   insert into private.evidence_cases(subject_id,kind) values(subject,'posting_route') returning id into visit;
-  insert into private.posting_route_cases(id,owner_id,invited_by,renewal_of) values(visit,subject,actor,last_visit);
+  -- It can be finished only while the approval runs, so it ends with it.
+  insert into private.posting_route_cases(id,owner_id,invited_by,renewal_of,expires_at)
+    values(visit,subject,actor,last_visit,least(statement_timestamp()+interval '30 days',r.expires_at));
   perform internal.join_posting_route_case(visit,subject,actor,'oversight');
   insert into private.posting_route_case_events(case_id,event,actor_id) values(visit,'invited',actor);
   return jsonb_build_object('case_id',visit,'state','invited','version',1);

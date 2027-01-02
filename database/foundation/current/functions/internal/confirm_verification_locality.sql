@@ -18,6 +18,9 @@ begin
     if (prior.province_id,prior.city_id) is not distinct from (p_province,p_city) then
       return jsonb_build_object('status','approved','assurance','self_declared','province_id',p_province,'city_id',p_city,'reused',true);
     end if;
+    -- The place written down for a shop visit stays until that visit ended.
+    if internal.posting_route_details_held(actor) then
+      raise exception 'locality change not eligible' using errcode='PT409', detail='posting_route_visit_open'; end if;
     -- A member changes their place at most once every 15 days; each change
     -- is recorded (from and to) for audit.
     select max(c.changed_at)+interval '15 days' into next_change

@@ -75,17 +75,17 @@ begin
       ('internal.posting_route_text(text,integer,integer)',null::text,'26f65aff8c50dc6fb226d4339690b85a',false,'','vv'),
       ('internal.lock_posting_route_case(uuid,integer)',null::text,'20cf6e66d50860b663667b066982f5ee',false,'','vv'),
       ('internal.assert_posting_route_visit_open(boolean)',null::text,'69c38746871038ce775f4ac417bfb8a1',false,'','vv'),
-      ('internal.posting_route_took_part(uuid,uuid,text)',null::text,'bc2a633761da333e734700b7cddb0391',false,'','vv'),
+      ('internal.posting_route_took_part(uuid,uuid,text)',null::text,'75cb8c4685fb0e4aa22560fc34ef91dc',false,'','vv'),
       ('internal.posting_route_address_key(text)',null::text,'eb4f699b2ad561dbf29a63d95ac5b45f',false,'','vv'),
       ('internal.posting_route_own_identity(uuid,text)',null::text,'d6e738f10e7820560174861a3adde407',false,'','vv'),
       ('internal.join_posting_route_case(uuid,uuid,uuid,text)',null::text,'bf45435eb6fdb195cc11313b2fd7ef16',false,'','vv'),
       ('internal.posting_route_visitors(uuid,uuid,timestamp with time zone)',null::text,'7a6ff538df34012433bc435851d7a7bc',false,'','vv'),
-      ('internal.posting_route_hour_fits(uuid[],uuid[],timestamp with time zone)',null::text,'28c9ff11337e7b6ae55d592e71f4173d',false,'','vv'),
+      ('internal.posting_route_hour_fits(uuid[],uuid[],timestamp with time zone)',null::text,'7f04c9ec680423198e0a1abcb11a5cd5',false,'','vv'),
       ('internal.void_posting_route_visit(uuid)',null::text,'6962f830f155d48ac445e5b1b1e78a63',false,'','vv'),
       ('internal.invite_posting_route_visit(uuid)',null::text,'ab89c8598a080f0489d467373f7f523f',false,'','vv'),
       ('internal.save_posting_route_visit_details(uuid,integer,text,text,text)',null::text,'86595661fc985d7f194341e4e408543f',false,'','vv'),
-      ('internal.book_posting_route_visit(uuid,integer,timestamp with time zone,text)',null::text,'7d90bd83625cd2779c451abd3dab8fe5',false,'','vv'),
-      ('internal.choose_posting_route_visitor(uuid,integer,uuid)',null::text,'7e3eb0a68920b333a569ad028c686f3b',false,'','vv'),
+      ('internal.book_posting_route_visit(uuid,integer,timestamp with time zone,text)',null::text,'786f7fd277d34c0759131f83c03daa5d',false,'','vv'),
+      ('internal.choose_posting_route_visitor(uuid,integer,uuid)',null::text,'2314fc380cfcff1ad2f42150c9dfd57c',false,'','vv'),
       ('internal.show_posting_route_code(uuid,integer,uuid,text)',null::text,'90f746a78eebd3edeffc4a6a478fced6',false,'','vv'),
       ('internal.use_posting_route_code(uuid,integer,text)',null::text,'0c1da514c6643c0a6c0d23dd17b6adf6',false,'','vv'),
       ('internal.record_posting_route_id_entry(uuid,integer,uuid,uuid,uuid,text)',null::text,'fa19ab63f5dcdfb47243b7ba4af9c8ac',false,'','vv'),
@@ -197,22 +197,28 @@ $function$;
 alter function internal.assert_posting_route_visit_open(boolean) owner to postgres;
 revoke all on function internal.assert_posting_route_visit_open(boolean) from public, anon, authenticated, service_role;
 
--- Whether somebody, or a person close to them, took part in an earlier approval of
--- this account: who visited then never comes back in any role, and who decided
--- then never visits.
+-- Whether somebody, or a person close to them, took part in the latest approval of
+-- this account, or in a visit that failed since: who visited then does not visit
+-- or decide now, and who decided then does not visit.
 CREATE OR REPLACE FUNCTION internal.posting_route_took_part(p_owner uuid, p_staff uuid, p_side text)
  RETURNS boolean
  LANGUAGE plpgsql
  SET search_path TO 'pg_catalog'
 AS $function$
+declare latest private.posting_route_permissions;
 begin
-  return exists(select 1 from private.posting_route_permissions r where r.owner_id=p_owner
-      and (internal.posting_route_related(r.gathered_by,p_staff) or (p_side='gathering' and internal.posting_route_related(r.approved_by,p_staff))))
-    or exists(select 1 from private.posting_route_cases c join private.posting_route_case_people p on p.case_id=c.id
-      where c.owner_id=p_owner and c.state='approved' and (p.side='gathering' or p_side='gathering') and internal.posting_route_related(p.staff_id,p_staff))
-    -- A visit that took place and was refused or cancelled: that visitor does not
-    -- try again, and does not approve the next one.
+  -- The latest approval of the account counts: two visits in a row are never by
+  -- the same person, and who visited never approves the next one. Somebody who
+  -- visited before that may come again, so three people can go on for years.
+  select r.* into latest from private.posting_route_permissions r where r.owner_id=p_owner and r.route='shop_visit' order by r.granted_at desc,r.id desc limit 1;
+  return (latest.id is not null and (internal.posting_route_related(latest.gathered_by,p_staff)
+      or (p_side='gathering' and internal.posting_route_related(latest.approved_by,p_staff))
+      or exists(select 1 from private.posting_route_cases c join private.posting_route_case_people p on p.case_id=c.id
+        where c.permission_id=latest.id and (p.side='gathering' or p_side='gathering') and internal.posting_route_related(p.staff_id,p_staff))))
+    -- A visit that took place since then and was refused or cancelled: that
+    -- visitor does not try again, and does not approve the next one.
     or exists(select 1 from private.posting_route_cases c where c.owner_id=p_owner and c.ended_at is not null and c.state<>'approved'
+      and (latest.id is null or c.ended_at>latest.granted_at)
       and exists(select 1 from private.posting_route_case_events e where e.case_id=c.id and e.event in('id_matched','reported','visitor_refused'))
       and internal.posting_route_related(c.visitor_id,p_staff));
 end;
@@ -302,14 +308,16 @@ CREATE OR REPLACE FUNCTION internal.posting_route_hour_fits(p_cases uuid[], p_us
  LANGUAGE plpgsql
  SET search_path TO 'pg_catalog'
 AS $function$
-declare v uuid; subject uuid;
+declare wanted integer:=coalesce(cardinality(p_cases),0);
 begin
-  if coalesce(cardinality(p_cases),0)=0 then return true; end if;
-  select c.owner_id into subject from private.posting_route_cases c where c.id=p_cases[1];
-  for v in select x from internal.posting_route_visitors(p_cases[1],subject,p_at) x where not x=any(p_used) order by 1 loop
-    if internal.posting_route_hour_fits(p_cases[2:],p_used||v,p_at) then return true; end if;
-  end loop;
-  return false;
+  if wanted=0 then return true; end if;
+  if wanted>8 then return false; end if;
+  -- It fits exactly when every group of these visits has, together, at least as
+  -- many visitors as visits. The visitors of each visit are worked out once.
+  return (with can as materialized (select n.i,v.id from generate_series(1,wanted) n(i) join private.posting_route_cases c on c.id=p_cases[n.i]
+        cross join lateral (select x from internal.posting_route_visitors(c.id,c.owner_id,p_at) x where not x=any(p_used)) v(id))
+    select not exists(select 1 from generate_series(1,(1<<wanted)-1) g(m)
+      where (select count(distinct can.id) from can where g.m&(1<<(can.i-1))<>0)<bit_count(g.m::bit(32))));
 end;
 $function$;
 alter function internal.posting_route_hour_fits(uuid[],uuid[],timestamp with time zone) owner to postgres;
@@ -428,7 +436,9 @@ begin
   if p_at=any(internal.unavailable_viewing_hours(actor,null,x.id,false))
     -- Visits of that hour that still wait for a visitor each need one too.
     or not internal.posting_route_hour_fits(x.id||array(select c.id from private.posting_route_cases c
-      where c.ended_at is null and c.id<>x.id and c.visit_at=p_at and c.visitor_id is null order by c.id),'{}',p_at) then
+      where c.ended_at is null and c.id<>x.id and c.visit_at=p_at and c.visitor_id is null
+        -- one that nobody can do any more holds up nobody else
+        and exists(select 1 from internal.posting_route_visitors(c.id,c.owner_id,p_at)) order by c.id),'{}',p_at) then
     raise exception 'appointment conflict' using errcode='PT409',detail='posting_route_hour_taken'; end if;
   perform internal.void_posting_route_visit(x.id);
   update private.posting_route_cases c set state='booked',version=c.version+1,visit_at=p_at,visitor_id=null,consent_version=p_consent,
@@ -466,7 +476,9 @@ begin
   perform pg_catalog.pg_advisory_xact_lock(9325,(extract(epoch from x.visit_at)/3600)::integer);
   if not exists(select 1 from internal.posting_route_visitors(x.id,x.owner_id,x.visit_at) v where v=p_visitor) then
     raise exception 'appointment conflict' using errcode='PT409',detail='posting_route_hour_taken'; end if;
-  -- Not the one person another visit of that hour needs, while somebody else can go.
+  -- Not the one person another visit of that hour needs, while somebody else can
+  -- go. Who was chosen here before is free again.
+  update private.posting_route_cases c set visitor_id=null where c.id=x.id;
   waiting:=array(select c.id from private.posting_route_cases c
     where c.ended_at is null and c.id<>x.id and c.visit_at=x.visit_at and c.visitor_id is null order by c.id);
   if not internal.posting_route_hour_fits(waiting,array[p_visitor],x.visit_at) and internal.posting_route_hour_fits(x.id||waiting,'{}',x.visit_at) then

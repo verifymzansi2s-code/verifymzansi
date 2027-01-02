@@ -18,7 +18,8 @@ begin
   end if;
   if p_step='ran_out' then
     if exists(select 1 from private.posting_route_permissions r where r.id=p_id and r.ended_at is null and r.expires_at<=statement_timestamp())
-      and internal.end_posting_route(p_owner,'The approval ran out.') then done:=1; end if;
+      and internal.end_posting_route(p_owner,'The approval ran out.') then
+      perform internal.pause_posting_route_posts(p_owner); done:=1; end if;
   elsif p_step='visit_ran_out' then
     if exists(select 1 from private.posting_route_cases c where c.id=p_id and c.ended_at is null and c.expires_at<=statement_timestamp())
       and internal.end_posting_route_case(p_id,'expired','ran_out',null) then done:=1; end if;

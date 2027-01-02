@@ -19301,6 +19301,11 @@
       "file": "database/foundation/current/functions/internal/save_posting_route_visit_details.sql",
       "contains": "if char_length(internal.posting_route_address_key(place))<5",
       "reason": "an address needs at least five letters or digits; a check of what was typed, with no upper limit"
+    },
+    {
+      "file": "database/foundation/current/functions/internal/posting_route_hour_fits.sql",
+      "contains": "if wanted>8 then return false; end if;",
+      "reason": "bounds the calculation: nine visits of one hour that all still wait for a visitor count as a full hour"
     }
   ]
 }

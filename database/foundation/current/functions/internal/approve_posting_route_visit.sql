@@ -43,10 +43,10 @@ begin
       raise exception 'this approval is not running' using errcode='PT409',detail='posting_route_stop_changed'; end if;
     if not exists(select 1 from private.posting_route_identities i where i.permission_id=before.id and i.corrected_at is null and i.identity_hmac=x.identity_hmac) then
       raise exception 'this is not the person approved before' using errcode='PT409',detail='posting_route_other_person'; end if;
-    if exists(select 1 from private.posting_route_permission_events e where e.permission_id=before.id and e.event='spot_chosen')
-      and not exists(select 1 from private.posting_route_permission_events e where e.permission_id=before.id and e.event in('spot_passed','spot_failed')) then
-      raise exception 'the second look at the earlier approval comes first' using errcode='PT409',detail='posting_route_second_look'; end if;
   end if;
+  if exists(select 1 from private.posting_route_permissions r join private.posting_route_permission_events e on e.permission_id=r.id and e.event='spot_chosen'
+      where r.owner_id=x.owner_id and not exists(select 1 from private.posting_route_permission_events d where d.permission_id=r.id and d.event in('spot_passed','spot_failed'))) then
+    raise exception 'the second look at the earlier approval comes first' using errcode='PT409',detail='posting_route_second_look'; end if;
   if exists(select 1 from private.posting_route_permissions r where r.owner_id=x.owner_id and ((r.ended_at is null and r.id is distinct from before.id)
       or exists(select 1 from private.posting_route_stops s where s.permission_id=r.id and s.restored_at is null)))
     or not exists(select 1 from private.verification_localities l where l.owner_id=x.owner_id and l.city_id=x.details->>'city_id')
@@ -65,7 +65,8 @@ begin
   end;
   insert into private.posting_route_identities(permission_id,owner_id,identity_hmac,confirmed_name) values(permission,x.owner_id,x.identity_hmac,x.confirmed_name);
   insert into private.posting_route_permission_events(permission_id,event,actor_id) values(permission,case when before.id is null then 'granted' else 'renewed' end,actor);
-  -- The same person and the same shop: what was approved before stays approved.
+  -- A renewal for the same person and the same shop: what was approved before stays
+  -- approved.
   -- With another name, address, town, kind of premises or phone number the posts
   -- leave the site until they are reviewed again.
   if before.id is not null then
@@ -73,8 +74,9 @@ begin
       where p.id=s.post_id and p.owner_id=x.owner_id and s.basis=before.id
         and exists(select 1 from private.posting_route_permissions r join private.posting_route_cases c on c.id=x.renewal_of
           where r.id=permission and (r.approved_name,r.address_key,r.city_id,r.phone)=(before.approved_name,before.address_key,before.city_id,before.phone)
-            and c.details->>'premises'=x.details->>'premises');
-    perform internal.pause_posting_route_posts(x.owner_id); end if;
+            and c.details->>'premises'=x.details->>'premises'); end if;
+  -- Nothing else of the account stays on the site, also not from before a first approval.
+  perform internal.pause_posting_route_posts(x.owner_id);
   perform internal.choose_posting_route_spot_check(permission);
   perform internal.end_posting_route_case(x.id,'approved','approved',actor);
   -- The person stands with the approval from now on, and only there: what is

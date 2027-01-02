@@ -42,7 +42,7 @@ await runTwoAdminUpdateCheck(
     );
     const old = (v) =>
       json(
-        `select to_jsonb(r) from private.posting_route_permissions r where r.owner_id='${v.o.id}' order by granted_at,id limit 1;`
+        `select to_jsonb(r) from private.posting_route_permissions r where r.owner_id='${v.o.id}' order by (ended_at is null) desc,granted_at,id limit 1;`
       );
     const history = (id) =>
       q(
@@ -82,13 +82,21 @@ await runTwoAdminUpdateCheck(
         update private.post_activations set entitlement_id='${grant}' where owner_id='${v.o.id}';
         delete from private.entitlements where owner_id='${v.o.id}' and source='staff_grant';`);
     };
+    /** Somebody who never took part in anything. */
+    let looks = 0;
+    const third = (v) => {
+      const p = w.reviewer(`approval-looker-${++looks}`, "moderator");
+      call(p, `record_posting_route_staff_answer('${v.o.id}',true)`);
+      return p;
+    };
     /** A renewal by another visitor, up to both calls. */
     const renewed = (
       v,
       { print = fingerprintOf(v.id), who = visitor2, details = {}, look = true } = {}
     ) => {
       // Only some approvals are chosen for a second look.
-      if (look && /spot_chosen/.test(history(old(v).id))) call(visitor2, lookSql(old(v).id));
+      if (look && /spot_chosen/.test(history(old(v).id)))
+        call(who === visitor ? third(v) : visitor2, lookSql(old(v).id));
       const r = { o: v.o, id: call(admin, renewSql(old(v).id)).case_id };
       w.save(r);
       q(
@@ -133,6 +141,19 @@ await runTwoAdminUpdateCheck(
         q(`select basis from private.frontend_post_approval_snapshots where post_id='${live}';`),
         second
       );
+      // Paused by the owner, it returns at once: it is the same shop.
+      q(`update private.posts set status='paused',revision=revision+1 where id='${live}';`);
+      assert.equal(putBack(v, live), "live");
+      // The next year the first visitor may come again, never the last one.
+      const soon = { o: v.o, id: call(admin, renewSql(second)).case_id };
+      w.save(soon);
+      w.book(soon);
+      no(admin, `choose_posting_route_visitor('${soon.id}',${ver(soon)},'${visitor2.id}')`, STAFF);
+      call(admin, `end_posting_route_visit('${soon.id}','no_visitor')`);
+      const third = approve(renewed(v, { who: visitor }));
+      assert.match(history(third), /renewed/);
+      assert.equal(shown(live), "t");
+      assert.equal(basisOf(live), third);
       assert.equal(
         q(
           `select count(*) from private.posting_route_permissions where owner_id='${v.o.id}' and ended_at is null;`
@@ -182,6 +203,66 @@ await runTwoAdminUpdateCheck(
       assert.notEqual(putBack(v, live), "live");
       assert.equal(shown(live), "f");
       assert.notEqual(second, first);
+    });
+    await check("a renewal needs a week, and ends with the approval", () => {
+      const v = called("approval-week");
+      const first = approve(v);
+      const ends = (days) =>
+        q(
+          `set session_replication_role=replica;update private.posting_route_permissions set expires_at=now()+interval '${days} days' where id='${first}';`
+        );
+      ends(6);
+      no(admin, renewSql(first), /posting_route_stop_changed/);
+      ends(8);
+      const id = call(admin, renewSql(first)).case_id;
+      assert.equal(
+        q(
+          `select c.expires_at=r.expires_at from private.posting_route_cases c,private.posting_route_permissions r where c.id='${id}' and r.id='${first}';`
+        ),
+        "t"
+      );
+    });
+    await check("an approval that runs out takes its posts down", () => {
+      const v = called("approval-ran-out");
+      const first = approve(v);
+      const live = moderated(v);
+      q(
+        `set session_replication_role=replica;update private.posting_route_permissions set granted_at=granted_at-interval '2 days',expires_at=now()-interval '1 minute' where id='${first}';`
+      );
+      assert.equal(json("select internal.run_retention(1000)").posting_routes.failed, 0);
+      assert.ok(permission(v).ended_at);
+      assert.equal(status(live), "paused approval_changed");
+      assert.equal(shown(live), "f");
+    });
+    await check("the number and the town of a booked visit stay until it ended", () => {
+      const v = called("approval-held");
+      const first = approve(v);
+      const r = { o: v.o, id: call(admin, renewSql(first)).case_id };
+      w.save(r);
+      const open = `open_posting_route_phone_change('${first}','The old number was lost')`;
+      const move = (city) =>
+        kit.staff(v.o, `select api.confirm_verification_locality('gp','${city}');`);
+      call(admin, open);
+      assert.equal(q(`select internal.posting_route_phone_change_open('${v.o.id}');`), first);
+      w.book(r);
+      assert.equal(q(`select internal.posting_route_phone_change_open('${v.o.id}') is null;`), "t");
+      no(admin, open, /posting_route_visit_open/);
+      fails(move("gp_pretoria"), "PT409", /posting_route_visit_open/);
+      assert.equal(json(move("gp_johannesburg")).reused, true);
+      call(admin, `end_posting_route_visit('${r.id}','no_visitor')`);
+      assert.equal(json(move("gp_pretoria")).reused, false);
+    });
+    await check("a second look that is still open waits for no new approval", () => {
+      const v = called("approval-look-open");
+      const first = approve(v);
+      q(
+        `insert into private.posting_route_permission_events(permission_id,event) select '${first}','spot_chosen' where not exists(select 1 from private.posting_route_permission_events where permission_id='${first}' and event='spot_chosen');`
+      );
+      call(admin, `end_posting_route_approval('${first}','The shop moved away')`);
+      call(admin, `invite_posting_route_visit('${v.o.id}')`);
+      // Recorded after the end too, or the shop could never be approved again.
+      assert.equal(call(visitor2, lookSql(first, false)).as_reported, false);
+      assert.match(history(first), /ended,spot_failed$/);
     });
     await check("an approval that ends, and a renewal that came too late", () => {
       const v = called("approval-ends");

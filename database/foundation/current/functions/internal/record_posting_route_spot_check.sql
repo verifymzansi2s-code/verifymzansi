@@ -20,12 +20,13 @@ begin
       where c.permission_id=r.id and internal.posting_route_related(p.staff_id,actor))
     or internal.posting_route_related(r.gathered_by,actor) or internal.posting_route_related(r.approved_by,actor) then
     raise exception 'another staff member must do this' using errcode='42501',detail='posting_route_staff_not_allowed'; end if;
-  if r.ended_at is not null or not exists(select 1 from private.posting_route_permission_events e where e.permission_id=r.id and e.event='spot_chosen')
+  -- Also after the approval ended, or the next one could never be given.
+  if not exists(select 1 from private.posting_route_permission_events e where e.permission_id=r.id and e.event='spot_chosen')
     or exists(select 1 from private.posting_route_permission_events e where e.permission_id=r.id and e.event in('spot_passed','spot_failed')) then
     raise exception 'this approval is not running' using errcode='PT409',detail='posting_route_stop_changed'; end if;
   insert into private.posting_route_permission_events(permission_id,event,actor_id,reason)
     values(r.id,case when p_as_reported then 'spot_passed' else 'spot_failed' end,actor,note);
-  if not p_as_reported and r.stopped_at is null then perform internal.stop_posting_route(r.id,note); end if;
+  if not p_as_reported and r.stopped_at is null and r.ended_at is null then perform internal.stop_posting_route(r.id,note); end if;
   return jsonb_build_object('permission_id',r.id,'as_reported',p_as_reported);
 end;
 $function$;
