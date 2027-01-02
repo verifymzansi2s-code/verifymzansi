@@ -257,7 +257,22 @@ describe("home rows", () => {
 });
 
 describe("Mzansi Market's first posts for the page itself", () => {
-  it("leaves the asking to the browser when there are none or the read fails", async () => {
+  it("sends an empty Market as an answer, so the browser does not ask again", async () => {
+    rpc.mockResolvedValue({
+      data: {
+        presentation_contract: "restored-public-v1",
+        items: [],
+        next_cursor: null,
+        total: 0,
+        facets: { categories: {} },
+        sort: "newest",
+      },
+      error: null,
+    });
+    await expect(restoredMarketFirstPage(24)).resolves.toEqual({ rows: [], total: 0 });
+  });
+
+  it("leaves the asking to the browser when the read fails", async () => {
     rpc.mockResolvedValue({ data: null, error: { message: "Synthetic outage" } });
     await expect(restoredMarketFirstPage(24)).resolves.toBeNull();
   });

@@ -9,7 +9,9 @@ const { useMarketplaceStoreMock, fetchMock } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/stores", () => ({
-  useMarketplaceStore: useMarketplaceStoreMock,
+  useMarketplaceStore: Object.assign(useMarketplaceStoreMock, {
+    getState: useMarketplaceStoreMock,
+  }),
 }));
 
 vi.mock("@/components/listings/listing-skeleton", () => ({

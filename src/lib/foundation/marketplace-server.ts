@@ -428,8 +428,8 @@ export async function restoredStorefrontFirstPage(storefront: StorefrontSummary,
  * browser asks for them itself, as it does for every other page and filter. */
 const MARKET_FIRST_PAGE_MS = 2_500;
 
-/** Mzansi Market's newest posts for the page itself; null when they are slow,
- * missing or there are none, so the browser asks. Shared for 30 s, like the
+/** Mzansi Market's newest posts for the page itself; null when they are slow
+ * or cannot be read, so the browser asks. Shared for 30 s, like the
  * same answer from /api/listings. */
 export async function restoredMarketFirstPage(pageSize: number) {
   const load = async () => {
@@ -444,17 +444,15 @@ export async function restoredMarketFirstPage(pageSize: number) {
     ? load()
     : withPublicEdgeDataCache(`market-first-page:${pageSize}`, load, {
         ttlSeconds: 30,
-        shouldCache: ({ rows }) => rows.length > 0,
       });
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const first = await Promise.race([
+    return await Promise.race([
       read,
       new Promise<null>((resolve) => {
         timer = setTimeout(() => resolve(null), MARKET_FIRST_PAGE_MS);
       }),
     ]);
-    return first && first.rows.length > 0 ? first : null;
   } catch (error) {
     log.warn("Market first posts unavailable", {
       error: error instanceof Error ? error.message : "Unknown error",

@@ -54,7 +54,10 @@ jobs:
       - name: Keep the test copy's ports out of the ephemeral range
         run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=55440-55460
       - name: Start the test copy (local stack, schema proof, test people)
-        timeout-minutes: 5
+        timeout-minutes: 8
+        env:
+          # With Market posts, so that page is not measured empty.
+          VERIFYMZANSI_SPEED_PROFILE: "1"
         run: node --import tsx scripts/foundation-e2e.mjs up
       - name: Build the website with browser test mode off
         timeout-minutes: 10

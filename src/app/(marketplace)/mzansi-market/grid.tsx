@@ -199,6 +199,7 @@ export function MzansiMarketGrid({ firstPosts }: { firstPosts?: FirstMarketPosts
     first ? gridFeedSource(undefined, "", 1, first.total) : null
   );
   const lastFetchedQueryRef = useRef<string | null>(first ? FIRST_QUERY : null);
+  const firstPostsDoneRef = useRef(first !== null);
 
   const fetchListings = useCallback(
     async (options?: { force?: boolean }) => {
@@ -208,6 +209,18 @@ export function MzansiMarketGrid({ firstPosts }: { firstPosts?: FirstMarketPosts
         return;
       }
       lastFetchedQueryRef.current = nextQuery;
+      if (!options?.force && firstPosts && !firstPostsDoneRef.current) {
+        firstPostsDoneRef.current = true;
+        // Filters left over from another area have just been cleared.
+        if (nextQuery === FIRST_QUERY && !shownFirstPosts.has(firstPosts)) {
+          shownFirstPosts.add(firstPosts);
+          setListings(firstPosts.listings);
+          setTotalCount(firstPosts.total);
+          setFeedSource(gridFeedSource(undefined, "", 1, firstPosts.total));
+          setLoading(false);
+          return;
+        }
+      }
       // Counted when it is sent, not when it is planned: a filter chosen and taken back
       // before its request went out must not make the answer still on its way unwanted.
       const gen = ++fetchGenRef.current;
@@ -289,7 +302,7 @@ export function MzansiMarketGrid({ firstPosts }: { firstPosts?: FirstMarketPosts
         setLoading(false);
       }
     },
-    [buildQueryParams, filters.category, page]
+    [buildQueryParams, filters.category, firstPosts, page]
   );
 
   const hasMountedRef = useRef(first !== null);
@@ -300,6 +313,9 @@ export function MzansiMarketGrid({ firstPosts }: { firstPosts?: FirstMarketPosts
 
   useEffect(() => {
     if (lastFetchedQueryRef.current === queryString) return;
+    // The address has just replaced the filters this pass was drawn with, such
+    // as a province chosen in Mzansi Business: the next pass asks with the new ones.
+    if (useMarketplaceStore.getState().filters !== filters) return;
     if (!hasMountedRef.current) {
       hasMountedRef.current = true;
       const hasUrlParams = typeof window !== "undefined" && window.location.search.length > 1;
@@ -324,7 +340,7 @@ export function MzansiMarketGrid({ firstPosts }: { firstPosts?: FirstMarketPosts
     }, 300);
 
     return () => clearTimeout(timeout);
-  }, [fetchListings, queryString]);
+  }, [fetchListings, filters, queryString]);
 
   const activeFilterCount = [
     filters.category,
