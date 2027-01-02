@@ -72,6 +72,8 @@ export default async function PostFirstScreenPage({
           advertiserProfile={FIRST_SCREEN_ADVERTISER}
           linkedBusiness={null}
           trackView={false}
+          // eslint-disable-next-line react-hooks/purity -- a server component: runs once per page
+          renderedAt={Date.now()}
         />
       </div>
     );

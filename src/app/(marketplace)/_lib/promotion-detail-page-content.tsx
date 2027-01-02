@@ -142,6 +142,8 @@ export async function PromotionDetailPageContent({ id }: { id: string }) {
           }}
           advertiserProfile={safeAdvertiser}
           linkedBusiness={linkedBusiness}
+          // eslint-disable-next-line react-hooks/purity -- a server component: runs once per page
+          renderedAt={Date.now()}
         />
         <StreamedBusinessAffiliations promise={affiliationsRead} />
       </div>

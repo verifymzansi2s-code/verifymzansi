@@ -26,14 +26,14 @@ import {
 import { BrandShield } from "@/components/shared/brand-shield";
 import { MediaLightbox } from "@/components/ui/media-lightbox-lazy";
 import { ContentContactActions } from "@/components/listings/content-contact-actions";
-import { EventCountdownPanel } from "@/components/listings/event-countdown";
+import { EventCountdown, useEventState } from "@/components/listings/event-countdown";
 import { feedContactConfig } from "@/components/listings/contact-action-configs";
 import { TrustPatch } from "@/components/trust/trust-patch";
 import { BusinessStickers } from "@/components/trust/business-stickers";
 import { ID_REVIEWED_TRUST_LEVEL } from "@/lib/business-verification/public";
 import { getOpenStatus, type OpenStatus } from "@/lib/business/open-status";
 import type { FeedLink, FeedSection, FeedSlide } from "@/lib/feed/types";
-import { getEventState, type EventState } from "@/lib/presentation/event-facts";
+import type { EventState } from "@/lib/presentation/event-facts";
 import { cn } from "@/lib/utils";
 
 /* ─────────────── Live chips: open now / event state ─────────────── */
@@ -67,20 +67,6 @@ const EVENT_STATE_CHIP: Record<EventState, { label: string; tone: string }> = {
   },
 };
 
-function useEventClock(event: FeedSlide["headline"]["event"], active: boolean) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!event || !active) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [event, active]);
-  if (!event) return null;
-  const state = getEventState(event.start, event.end, now);
-  const target = state === "upcoming" ? event.start : state === "ongoing" ? event.end : null;
-  const remaining = target ? new Date(target).getTime() - now : 0;
-  return { state, target, remaining };
-}
-
 /* ─────────────────────────── Headline ─────────────────────────── */
 
 const META_ICONS = {
@@ -101,8 +87,16 @@ export function SlideHeadline({
 }) {
   const TitleTag = titleAs;
   const openStatus = useOpenStatus(slide.headline.hours, active);
-  const eventClock = useEventClock(slide.headline.event, active);
-  const eventChip = eventClock ? EVENT_STATE_CHIP[eventClock.state] : null;
+  const event = slide.headline.event;
+  const [openedAt] = useState(() => Date.now());
+  const eventClock = {
+    start: event?.start ?? null,
+    end: event?.end ?? null,
+    renderedAt: openedAt,
+    active,
+  };
+  const eventState = useEventState(eventClock);
+  const eventChip = event && eventState ? EVENT_STATE_CHIP[eventState] : null;
 
   return (
     <header className="space-y-4">
@@ -181,13 +175,7 @@ export function SlideHeadline({
         </ul>
       ) : null}
 
-      {eventClock && eventClock.target ? (
-        <EventCountdownPanel
-          remaining={eventClock.remaining}
-          phase={eventClock.state === "upcoming" ? "upcoming" : "ongoing"}
-          calendarUrl={slide.headline.event?.calendarUrl ?? null}
-        />
-      ) : null}
+      {event ? <EventCountdown {...eventClock} calendarUrl={event.calendarUrl ?? null} /> : null}
     </header>
   );
 }

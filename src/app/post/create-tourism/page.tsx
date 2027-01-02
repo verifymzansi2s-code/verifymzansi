@@ -61,7 +61,7 @@ import { VideoFrameSelector } from "@/components/ui/video-frame-selector";
 import { PHOTO_OR_VIDEO_RULE, photosWithVideoCover } from "@/lib/forms/video-cover-photo";
 import { MediaCropPreview, type CropPosition } from "@/components/ui/media-crop-preview";
 import { PlanGate, usePlanEntitlements } from "@/components/billing/plan-gate";
-import type { LocationValue } from "@/components/ui/location-selector";
+import { LocationSelector, type LocationValue } from "@/components/ui/location-selector";
 import {
   TOURISM_SUBCATEGORIES,
   TOURISM_AMENITIES,
@@ -139,10 +139,6 @@ import type {
   PromotionAdvertiserRecord,
 } from "@/components/listings/promotion-detail-content";
 
-const LocationSelector = dynamic(
-  () => import("@/components/ui/location-selector").then((m) => m.LocationSelector),
-  { ssr: false }
-);
 const BusinessLayoutRouter = dynamic(
   () =>
     import("@/components/business/layouts/business-layout-router").then(

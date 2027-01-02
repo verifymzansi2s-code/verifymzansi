@@ -631,6 +631,46 @@ test.describe("pricing and organisations", () => {
     }
     expect((await page.goto(`/listing/${business}`))?.status()).toBe(404);
   });
+
+  test("the event countdown is in the first page and moves nothing when it starts", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== "chromium", "Only Chromium reports layout shifts.");
+    const event = readTestCopy().posts.find((post) => post.title === "Fixture Soweto Craft Market");
+    const path = `/tourism-events/${event?.id}`;
+    const html = await (await page.request.get(path)).text();
+    expect(html).toContain("data-event-countdown");
+    expect(html).toMatch(/Event (starts|ends) in/);
+
+    const problems: string[] = [];
+    page.on("console", (message) => {
+      if (/hydrat|did not match/i.test(message.text())) problems.push(message.text());
+    });
+    page.on("pageerror", (error) => problems.push(error.message));
+    await page.addInitScript(() => {
+      const shifts: number[] = [];
+      Object.assign(window, { countdownShifts: shifts });
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries())
+          shifts.push((entry as unknown as { value: number }).value);
+      }).observe({ type: "layout-shift", buffered: true });
+    });
+    await page.goto(path);
+    const panel = page.locator("main [data-event-countdown]").first();
+    await expect(panel).toBeAttached();
+    const seconds = panel.locator(".font-display").last();
+    const first = await seconds.textContent();
+    await expect(seconds).not.toHaveText(first ?? "");
+    const moved = await page.evaluate(() =>
+      (window as unknown as { countdownShifts: number[] }).countdownShifts.reduce(
+        (a, b) => a + b,
+        0
+      )
+    );
+    expect(moved).toBeLessThan(0.02);
+    expect(problems).toEqual([]);
+  });
 });
 
 // From the stub suite's mobile-ux-smoke.spec.ts: phone layout checks that need

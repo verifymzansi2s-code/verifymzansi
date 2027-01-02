@@ -84,13 +84,10 @@ import {
   type CalloutTone,
   type OverallVerificationState,
 } from "./verification-ui";
+import { LocationSelector } from "@/components/ui/location-selector";
 import { VerificationHub, type HubIdState } from "./verification-hub";
 import type { HandoffCodeCache, HandoffDetails } from "./continue-on-phone";
 
-const LocationSelector = dynamic(
-  () => import("@/components/ui/location-selector").then((m) => m.LocationSelector),
-  { ssr: false }
-);
 const CameraCapture = dynamic(
   () => import("@/components/ui/camera-capture").then((m) => m.CameraCapture),
   { ssr: false }
