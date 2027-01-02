@@ -3,16 +3,12 @@
 > tables, RLS clients) predate the foundation backend. A mobile build must use
 > the foundation `api.*` functions; read [AGENTS.md](../AGENTS.md) first.
 
-# VerifyMzansi mobile apps: final AI-agent build instructions
+# Mobile app design record, October 2026
 
-Version 2.0 (final), prepared 2 October 2026.
-
-Copy this **entire document** into the implementation agent's first message. It
-is self-contained and **replaces** every earlier mobile proposal, including
-`docs/mobile-app-agent-build-brief.md` (v1 brief) and v1.0 of this file,
-wherever they differ. Statements marked **[verified]** were checked against this
-repository on 2026-10-02. Re-check them before relying on them, because the code
-changes.
+This historical proposal retains the original design decisions for reference.
+Check current requirements against the [posting guide](POSTING-GUIDE.md) and the
+foundation implementation before starting any work. Claims marked **[verified]**
+refer to the October inspection only.
 
 ---
 
@@ -182,9 +178,9 @@ Preserve the working website and its commercial model.
 - **Item prices:** listings have `price_cents`. These are the **seller's item
   prices, and the app must show them** wherever the website does.
 - **Seller-plan prices are a separate thing.**
-  - The database `plans` catalogue is authoritative. Retail defaults are R50 /
-    30 days, R140 / 90 days and R250 / 180 days, plus enterprise and sponsor
-    programmes and boost, featured and urgent add-ons.
+  - Check the current [posting guide](POSTING-GUIDE.md) and public pricing page.
+    The foundation catalogue snapshot is in
+    `database/foundation/current/facts.json`.
   - **The app never shows seller-plan prices.**
   - Don't change prices. If live `/pricing`, the catalogue and checkout
     disagree, report it; don't fix it here.

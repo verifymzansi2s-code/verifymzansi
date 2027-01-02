@@ -25,6 +25,9 @@ platform has exactly three marketplace areas: `Mzansi Market`,
 and standalone `promotions` surfaces have been removed; their old URLs
 permanently redirect to the canonical area.
 
+For current customer guidance, see [Posting and pricing](docs/POSTING-GUIDE.md)
+and [Social sharing and permissions](docs/social-media-guide.md).
+
 [![CI](https://github.com/verifymzansi2s-code/verifymzansi/actions/workflows/ci.yml/badge.svg)](https://github.com/verifymzansi2s-code/verifymzansi/actions/workflows/ci.yml)
 
 ## Overview

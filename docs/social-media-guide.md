@@ -9,6 +9,11 @@ The posts we may share are listed on the staff page `/admin/social-sharing`
 (admins only). For each one it gives the photos and videos to download, a ready
 caption and the tagged link for each account, and records where staff posted it.
 
+Use the [posting guide](POSTING-GUIDE.md) for registration, prices, eligibility
+and badges. Address a South African audience. Local examples and distribution
+are appropriate when the location is relevant and accurate. Check the live offer
+before quoting any price or promising a promotion.
+
 ## Our accounts
 
 These four only. We have no other official account, and the website links to no
@@ -73,8 +78,10 @@ in their dashboard. Nothing is preselected, and a missing answer counts as no.
 
 ## Wording
 
-- Use "ID-reviewed sellers and businesses", "ID reviewed", "CIPC registered
-  (optional)" and "Viewed by VerifyMzansi".
+- Use the badge actually shown on the post. “ID reviewed” refers to the person
+  posting. “CIPC registered” and “Viewed by VerifyMzansi” are separate checks.
+  See
+  [what each badge covers](https://verifymzansi.com/help/business-verification).
 - Never use "verified", "trusted", "guaranteed" or "safe" about a business.
 - Every customer share says "Listed on VerifyMzansi".
 - The staff page's caption uses the poster's title and town exactly as posted.
@@ -126,6 +133,14 @@ Visits from the platforms also count as social without tags.
 
 ## Comments and direct messages
 
+- For a business enquiry, respond to the question asked. An accepted chat, a
+  reaction or silence does not establish permission for marketing. Respect a
+  request to stop, including a promise to end social follow-ups.
+- A private example is a separate permission from a public share. Agree on the
+  exact media, rights, audience and intended use first. Label a mock-up clearly,
+  leave contact controls inactive and never invent badges or reviews. Do not
+  post or repurpose a preview without explicit approval. The business creates
+  its own account and submits its own listing for normal review.
 - Point account and payment questions to support (support@verifymzansi.com).
 - VerifyMzansi never asks for payment or ID in direct messages.
 - Report scam comments to the platform and hide them.
