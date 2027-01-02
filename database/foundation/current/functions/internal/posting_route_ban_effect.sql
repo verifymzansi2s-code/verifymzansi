@@ -23,7 +23,7 @@ begin
       union all select f.identity_hmac from private.accepted_identity_facts f where f.owner_id=new.account_id) x order by 1 loop
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v.value,2701));
   end loop;
-  for v in select r.phone as value from private.posting_route_permissions r where r.owner_id=new.account_id
+  for v in select r.phone as value from private.posting_route_permissions r where r.owner_id=new.account_id and r.phone is not null
       union select h.phone from private.verification_phone_proofs h where h.owner_id=new.account_id order by 1 loop
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('phone-release:'||v.value,2702));
   end loop;
@@ -33,7 +33,7 @@ begin
   for v in
     select 'identity' as kind,i.identity_hmac as value from private.posting_route_identities i where i.owner_id=new.account_id and i.corrected_at is null
     union select 'phone',p.phone from (
-        select r.phone from private.posting_route_permissions r where r.owner_id=new.account_id
+        select r.phone from private.posting_route_permissions r where r.owner_id=new.account_id and r.phone is not null
         union select h.phone from private.verification_phone_proofs h where h.owner_id=new.account_id) p
       where not exists(select 1 from private.verification_phone_proofs o where o.phone=p.phone and o.revoked_at is null
         and not internal.same_identity(o.owner_id,new.account_id))

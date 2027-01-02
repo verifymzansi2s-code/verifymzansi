@@ -22,15 +22,16 @@ begin
     or b.release_proposed_at is distinct from p_proposed_at or b.release_proposed_at is null
     or b.release_proposed_at<=now_at-interval '7 days' then
     raise exception 'release request expired or changed' using errcode='PT409',detail='posting_route_block_changed'; end if;
-  perform internal.assert_posting_route_staff(actor,b.owner_id,'account:restore');
+  perform internal.assert_posting_route_block_staff(actor,b.id);
   if not p_approve then
     update private.posting_route_blocks set release_proposed_by=null,release_proposed_at=null,release_reason=null where id=b.id;
+    insert into private.posting_route_proposal_events(kind,target_id,owner_id,event,actor_id,created_at) values('block_release',b.id,b.owner_id,'rejected',actor,now_at);
     return jsonb_build_object('block_id',b.id,'status','rejected');
   end if;
   -- Two different people, and the first one may still do this.
   if b.release_proposed_by is null or internal.posting_route_related(actor,b.release_proposed_by) then
     raise exception 'another staff member must do this' using errcode='42501',detail='posting_route_staff_not_allowed'; end if;
-  perform internal.assert_posting_route_staff(b.release_proposed_by,b.owner_id,'account:restore');
+  perform internal.assert_posting_route_block_staff(b.release_proposed_by,b.id);
   -- A wrongly confirmed person: end that approval first.
   if b.kind='identity' and exists(select 1 from private.posting_route_identities i join private.posting_route_permissions r on r.id=i.permission_id
       where i.owner_id=b.owner_id and i.identity_hmac=b.value and r.ended_at is null) then

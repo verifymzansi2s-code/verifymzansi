@@ -1,0 +1,24 @@
+-- Generated from the replay of database/foundation by `pnpm db:foundation:snapshot`.
+-- Do not edit; change the schema with a reviewed file in database/foundation/updates/.
+
+CREATE OR REPLACE FUNCTION internal.identity_upload_assessment(p_owner uuid, p_fingerprint text, p_document_sha256 text, p_selfie_sha256 text, p_now timestamp with time zone)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO 'pg_catalog'
+AS $function$
+declare risk integer:=0; blocked boolean; route_clash boolean;
+begin
+  if p_owner is null or p_fingerprint !~ '^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$'
+    or p_document_sha256 !~ '^[a-f0-9]{64}$' or p_selfie_sha256 !~ '^[a-f0-9]{64}$' then raise exception 'bounded processing receipt required' using errcode='22023'; end if;
+  route_clash:=internal.posting_route_identity_clash(p_owner,p_fingerprint) is not null;
+  blocked:=route_clash or exists(select 1 from private.banned_identities b where b.identity_hmac=p_fingerprint and b.retain_until>p_now)
+    or exists(select 1 from private.accepted_identity_facts f where f.owner_id<>p_owner and f.identity_hmac=p_fingerprint and f.revoked_at is null);
+  if route_clash or exists(select 1 from private.accepted_identity_facts f where f.owner_id<>p_owner and f.identity_hmac=p_fingerprint and f.revoked_at is null)
+    or exists(select 1 from private.evidence_artifacts a where a.owner_id<>p_owner and a.content_sha256 in(p_document_sha256,p_selfie_sha256) and a.state in('clean','uploaded')) then risk:=75; end if;
+  if (select count(*) from private.verification_identity_submissions s where s.owner_id=p_owner and s.created_at>p_now-interval '24 hours')>=3 then risk:=greatest(risk,80); end if;
+  return jsonb_build_object('blocked',blocked,'risk_score',risk);
+end;
+$function$;
+alter function internal.identity_upload_assessment(uuid,text,text,text,timestamp with time zone) owner to postgres;
+revoke all on function internal.identity_upload_assessment(uuid,text,text,text,timestamp with time zone) from public;

@@ -1886,8 +1886,8 @@
       "category": "range",
       "enforcedAt": [
         {
-          "file": "database/foundation/current/functions/internal/assess_identity_upload.sql",
-          "symbol": "internal.assess_identity_upload",
+          "file": "database/foundation/current/functions/internal/identity_upload_assessment.sql",
+          "symbol": "internal.identity_upload_assessment",
           "contains": "or exists(select 1 from private.evidence_artifacts a where a.owner_id<>p_owner and a.content_sha256 in(p_document_sha256,p_selfie_sha256) and a.state in('clean','uploaded')) then risk:=75; end if;"
         }
       ],
@@ -1905,9 +1905,9 @@
       "category": "rate",
       "enforcedAt": [
         {
-          "file": "database/foundation/current/functions/internal/assess_identity_upload.sql",
-          "symbol": "internal.assess_identity_upload",
-          "contains": "if (select count(*) from private.verification_identity_submissions s where s.owner_id=p_owner and s.created_at>clock_timestamp()-interval '24 hours')>=3 then risk:=greatest(risk,80); end if;"
+          "file": "database/foundation/current/functions/internal/identity_upload_assessment.sql",
+          "symbol": "internal.identity_upload_assessment",
+          "contains": "if (select count(*) from private.verification_identity_submissions s where s.owner_id=p_owner and s.created_at>p_now-interval '24 hours')>=3 then risk:=greatest(risk,80); end if;"
         }
       ],
       "tests": [
@@ -18313,6 +18313,25 @@
       ]
     },
     {
+      "id": "LIM-F-posting_route_reason",
+      "title": "internal.posting_route_reason: a reason of 5 to 500 characters",
+      "value": "5 to 500",
+      "category": "length",
+      "enforcedAt": [
+        {
+          "file": "database/foundation/current/functions/internal/posting_route_reason.sql",
+          "symbol": "internal.posting_route_reason",
+          "contains": "if char_length(note) not between 5 and 500 then"
+        }
+      ],
+      "tests": [
+        {
+          "kind": "behaviour",
+          "file": "scripts/test-foundation-posting-route-stops.mjs"
+        }
+      ]
+    },
+    {
       "id": "LIM-T-posting_route_blocks_reason_check",
       "title": "private.posting_route_blocks: char_length(release_reason) >= 5 AND char_length(release_reason) <= 500",
       "value": ">= 5, <= 500",
@@ -18550,6 +18569,63 @@
           "file": "database/foundation/current/tables/private/posting_route_permissions.sql",
           "symbol": "private.posting_route_permissions (posting_route_permissions_end_check)",
           "contains": "constraint posting_route_permissions_end_check CHECK ((ended_at IS NULL) = (end_reason IS NULL) AND (end_reason IS NULL OR char_length(end_reason) >= 5 AND char_length(end_reason) <= 500))"
+        }
+      ],
+      "tests": [
+        {
+          "kind": "register",
+          "file": "scripts/limits-sql.test.mjs"
+        }
+      ]
+    },
+    {
+      "id": "LIM-T-posting_route_stops_reason_check",
+      "title": "private.posting_route_stops: char_length(reason) >= 5 AND char_length(reason) <= 500",
+      "value": ">= 5, <= 500",
+      "category": "length",
+      "enforcedAt": [
+        {
+          "file": "database/foundation/current/tables/private/posting_route_stops.sql",
+          "symbol": "private.posting_route_stops (posting_route_stops_reason_check)",
+          "contains": "constraint posting_route_stops_reason_check CHECK (char_length(reason) >= 5 AND char_length(reason) <= 500)"
+        }
+      ],
+      "tests": [
+        {
+          "kind": "register",
+          "file": "scripts/limits-sql.test.mjs"
+        }
+      ]
+    },
+    {
+      "id": "LIM-T-posting_route_stops_restore_reason_check",
+      "title": "private.posting_route_stops: char_length(restore_reason) >= 5 AND char_length(restore_reason) <= 500",
+      "value": ">= 5, <= 500",
+      "category": "length",
+      "enforcedAt": [
+        {
+          "file": "database/foundation/current/tables/private/posting_route_stops.sql",
+          "symbol": "private.posting_route_stops (posting_route_stops_restore_reason_check)",
+          "contains": "constraint posting_route_stops_restore_reason_check CHECK (char_length(restore_reason) >= 5 AND char_length(restore_reason) <= 500)"
+        }
+      ],
+      "tests": [
+        {
+          "kind": "register",
+          "file": "scripts/limits-sql.test.mjs"
+        }
+      ]
+    },
+    {
+      "id": "LIM-T-posting_route_proposal_events_reason_check",
+      "title": "private.posting_route_proposal_events: char_length(reason) >= 5 AND char_length(reason) <= 500",
+      "value": ">= 5, <= 500",
+      "category": "length",
+      "enforcedAt": [
+        {
+          "file": "database/foundation/current/tables/private/posting_route_proposal_events.sql",
+          "symbol": "private.posting_route_proposal_events (posting_route_proposal_events_reason_check)",
+          "contains": "constraint posting_route_proposal_events_reason_check CHECK (char_length(reason) >= 5 AND char_length(reason) <= 500)"
         }
       ],
       "tests": [

@@ -470,6 +470,58 @@ UNION ALL
    FROM private.reports r
   WHERE r.report_origin = 'staff'::text AND r.resolved_by IS NOT NULL AND NOT (EXISTS ( SELECT 1
            FROM private.frontend_report_action_receipts x
-          WHERE x.report_id = r.id));
+          WHERE x.report_id = r.id))
+UNION ALL
+ SELECT 'posting_route_event:'::text || e.id::text AS id,
+    e.created_at AS occurred_at,
+    e.actor_id,
+    r.owner_id AS target_id,
+    'account'::text AS target_type,
+    'posting_route:'::text || e.event AS action,
+    internal.audit_reason(e.reason) AS reason
+   FROM private.posting_route_permission_events e
+     JOIN private.posting_route_permissions r ON r.id = e.permission_id
+  WHERE e.actor_id IS NOT NULL
+UNION ALL
+ SELECT 'posting_route_proposal:'::text || e.id::text AS id,
+    e.created_at AS occurred_at,
+    e.actor_id,
+    e.owner_id AS target_id,
+    'account'::text AS target_type,
+    (('posting_route:'::text || e.kind) || '_'::text) || e.event AS action,
+    internal.audit_reason(e.reason) AS reason
+   FROM private.posting_route_proposal_events e
+UNION ALL
+ SELECT 'posting_route_check:'::text || h.id::text AS id,
+    h.cleared_at AS occurred_at,
+    h.cleared_by AS actor_id,
+    h.owner_id AS target_id,
+    'account'::text AS target_type,
+    'posting_route:check_cleared'::text AS action,
+    internal.audit_reason(h.clear_reason) AS reason
+   FROM private.posting_route_id_holds h
+  WHERE h.cleared_at IS NOT NULL
+UNION ALL
+ SELECT 'posting_route_answer:'::text || a.id::text AS id,
+    a.answered_at AS occurred_at,
+    a.staff_id AS actor_id,
+    a.owner_id AS target_id,
+    'account'::text AS target_type,
+        CASE
+            WHEN a.independent THEN 'posting_route:independent'::text
+            ELSE 'posting_route:not_independent'::text
+        END AS action,
+    NULL::text AS reason
+   FROM private.posting_route_staff_answers a
+UNION ALL
+ SELECT 'route_block_release:'::text || b.id::text AS id,
+    b.released_at AS occurred_at,
+    b.released_by AS actor_id,
+    b.owner_id AS target_id,
+    'account'::text AS target_type,
+    'posting_route:block_released'::text AS action,
+    internal.audit_reason(b.release_reason) AS reason
+   FROM private.posting_route_blocks b
+  WHERE b.released_at IS NOT NULL;
 alter view private.frontend_staff_nonpayment_audit_events owner to postgres;
 revoke all on private.frontend_staff_nonpayment_audit_events from public;

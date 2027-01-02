@@ -79,6 +79,8 @@ begin
   delete from private.frontend_content_holds where id in(select h.id from private.frontend_content_holds h
     where h.released_at<statement_timestamp()-interval '2 years'
       and not exists(select 1 from private.frontend_appeals a where a.action_id=h.id and a.status='submitted')
+      -- Of a posting route stop: kept with it (internal.retention_posting_routes).
+      and not exists(select 1 from private.posting_route_stop_holds x where x.hold_id=h.id)
     order by h.released_at limit p_limit for update skip locked);
   get diagnostics content_holds=row_count;
   -- Staff role change proposals: 5 years after they were decided or

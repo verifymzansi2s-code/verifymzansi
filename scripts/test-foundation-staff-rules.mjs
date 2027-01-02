@@ -104,6 +104,10 @@ const DATASET_ROWS = {
     rows: "private.intro_trial_requests x where x.owner_id=$1",
     key: ["post_id", "requested_at"],
   },
+  posting_route_approvals: {
+    rows: "private.posting_route_permissions x where x.owner_id=$1",
+    key: ["approved_name", "granted_at"],
+  },
   posting_terms: {
     rows: "private.posting_terms_acceptances x where x.owner_id=$1",
     key: ["version", "accepted_at"],
@@ -245,6 +249,7 @@ const EXPORT_DATASETS = [
   "event_submissions",
   "introductory_trials",
   "intro_trial_requests",
+  "posting_route_approvals",
   "posting_terms",
   "signup_terms",
   "communication_choices",
@@ -1594,7 +1599,8 @@ async function seedEveryDataset({ call, sql, admin, moderator, third, theirs, or
       values('${who.id}',statement_timestamp(),statement_timestamp()+interval '90 days');
     insert into private.post_templates select * from kept_templates;
     commit;`);
-  // An automatic ID check, a visit check with a message and a verified company
+  // An automatic ID check, a visit check with a message, a verified company and
+  // an ended posting route approval
   // (their own flows are checked by their own suites; triggers stay off),
   // after the closure, which deletes verified companies.
   const [seen, cipc] = [randomUUID(), randomUUID()];
@@ -1612,6 +1618,10 @@ async function seedEveryDataset({ call, sql, admin, moderator, third, theirs, or
       values('${seen}','${admin.id}','staff','Synthetic export message');
     insert into private.account_companies(owner_id,registration_number,check_id,business_id,registered_name,accepted_role,decided_at,expires_at)
       values('${who.id}','2020/123456/07','${cipc}','${who.post.id}','Synthetic Export (Pty) Ltd','director',now(),now()+interval '365 days');
+    insert into private.posting_route_permissions(owner_id,route,approved_name,phone,city_id,address_text,gathered_by,approved_by,
+        expires_at,ended_at,end_reason)
+      values('${who.id}','shop_visit','Shop ${who.id.slice(0, 8)}','+27840000001','gp_johannesburg','12 Main Road',gen_random_uuid(),'${admin.id}',
+        now()+interval '12 months',now(),'Synthetic export fixture');
     set session_replication_role=origin;`);
 }
 

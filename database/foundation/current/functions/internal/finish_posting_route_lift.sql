@@ -18,6 +18,10 @@ begin
   end loop;
   if exists(select 1 from private.posting_route_blocks b where b.restriction_id=x.id) then
     perform internal.assert_posting_route_staff(x.lifted_by,x.account_id,'account:restore'); end if;
+  -- Nor may a detail it frees be their own.
+  for v in select b.id from private.posting_route_blocks b where b.restriction_id=x.id and b.kind in('identity','phone') order by b.id loop
+    perform internal.assert_posting_route_block_staff(x.lifted_by,v.id);
+  end loop;
 end;
 $function$;
 alter function internal.finish_posting_route_lift(uuid) owner to postgres;

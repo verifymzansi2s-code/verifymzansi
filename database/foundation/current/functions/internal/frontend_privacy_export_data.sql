@@ -105,6 +105,10 @@ begin
       where b.owner_id=$1 order by m.created_at,m.id$q$),
     ('verified_companies',$q$select registration_number,registered_name,accepted_role,position_title,business_id,decided_at,expires_at
       from private.account_companies where owner_id=$1 order by decided_at,registration_number$q$),
+    ('posting_route_approvals',$q$select r.route,r.approved_name,r.phone,r.sign_in_email,r.city_id,r.address_text,r.registration_number,
+      i.confirmed_name,i.recorded_at person_confirmed_at,r.granted_at,r.expires_at,r.paused_at,r.stopped_at,r.ended_at,r.details_cleared_at
+      from private.posting_route_permissions r left join private.posting_route_identities i on i.permission_id=r.id and i.corrected_at is null
+      where r.owner_id=$1 order by r.granted_at,r.id$q$),
     ('phone_verification',$q$select phone,verified_at,contact_changed_at,revoked_at from private.verification_phone_proofs where owner_id=$1 order by verified_at,id$q$),
     ('locality_verification',$q$select province_id,city_id,assurance,confirmed_at from private.verification_localities where owner_id=$1$q$),
     ('locality_changes',$q$select from_province_id,from_city_id,to_province_id,to_city_id,changed_at

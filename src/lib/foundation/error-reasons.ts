@@ -259,6 +259,8 @@ export const FOUNDATION_ERROR_REASONS = {
   posting_route_not_ready: ["PT409"],
   posting_route_second_step: ["PT409"],
   posting_route_staff_not_allowed: ["42501"],
+  posting_route_stop_changed: ["PT409"],
+  posting_route_stop_open: ["PT409"],
   posting_terms_changed: ["PT409"],
   posting_terms_required: ["PT409"],
   posting_terms_unavailable: ["PT503"],

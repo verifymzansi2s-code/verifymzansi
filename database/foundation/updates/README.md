@@ -97,14 +97,66 @@ preflight then reports the database ahead, and a forward fix is preferred.
   fails) and `pnpm db:foundation:lint` (plpgsql_check; no new errors, no more
   warnings than `../lint-baseline.json`). CI runs all four.
 
+## Posting routes: stopping, restoring and clean-up, 2 January 2027
+
+`20270102090000_posting_route_stops.sql` is pending. It holds how staff stop an
+approval on a posting route, how two of them restore it, and how long its
+records are kept. Both routes stay off, so nobody's ID check, posts, payments or
+account closure changes. Three new private tables, a new column, thirteen new
+internal functions without any grant, four triggers and thirteen replaced
+bodies; no command, argument, grant or result the website reads changes.
+
+- `internal.stop_posting_route(uuid,text)`: one staff member with
+  `posting_route:review` stops an approval at once. Every post of the account
+  that is live or paused gets an ordinary staff hold, linked in
+  `private.posting_route_stop_holds`; the member is told without the reason. A
+  post that had ended needs a new review.
+- `internal.record_posting_route_staff_answer(uuid,boolean)` waits for a
+  decision about the account that is being taken.
+- `internal.propose_posting_route_restore(uuid,text)` and
+  `internal.review_posting_route_restore(uuid,timestamptz,boolean)`: two
+  different staff members with `posting_route:decide`, both independent of the
+  account, restore it (`private.posting_route_stops`); who asked and who refused
+  stays in `private.posting_route_proposal_events`, for blocks too. Until then
+  `internal.release_frontend_content_hold(uuid,integer,text)` refuses those
+  posts (`PT409`, `posting_route_stop_open`), also through an appeal and also
+  once the account passed the ID check. An approval that ended stays ended.
+- `internal.assess_identity_upload(uuid,text,text,text)`: an ID refused at its
+  upload holds an approval until staff clear it. Nothing is recorded for an
+  account without an approval while both routes are off. The assessment itself
+  is unchanged, now in
+  `internal.identity_upload_assessment(uuid,text,text,text,timestamptz)`.
+- `internal.close_account_evidence(uuid)` ends an open approval.
+  `internal.retention_posting_routes(integer)`, part of
+  `internal.run_retention(integer)`, ends approvals that ran out; 12 months
+  after the end it deletes the confirmed person and the checked details, and
+  after 5 years the history. Refused uploads and staff answers go after 12
+  months without an approval on record, blocks at their own end. A legal hold, a
+  fraud hold or an open report pauses this. Each account is handled on its own,
+  under its lock: one in use waits for the next run, a failure is counted, and
+  neither stops the rest. `internal.retention_staff_records(integer)` keeps the
+  hold of a stop as long as the stop.
+- The privacy export has the dataset `posting_route_approvals`, and the staff
+  history lists what staff did on a posting route.
+- Two staff members can also release a block of an account that was erased, but
+  never one that holds their own number or ID. Who lifts a ban meets the same
+  check for every block it frees (`internal.finish_posting_route_lift(uuid)`).
+
+**Order:** after `20261231203000_posting_route_blocks.sql`; apply first, then
+merge. The website in use works with it unchanged. Read-only preflight:
+`../preflight/20270102090000_posting_route_stops.check.sql` ("update not
+applied" before, "already applied" after). Rollback:
+`../rollback/20270102090000_posting_route_stops.down.sql`, which refuses once a
+record or a setting other than `off` exists. Behaviour test:
+`scripts/test-foundation-posting-route-stops.mjs`.
+
 ## Posting routes: bans and staff separation, 31 December 2026
 
-`20261231203000_posting_route_blocks.sql` is not applied yet. It holds the rules
-that must stand before an approval on a posting route can be given. Both routes
-stay off, so nobody's ID check, posts, payments or partner amounts change. Four
-new private tables, twenty new internal functions without any grant, eight
-triggers and twelve replaced bodies; no command, argument, result field or grant
-changes.
+`20261231203000_posting_route_blocks.sql` is applied. It holds the rules that
+must stand before an approval on a posting route can be given. Both routes stay
+off, so nobody's ID check, posts, payments or partner amounts change. Four new
+private tables, twenty new internal functions without any grant, eight triggers
+and twelve replaced bodies; no command, argument, result field or grant changes.
 
 - An approval (`private.posting_route_permissions`) needs two staff members, one
   with `posting_route:review` who gathered and one with `posting_route:decide`,
@@ -156,12 +208,12 @@ rollback of the posting check update refuses. Behaviour test:
 
 ## Posting routes: slots and payment, 31 December 2026
 
-`20261231190000_posting_route_slots.sql` is not applied yet. An account with a
-running approval on an open posting route may buy and renew Individual slots: 1
-at a time for a shop, 5 for a company, and only days that end inside its
-approval. Both routes stay off, so nobody's slots, limits, prices or payments
-change. Six new internal functions without any grant and nineteen replaced
-bodies; no table, command, argument, result field or grant changes.
+`20261231190000_posting_route_slots.sql` is applied. An account with a running
+approval on an open posting route may buy and renew Individual slots: 1 at a
+time for a shop, 5 for a company, and only days that end inside its approval.
+Both routes stay off, so nobody's slots, limits, prices or payments change. Six
+new internal functions without any grant and nineteen replaced bodies; no table,
+command, argument, result field or grant changes.
 
 - `internal.slot_limit_key(uuid)`: what an account's Individual slots are
   counted under: its accepted ID review, else its route approval, else the last
@@ -11568,7 +11620,13 @@ Dates and times must be real (CI rejects, for example, `2026-02-30`).
   `update not applied; removals waiting: 0; tried more than once: 0`, after:
   `already applied; removals waiting: 0; tried more than once: 0`; production
   then matched the full replay (except the known schema grant difference)
-- `20261231190000_posting_route_slots.sql`: pending; apply before the merge.
-- `20261231203000_posting_route_blocks.sql`: pending; apply before the merge.
+- `20261231190000_posting_route_slots.sql`: applied 2027-01-01 20:27 UTC;
+  staging first, before the merge; read-only preflight before:
+  `update not applied; approvals: 0; open routes: 0`, after:
+  `already applied; approvals: 0; open routes: 0`
+- `20261231203000_posting_route_blocks.sql`: applied 2027-01-01 20:28 UTC; the
+  same way, with the same preflight answers; production then matched the full
+  replay (except the known schema grant difference)
+- `20270102090000_posting_route_stops.sql`: pending
 
 <!-- applied-register:end -->

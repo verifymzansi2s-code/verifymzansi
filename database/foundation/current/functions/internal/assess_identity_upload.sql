@@ -4,20 +4,28 @@
 CREATE OR REPLACE FUNCTION internal.assess_identity_upload(p_owner uuid, p_fingerprint text, p_document_sha256 text, p_selfie_sha256 text)
  RETURNS jsonb
  LANGUAGE plpgsql
- STABLE SECURITY DEFINER
+ SECURITY DEFINER
  SET search_path TO 'pg_catalog'
 AS $function$
-declare risk integer:=0; blocked boolean; route_clash boolean;
+declare result jsonb:=internal.identity_upload_assessment(p_owner,p_fingerprint,p_document_sha256,p_selfie_sha256,clock_timestamp());
 begin
-  if p_owner is null or p_fingerprint !~ '^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$'
-    or p_document_sha256 !~ '^[a-f0-9]{64}$' or p_selfie_sha256 !~ '^[a-f0-9]{64}$' then raise exception 'bounded processing receipt required' using errcode='22023'; end if;
-  route_clash:=internal.posting_route_identity_clash(p_owner,p_fingerprint) is not null;
-  blocked:=route_clash or exists(select 1 from private.banned_identities b where b.identity_hmac=p_fingerprint and b.retain_until>clock_timestamp())
-    or exists(select 1 from private.accepted_identity_facts f where f.owner_id<>p_owner and f.identity_hmac=p_fingerprint and f.revoked_at is null);
-  if route_clash or exists(select 1 from private.accepted_identity_facts f where f.owner_id<>p_owner and f.identity_hmac=p_fingerprint and f.revoked_at is null)
-    or exists(select 1 from private.evidence_artifacts a where a.owner_id<>p_owner and a.content_sha256 in(p_document_sha256,p_selfie_sha256) and a.state in('clean','uploaded')) then risk:=75; end if;
-  if (select count(*) from private.verification_identity_submissions s where s.owner_id=p_owner and s.created_at>clock_timestamp()-interval '24 hours')>=3 then risk:=greatest(risk,80); end if;
-  return jsonb_build_object('blocked',blocked,'risk_score',risk);
+  -- An ID refused here leaves no record, so it is noted for the posting routes,
+  -- without its reason, until staff clear it. Only for an account with an open
+  -- approval or while a route is open; nothing is noted for anyone else.
+  if (result->>'blocked')::boolean and (exists(select 1 from private.posting_route_permissions r where r.owner_id=p_owner and r.ended_at is null)
+      or internal.posting_route_mode('shop_visit')<>'off' or internal.posting_route_mode('company')<>'off') then
+    perform internal.lock_evidence_subject(p_owner);
+    -- One open note per account, as old as its last refusal; none once an ID
+    -- was accepted or the approval ended while this waited.
+    if not exists(select 1 from private.accepted_identity_facts f where f.owner_id=p_owner and f.revoked_at is null)
+      and (exists(select 1 from private.posting_route_permissions r where r.owner_id=p_owner and r.ended_at is null)
+        or internal.posting_route_mode('shop_visit')<>'off' or internal.posting_route_mode('company')<>'off') then
+      update private.posting_route_id_holds h set held_at=clock_timestamp() where h.owner_id=p_owner and h.source='upload' and h.cleared_at is null;
+      if not found then
+        insert into private.posting_route_id_holds(owner_id,source,source_id) values(p_owner,'upload',gen_random_uuid()); end if;
+    end if;
+  end if;
+  return result;
 end;
 $function$;
 alter function internal.assess_identity_upload(uuid,text,text,text) owner to postgres;

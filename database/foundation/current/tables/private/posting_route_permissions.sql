@@ -6,8 +6,8 @@ create table private.posting_route_permissions (
   owner_id uuid not null,
   route text not null,
   route_key text default rtrim(translate(encode(decode(replace(((gen_random_uuid())::text || (gen_random_uuid())::text), '-'::text, ''::text), 'hex'::text), 'base64'::text), '+/'::text, '-_'::text), '='::text) not null,
-  approved_name text not null,
-  phone text not null,
+  approved_name text,
+  phone text,
   sign_in_email text,
   city_id text not null,
   address_text text,
@@ -23,14 +23,19 @@ create table private.posting_route_permissions (
   stop_reason text,
   ended_at timestamp with time zone,
   end_reason text,
+  details_cleared_at timestamp with time zone,
   constraint posting_route_permissions_address_check CHECK (address_text IS NULL OR address_text = btrim(address_text) AND char_length(address_text) >= 5 AND char_length(address_text) <= 300 AND address_text !~ '[[:cntrl:]]'::text AND char_length(address_key) >= 5),
   constraint posting_route_permissions_address_text_check CHECK (address_text IS NULL OR address_text !~ '^[ \u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]|[ \u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]$|[\u0001-\u001F\u007F-\u009F\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B-\u200F\u2028-\u202E\u2060-\u206F\u2800\u3164\uFE00-\uFE0F\uFEFF\uFFA0\uFFF9-\uFFFB\U000E0000-\U000E0FFF]'::text AND regexp_replace(NORMALIZE(address_text, NFKD), '[\u0300-\u036F]'::text, ''::text, 'g'::text) !~ '[^ -~\u02BC\u2010\u2013\u2014\u2018\u2019\u201C\u201D\u2044]'::text),
   constraint posting_route_permissions_approved_by_fkey FOREIGN KEY (approved_by) REFERENCES auth.users(id) ON DELETE RESTRICT,
   constraint posting_route_permissions_city_id_fkey FOREIGN KEY (city_id) REFERENCES private.cities(id),
   constraint posting_route_permissions_details_check CHECK (
-CASE route
-    WHEN 'shop_visit'::text THEN address_text IS NOT NULL AND registration_number IS NULL AND sign_in_email IS NULL
-    ELSE registration_number IS NOT NULL AND sign_in_email IS NOT NULL AND address_text IS NULL
+CASE
+    WHEN details_cleared_at IS NOT NULL THEN ended_at IS NOT NULL AND approved_name IS NULL AND phone IS NULL AND sign_in_email IS NULL AND address_text IS NULL AND registration_number IS NULL
+    ELSE approved_name IS NOT NULL AND phone IS NOT NULL AND
+    CASE route
+        WHEN 'shop_visit'::text THEN address_text IS NOT NULL AND registration_number IS NULL AND sign_in_email IS NULL
+        ELSE registration_number IS NOT NULL AND sign_in_email IS NOT NULL AND address_text IS NULL
+    END
 END),
   constraint posting_route_permissions_email_check CHECK (sign_in_email IS NULL OR sign_in_email = lower(btrim(sign_in_email)) AND char_length(sign_in_email) >= 3 AND char_length(sign_in_email) <= 254 AND sign_in_email ~ '^[^@[:space:][:cntrl:]]+@[^@[:space:][:cntrl:]]+[.][^@[:space:][:cntrl:]]+$'::text),
   constraint posting_route_permissions_end_check CHECK ((ended_at IS NULL) = (end_reason IS NULL) AND (end_reason IS NULL OR char_length(end_reason) >= 5 AND char_length(end_reason) <= 500)),
@@ -69,3 +74,4 @@ comment on table private.posting_route_permissions is 'Posting routes: approvals
 comment on column private.posting_route_permissions.route_key is 'Random; says nothing about the address, company or person.';
 comment on column private.posting_route_permissions.approved_name is 'The public business name that was approved.';
 comment on column private.posting_route_permissions.stopped_at is 'Stopped by staff. Kept when the approval then ends; an ended approval without it ended normally.';
+comment on column private.posting_route_permissions.details_cleared_at is 'When the checked details were deleted, 12 months after the approval ended.';
